@@ -15,7 +15,7 @@ Die KI-Ablage sortiert Dokumente in Synology Drive ohne Handarbeit. Man legt ein
 
 ## 2. Randbedingungen
 
-- DSM 7 auf x86-64, Zielgerät DS923+. Installation über das Paketzentrum, kein Docker.
+- DSM 7 auf x86-64, Zielgerät DS923+. Das Paket trägt `arch="x86_64"`, weil Fotoerkennung und PDF-Umwandlung Binärteile für Intel und AMD mitbringen; andere Modelle lehnt DSM ab. Installation über das Paketzentrum, kein Docker.
 - Python 3.8 aus DSM, dazu nur mitgelieferte Bibliotheken: `pypdf`, `typing_extensions`, `pillow`, `pillow-heif`, `numpy`, `onnxruntime`.
 - Der Dienst läuft als eingeschränkter Paketbenutzer ohne Root-Rechte.
 - Drive bietet keine offizielle Schnittstelle für Labels. Die App nutzt die inoffizielle Web-API.

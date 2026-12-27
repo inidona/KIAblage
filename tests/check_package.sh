@@ -21,6 +21,7 @@ for js, entries in conf.items():
         assert 'Ext.define("%s"' % name in code, "Klasse fehlt: " + name
         apps[name] = e
 info = open(t + "/spk/INFO").read()
+assert '\narch="x86_64"\n' in info, "Die Binärteile laufen nur auf x86_64"
 main = re.search(r'dsmappname="(.+)"', info).group(1)
 assert apps[main]["appWindow"] in apps, "Fensterklasse fehlt"
 assert all(os.path.exists(ui + "images/icon_%d.png" % n) for n in (16, 24, 32, 48, 64, 72, 256))
