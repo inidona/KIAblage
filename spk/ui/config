@@ -1,0 +1,19 @@
+{
+  "kiablage.js": {
+    "KIAblage.AppInstance": {
+      "type": "app",
+      "title": "KI-Ablage",
+      "desc": "Dokumente automatisch einsortieren",
+      "icon": "images/icon_{0}.png",
+      "allUsers": true,
+      "allowMultiInstance": false,
+      "appWindow": "KIAblage.AppWindow",
+      "depend": ["KIAblage.AppWindow"]
+    },
+    "KIAblage.AppWindow": {
+      "type": "lib",
+      "title": "KI-Ablage",
+      "icon": "images/icon_{0}.png"
+    }
+  }
+}

@@ -1,0 +1,262 @@
+import io, json, os, shutil, sys, tempfile, time, unittest
+sys.path.insert(0, os.path.dirname(__file__))
+import fake
+from ki_ablage import haiku, doctext, hub, watch, web
+from ki_ablage.drive import DriveError
+from ki_ablage.engine import Engine, tax_labels
+from ki_ablage.store import Config, Store
+from ki_ablage.haiku import HaikuPause
+from pypdf import PdfReader, PdfWriter
+
+R = "/mydrive/KI-Test"
+
+
+def doc(**k): return json.dumps(k).encode()
+
+
+def scan(n=1):
+    w = PdfWriter()
+    for _ in range(n): w.add_blank_page(595, 842)
+    b = io.BytesIO(); w.write(b); return b.getvalue()
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.w = fake.World(); self.port = fake.start(self.w); self.dir = tempfile.mkdtemp()
+        haiku.BASE = "http://127.0.0.1:%d" % self.port
+        self.w.add(R); self.new()
+        self.cfg.update(api_key="sk-gut", user="u", password="geheim", active=True,
+                        roots=[dict(path=R, new_folders=True, layout="frei")])
+
+    def new(self):
+        self.cfg = Config(self.dir + "/config.json"); self.st = Store(self.dir + "/x.db"); self.e = Engine(self.cfg, self.st, self.dir, lambda: self.port)
+
+    def tearDown(self): shutil.rmtree(self.dir)
+
+    def paths(self): return {k[len(R) + 1:]: v for k, v in self.w.tree().items()}
+
+    def test_sort_tax_and_same_sweep_folder(self):
+        self.w.add(R + "/a.txt", doc(sender="PVS", provider="Dr. Müller", sender_is_intermediary=True, subject="Zahnbehandlung", tax_category="Gesundheit", tags=["Arzt"]))
+        self.w.add(R + "/b.txt", doc(sender="PVS", provider="Dr. Haut", sender_is_intermediary=True, subject="Hautarzt", date="2026-01-03", tax_category="Gesundheit"))
+        self.w.add(R + "/c.txt", doc(provider="Dr. Zahn2", subject="Zahnreinigung"))
+        self.e.sweep(); p = self.paths()
+        self.assertEqual(p["Gesundheit/Zahnarzt/Dr. Müller Rechnung 2026-05-04.txt"], ["Arzt", "Gesundheit", "Steuer 2026"])
+        self.assertIn("Steuerjahr prüfen", p["Gesundheit/Hautarzt/Dr. Haut Rechnung 2026-01-03.txt"])
+        self.assertIn("Gesundheit/Zahnarzt/Dr. Zahn2 Rechnung 2026-05-04.txt", p)
+        self.assertEqual(sum(v["name"] == "Gesundheit" for v in self.w.items.values()), 1)
+        n = len(self.w.haiku); self.e.sweep(); self.assertEqual(n, len(self.w.haiku)); self.assertEqual(p, self.paths())
+
+    def test_inbox_correction_learning(self):
+        i = self.w.add(R + "/x.txt", doc(sender="PVS", provider="unklar GmbH", sender_is_intermediary=True, subject="Labor"))
+        self.w.add(R + "/bild.heic", b"x"); self.e.sweep()
+        self.assertEqual(self.paths(), {"_Inbox/x.txt": ["Prüfen"], "_Inbox/bild.heic": ["Prüfen"]})
+        self.w.add(R + "/Labor"); self.w.items[i]["parent"] = self.w.find(R + "/Labor"); self.e.sweep()
+        self.assertEqual(self.paths()["Labor/x.txt"], [])
+        self.w.add(R + "/y.txt", doc(sender="PVS", provider="unklar GmbH", sender_is_intermediary=True, subject="Labor"))
+        n = len(self.w.haiku); self.e.sweep()
+        self.assertEqual(len(self.w.haiku), n + 1)  # nur Auslesen, Ordner kam aus der Regel
+        self.assertIn("Labor/unklar GmbH Rechnung 2026-05-04.txt", self.paths())
+        self.w.add(R + "/z.txt", doc(sender="PVS", provider="Dr. Haut", sender_is_intermediary=True, subject="Hautarzt")); self.e.sweep()
+        self.assertIn("Gesundheit/Hautarzt/Dr. Haut Rechnung 2026-05-04.txt", self.paths())
+
+    def test_subfolder_only_label_baseline_exclude(self):
+        self.w.add(R + "/Alt/alt.txt", doc(provider="Alt")); self.w.add(R + "/Privat/p.txt", doc(provider="P")); self.e.sweep()
+        self.assertEqual(len(self.w.haiku), 0)
+        self.w.add(R + "/Alt/neu.txt", doc(provider="Neu", tags=["Auto"])); self.w.add(R + "/Alt/film.mp4", b"x"); self.e.sweep()
+        self.assertEqual(self.paths(), {"Alt/alt.txt": [], "Privat/p.txt": [], "Alt/neu.txt": ["Auto"], "Alt/film.mp4": []})
+
+    def test_scan_text_layer_backup_undo(self):
+        for flip in (False, True):
+            self.w.new_id_on_version = flip
+            src = scan(8); self.w.add(R + "/s%d.pdf" % flip, src); self.e.sweep()
+            t = self.w.tree(); hit = [k for k in t if "/Haus/Strom/" in k][-1]
+            data = self.w.items[self.w.find(hit)]["data"]
+            self.assertIn("Größe Straße (Zählerstand)", PdfReader(io.BytesIO(data)).pages[7].extract_text())
+            self.assertIn("Steuer 2026", t[hit]); self.assertIn("Steuerjahr prüfen", t[hit])
+            back = [k for k in t if "/_Backup/2" in k and "s%d" % flip in k]
+            self.assertEqual(self.w.items[self.w.find(back[0])]["data"], src)
+            n = len(self.w.haiku); self.e.sweep(); self.assertEqual(n, len(self.w.haiku))
+        self.e.undo(self.w.find(hit)); self.assertEqual(self.w.tree()[R + "/s1.pdf"], [])
+        self.e.sweep(); self.assertIn(R + "/s1.pdf", self.w.tree()); self.assertEqual(n, len(self.w.haiku))
+
+    def test_failures_resume_without_paying_twice(self):
+        self.w.add(R + "/a.txt", doc(provider="Dr", subject="Zahn"))
+        self.w.credit = False
+        with self.assertRaises(HaikuPause): self.e.sweep()
+        self.assertEqual(self.paths(), {"a.txt": []})
+        self.w.credit = True; self.w.fail = {"move": 1}; self.assertTrue(self.e.sweep())
+        n = len(self.w.haiku); self.st.q("UPDATE files SET retry=0"); self.new(); self.e.sweep()
+        self.assertEqual(n, len(self.w.haiku)); self.assertIn("Gesundheit/Zahnarzt/Dr Rechnung 2026-05-04.txt", self.paths())
+
+    def test_budget_and_fresh_file_waits(self):
+        self.w.add(R + "/neu.txt", doc(provider="x"), age=5); self.assertGreater(self.e.sweep(), time.time()); self.assertFalse(self.w.haiku)
+        self.w.add(R + "/a.txt", doc(provider="x")); self.st.add_cost(99)
+        with self.assertRaises(HaikuPause): self.e.sweep()
+        self.assertFalse(self.w.haiku)
+
+    def test_session_expiry_and_wrong_password(self):
+        self.e.sweep(); self.w.sids.clear(); self.e.sweep()
+        self.cfg.update(password="falsch")
+        with self.assertRaises(DriveError) as c: self.e.sweep()
+        self.assertEqual(c.exception.code, 400)
+
+    def test_year_folder_and_existing_only(self):
+        self.cfg.update(roots=[dict(path=R, new_folders=False)])
+        self.w.add(R + "/Haus/Strom/2025/alt.txt", doc()); self.w.add(R + "/a.txt", doc(provider="SW", subject="Strom"))
+        self.w.add(R + "/b.txt", doc(provider="Dr", subject="Zahn")); self.e.sweep()
+        self.assertIn("Haus/Strom/2026/SW Rechnung 2026-05-04.txt", self.paths()); self.assertIn("_Inbox/b.txt", self.paths())
+
+    def test_db_backup_restore_selftest(self):
+        self.w.add(R + "/a.txt", doc(provider="Dr", subject="Zahn")); self.e.sweep(); self.e.backup_db()
+        n = self.st.q("SELECT COUNT(*) c FROM examples")[0]["c"]; self.st.q("DELETE FROM examples"); self.e.restore_db()
+        self.assertEqual(n, self.st.q("SELECT COUNT(*) c FROM examples")[0]["c"])
+        steps = self.e.selftest(R); self.assertTrue(all(s["ok"] or s.get("optional") for s in steps), steps); self.assertEqual(len(steps), 12)
+
+    def test_year_layout(self):
+        i = self.w.add(R + "/v.txt", doc(provider="Gartenbedarf Muster", subject="Futterhaus", title="Futterhaus Modell A")); self.e.sweep()
+        old = "Haus/Garten/Gartenbedarf Muster Futterhaus Modell A 2026-05-04.txt"; self.assertIn(old, self.paths())
+        self.cfg.update(roots=[dict(path=R, new_folders=True)])  # wie in 0.2 gespeichert, ohne layout
+        self.w.add(R + "/m.txt", doc(provider="Praxis Dr. Müller", subject="Zahnarzt", doctor="Dr. Müller Zahnarzt", title="Zahnarzt", date="2025-02-01"))
+        o = self.w.add(R + "/o.txt", doc(provider="Praxis Ohne", subject="Zahnarzt", date="")); n = len(self.w.haiku)
+        self.e.redo_all(); self.e.sweep(); p = self.paths()
+        self.assertEqual(len(self.w.haiku), n + 1 + 4)
+        self.assertIn("2026/Rechnungen/" + old, p); self.assertIn("2025/Rechnungen/Ärzte/Dr. Müller Zahnarzt/Praxis Dr. Müller Zahnarzt 2025-02-01.txt", p)
+        self.assertIn("%d/Rechnungen/Ärzte/Praxis Ohne/Praxis Ohne Rechnung.txt" % time.localtime().tm_year, p)
+        self.assertIn("Dateidatum", self.st.get(o)["note"])
+        self.w.add(R + "/m2.txt", doc(provider="Praxis Dr. Müller", subject="Zahnarzt", doctor="dr. müller zahnarzt", title="Krone", date="2026-02-01")); self.e.sweep()
+        self.assertIn("2026/Rechnungen/Ärzte/Dr. Müller Zahnarzt/Praxis Dr. Müller Krone 2026-02-01.txt", self.paths())
+        self.w.add(R + "/2026/Verträge/Haus/Deko"); self.w.items[i]["parent"] = self.w.find(R + "/2026/Verträge/Haus/Deko"); self.e.sweep()
+        self.w.add(R + "/w.txt", doc(provider="Gartenbedarf Muster", subject="Futterhaus", title="Zwei", date="2027-01-09")); n = len(self.w.haiku); self.e.sweep()
+        self.assertEqual(len(self.w.haiku), n + 1); self.assertIn("2027/Verträge/Haus/Deko/Gartenbedarf Muster Zwei 2027-01-09.txt", self.paths())
+
+    def test_lost_extension(self):
+        from pypdf import PdfWriter
+        import io
+        b = io.BytesIO(); w = PdfWriter(); w.add_blank_page(200, 200); w.write(b)
+        self.cfg.update(text_layer=False, roots=[dict(path=R, new_folders=True)])
+        self.w.break_move = "ziel"; self.w.add(R + "/r.txt", doc(provider="Werkstatt", subject="Futterhaus", title="A", date="2025-03-01")); self.e.sweep()
+        self.assertIn("2025/Rechnungen/Haus/Garten/Werkstatt A 2025-03-01.txt", self.paths())
+        self.w.break_move = "bleibt"; i = self.w.add(R + "/s.txt", doc(provider="Handwerk", subject="Futterhaus", title="B", date="2025-03-02"))
+        old = self.e.drive()._wait; self.e.drive()._wait = lambda p, f, n=None, timeout=20: old(p, f, n, min(timeout, 0.1))
+        self.e.sweep(); self.assertIn("Handwerk B 2025-03-02.txt", self.paths())
+        self.w.break_move = None; self.st.put(i, retry=0); self.e.sweep()
+        self.assertIn("2025/Rechnungen/Haus/Garten/Handwerk B 2025-03-02.txt", self.paths())
+        j = self.w.add(R + "/2025 (9)", b.getvalue()); self.e.sweep()
+        self.assertEqual(self.st.get(j)["data"].get("ext"), ".pdf"); self.assertTrue(self.st.get(j)["data"].get("facts") or self.st.get(j)["data"].get("problem"))
+
+    def test_names_starting_with_digits(self):
+        from ki_ablage.drive import as_text
+        i = self.w.add(R + "/Rechnung_R_1001 - Muster.pdf.txt", doc(provider="Muster Handwerk", subject="Futterhaus", title="Wand", date="2025-09-30"))
+        self.w.add(R + "/7 Tage.txt", doc(provider="1&1", subject="Futterhaus", title="DSL", date=""))
+        self.e.sweep(); p = self.paths()
+        self.assertTrue(any(x.endswith("/Muster Handwerk Wand 2025-09-30.txt") for x in p), p); self.assertTrue(any(x.endswith("/1&1 DSL.txt") for x in p), p)
+        self.e.undo(i); self.assertIn("Rechnung_R_1001 - Muster.pdf.txt", self.paths())
+        d = self.e.drive(); d.create_label("2026", "rot"); self.assertIn("2026", d.labels())
+        self.assertEqual([as_text(x) for x in ("Ärzte", "2026", "true", '1"x')], ["Ärzte", '"2026"', '"true"', '"1\\"x"'])
+
+    def test_failed_rename_restores_name(self):
+        from ki_ablage import drive
+        i = self.w.add(R + "/Alt.txt", doc()); d = self.e.drive(); real, wait = drive.as_text, d._wait
+        d._wait = lambda p, f, n=None, timeout=20: wait(p, f, n, min(timeout, 0.1)); drive.as_text = lambda s: s
+        try:
+            with self.assertRaisesRegex(drive.DriveError, "machte daraus: 2025, alter Name wiederhergestellt"): d.rename(R, i, "2025-01-01 Neu.txt")
+        finally: drive.as_text = real
+        self.assertIn("Alt.txt", self.paths())
+
+    def test_back_to_root_sorts_again(self):
+        i = self.w.add(R + "/j.txt", doc(provider="Arbeitgeber", subject="unklar", title="Jahressteuer")); self.e.sweep()
+        self.assertIn("_Inbox/j.txt", self.paths(), self.paths()); n = len(self.w.haiku)
+        self.w.items[i]["parent"] = self.w.find(R); self.e.sweep()
+        self.assertIn("_Inbox/j.txt", self.paths()); self.assertEqual(len(self.w.haiku), n + 1)  # nur Ordnerwahl
+        self.e.sweep(); self.assertEqual(len(self.w.haiku), n + 1)  # keine Schleife
+        self.w.items[i]["parent"] = self.w.find(R); self.st.put(i, parent=R, status="Von dir abgelegt")  # Altbestand aus 0.3.x
+        self.st.put(i, data=dict(self.st.get(i)["data"], facts=dict(self.st.get(i)["data"]["facts"], subject="Futterhaus"))); self.e.sweep()
+        p = self.paths(); k = "Haus/Garten/Arbeitgeber Jahressteuer 2026-05-04.txt"; self.assertIn(k, p); self.assertNotIn("Prüfen", p[k])
+        self.e.undo(i); self.e.sweep(); self.assertIn("j.txt", self.paths())  # Rueckgaengig bleibt liegen
+
+    def test_tax_copy(self):
+        self.cfg.update(roots=[dict(path=R, new_folders=True)])
+        T1 = dict(provider="Handwerk", subject="Futterhaus", tax_category="Handwerker")
+        a = self.w.add(R + "/a.txt", doc(title="A", date="2025-09-01", **T1)); self.w.add(R + "/b.txt", doc(title="B", date="2025-03-01", **dict(T1, tax_year="2024")))
+        self.w.add(R + "/c.txt", doc(title="C", provider="X", subject="Futterhaus", tax_category="keine")); self.e.sweep(); p = self.paths()
+        o, k = "2025/Rechnungen/Haus/Garten/Handwerk A 2025-09-01.txt", "2025/Steuer/Handwerk A 2025-09-01.txt"
+        self.assertIn(o, p); self.assertEqual(p[k], ["Handwerker", "Steuer 2025"]); self.assertIn("2024/Steuer/Handwerk B 2025-03-01.txt", p); self.assertEqual(len(p), 5)
+        n = len(self.w.haiku); self.e.sweep(); self.assertEqual((len(self.w.haiku), self.paths()), (n, p))  # Kopien kosten nichts
+        self.e.redo_all(); self.e.sweep(); self.assertEqual(set(self.paths()), set(p))
+        self.assertNotIn("Steuer", [e["folder"] for e in self.st.examples(R)])
+        # Vor dem Update einsortiert: Kopie kommt ohne Haiku nach. Danach Abbruch zwischen Hochladen und Vermerken.
+        cid = self.st.get(a)["data"]["copy"]["id"]; del self.w.items[cid]; self.st.q("DELETE FROM files WHERE id=?", cid)
+        self.st.put(a, data={x: y for x, y in self.st.get(a)["data"].items() if x != "copy"}); n = len(self.w.haiku); self.e.sweep()
+        self.assertIn(k, self.paths()); c = self.st.get(a)["data"]["copy"]; self.st.q("DELETE FROM files WHERE id=?", c["id"])
+        self.st.put(a, data=dict(self.st.get(a)["data"], copy=dict(parent=c["parent"], name=c["name"]))); self.e.sweep()
+        self.assertEqual((len(self.w.haiku), set(self.paths())), (n, set(p))); self.assertEqual(self.st.get(c["id"])["status"], "Steuerkopie")
+        self.e.undo(a); p = self.paths(); self.assertNotIn(k, p); self.assertIn("a.txt", p); self.assertIn("_Backup/Alte Steuerkopien/Handwerk A 2025-09-01.txt", p)
+        self.e.redo(a); self.e.sweep(); c = self.st.get(a)["data"]["copy"]["id"]
+        self.w.items[c]["parent"] = self.w.add(R + "/Mappe"); self.e.sweep(); self.e.redo(a); self.e.sweep()  # verschobene Kopie gehoert dem Nutzer
+        self.assertIn("Mappe/Handwerk A 2025-09-01.txt", self.paths()); self.assertNotIn(k, self.paths()); self.assertEqual(len(self.st.q("SELECT 1 FROM log WHERE level='fehler'")), 0)
+
+    def test_tax_copy_from_inbox_and_failure(self):
+        self.cfg.update(roots=[dict(path=R, new_folders=True)])
+        i = self.w.add(R + "/u.txt", doc(provider="Amt", subject="unklar", title="U", tax_category="Handwerker", date="2025-05-05")); self.e.sweep()
+        self.assertEqual(set(self.paths()), {"_Inbox/u.txt"}); self.w.items[i]["parent"] = self.w.add(R + "/2025/Bescheide/Haus"); self.w.fail["upload"] = 1
+        self.e.sweep(); self.assertEqual(self.st.get(i)["status"], "Von dir abgelegt"); self.assertEqual(len(self.paths()), 1)
+        self.e.copy_retry.clear(); self.e.sweep(); self.assertEqual(set(self.paths()), {"2025/Bescheide/Haus/u.txt", "2025/Steuer/u.txt"})
+
+    def test_long_title_keeps_date(self):
+        self.w.add(R + "/l.txt", doc(provider="Firma", subject="Futterhaus", title="Sehr langer Titel " * 12, date="2025-09-30")); self.e.sweep()
+        self.assertTrue(any(x.endswith(" 2025-09-30.txt") and len(x.split("/")[-1]) < 120 for x in self.paths()), self.paths())
+
+    def test_tax(self):
+        f = dict(tax_category="Spende", date="2027-01-05", tax_year="2026")
+        self.assertEqual(tax_labels(f), ["Steuer 2026", "Spende"])
+
+    def test_locate(self):
+        os.makedirs(self.dir + "/volume1/homes/u/Drive/A"); f = lambda p: watch.locate(p, "u", self.dir)
+        self.assertEqual(f("/mydrive/A"), (self.dir + "/volume1/homes/u/Drive/A", None))
+        self.assertEqual(f("/mydrive/B"), (None, self.dir + "/volume1/homes/u/Drive/B")); self.assertEqual(f("/team-folders/X/y"), (None, "/volume1/X"))
+
+    def test_watcher(self):
+        hits = []; w = watch.Watcher([self.dir], lambda: hits.append(1)); w.start(); time.sleep(.2)
+        os.mkdir(self.dir + "/neu"); time.sleep(.3); n = len(hits); open(self.dir + "/neu/a", "w").close(); time.sleep(.3)
+        self.assertTrue(w.ok); self.assertGreater(len(hits), n); w.stop()
+
+
+class HubTest(unittest.TestCase):
+    def setUp(self):
+        self.w = fake.World(); self.port = fake.start(self.w); self.dir = tempfile.mkdtemp(); haiku.BASE = "http://127.0.0.1:%d" % self.port
+        self.w.add("/mydrive/A"); self.admins = {"chef"}; hub.is_admin = web.is_admin = lambda u: u in self.admins
+
+    def tearDown(self): shutil.rmtree(self.dir)
+
+    def call(self, user, cmd, **b): return web.answer(self.app, dict(user=user, cmd=cmd, body=b))
+
+    def cfg(self, *roots, active=True, **k):
+        return dict(roots=[dict(path=r) for r in roots], exclude=[], budget=5, rename=True, text_layer=True, db_backup=True, active=active, **k)
+
+    def test_users_are_separate(self):
+        self.app = web.App(hub.Hub(self.dir, start=False)); self.app.hub.glob.update(dsm_port=self.port)
+        self.assertTrue(self.call("anna", "state")["denied"]); self.assertIn("error", self.call("anna", "access", everyone=True, users=[]))
+        self.assertEqual(self.call("chef", "access", everyone=False, users=["Anna"]), {})
+        self.assertIsNone(self.call("anna", "state")["admin"]); self.assertIn("error", self.call("anna", "access", everyone=True, users=[]))
+        self.assertIn("error", self.call("anna", "save", **self.cfg("/mydrive/A", api_key="sk-gut")))
+        self.assertIn("error", self.call("anna", "password", password="falsch"))
+        for u in ("anna", "chef"): self.assertEqual(self.call(u, "password", password="geheim"), {})
+        self.assertEqual(self.call("anna", "save", **self.cfg("/mydrive/A", "/team-folders/T/x", api_key="sk-gut")), {})
+        self.assertIn("anderer Benutzer", self.call("chef", "save", **self.cfg("/team-folders/T", api_key="sk-gut"))["error"])
+        self.assertIn("API-Key", self.call("chef", "save", **self.cfg("/mydrive/A"))["error"])
+        self.app.hub.area("anna").store.log("geheim von Anna")
+        st = self.call("chef", "state"); self.assertEqual((st["log"], st["config"]["roots"], st["config"]["has_key"]), ([], [], False))
+        self.assertNotIn("sk-gut", json.dumps(self.call("anna", "state")))
+        again = hub.Hub(self.dir, start=False); self.assertEqual(len(again.areas), 2)
+        self.call("chef", "access", everyone=False, users=[])
+        a = self.app.hub.area("anna").cfg; self.assertEqual((a["password"], a["active"]), ("", False)); self.assertTrue(self.call("anna", "state")["denied"])
+
+    def test_migration(self):
+        Config(self.dir + "/config.json").update(user="Chef", password="p", api_key="k", active=True, roots=[dict(path="/mydrive/A")], dsm_port=5)
+        Store(self.dir + "/ki-ablage.db").log("alt")
+        h = hub.Hub(self.dir, start=False); e = h.area("chef")
+        self.assertEqual((e.cfg["api_key"], h.glob["dsm_port"], e.store.q("SELECT text FROM log")[0]["text"]), ("k", 5, "alt"))
+        self.assertFalse(os.path.exists(self.dir + "/config.json"))
+
+
+if __name__ == "__main__": unittest.main()

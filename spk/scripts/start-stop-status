@@ -1,0 +1,38 @@
+#!/bin/sh
+VAR="${SYNOPKG_PKGVAR:-/var/packages/KIAblage/var}"
+DEST="${SYNOPKG_PKGDEST:-/var/packages/KIAblage/target}"
+PID="$VAR/daemon.pid"
+LOG="$VAR/daemon.log"
+
+running() {
+    [ -f "$PID" ] && P=$(cat "$PID") && [ -n "$P" ] && kill -0 "$P" 2>/dev/null &&
+        tr '\0' ' ' < "/proc/$P/cmdline" 2>/dev/null | grep -q ki_ablage
+}
+
+case "$1" in
+    start)
+        running && exit 0
+        [ -f "$LOG" ] && tail -n 2000 "$LOG" > "$LOG.old" && rm -f "$LOG"
+        cd "$DEST" || exit 1
+        umask 077
+        PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$DEST/lib" nohup python3 -m ki_ablage "$VAR" >> "$LOG" 2>&1 < /dev/null &
+        echo $! > "$PID"
+        sleep 2
+        running || { [ -n "$SYNOPKG_TEMP_LOGFILE" ] && tail -n 3 "$LOG" > "$SYNOPKG_TEMP_LOGFILE"; exit 1; }
+        ;;
+    stop)
+        if running; then
+            kill "$P"
+            n=0
+            while running && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
+            running && kill -9 "$P"
+        fi
+        rm -f "$PID" "$VAR/app.sock"
+        ;;
+    status)
+        running && exit 0
+        [ -f "$PID" ] && exit 1
+        exit 3
+        ;;
+esac
+exit 0

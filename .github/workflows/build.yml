@@ -1,0 +1,58 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.8" # wie in DSM 7
+      - name: Paket bauen
+        run: |
+          pip download --no-deps --only-binary=:all: --require-hashes -r requirements.txt -d wheels
+          ./build.sh "$PWD/wheels"
+      - name: Fertiges Paket testen
+        run: ./tests/check_package.sh dist/*.spk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: KIAblage
+          path: |
+            dist/*.spk
+            ANLEITUNG.md
+          if-no-files-found: error
+
+  release:
+    # Eine neue Versionsnummer in build.sh ergibt auf main automatisch ein Release.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: KIAblage
+      - name: Release anlegen
+        run: |
+          spk=$(ls dist/*.spk)
+          tag="v$(basename "$spk" .spk | cut -d- -f2-)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag gibt es schon"
+          else
+            gh release create "$tag" "$spk" ANLEITUNG.md --target "$GITHUB_SHA" --title "KI-Ablage ${tag#v}" --generate-notes
+          fi

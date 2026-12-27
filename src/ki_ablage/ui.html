@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KI-Ablage</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2430;--soft:#5d6878;--line:#d9dee6;--acc:#0b62c4;--ok:#1c7a3e;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1d2229;--ink:#e8ebf0;--soft:#a0aab8;--line:#343c48;--acc:#6cb0ff;--ok:#6fce8f;--bad:#ff9188}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:24px;margin:0}h2{font-size:18px;margin:0 0 12px}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:16px}
+label{display:block;margin:12px 0 4px;font-weight:600}
+label.c{display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:8px 0}label.c input{margin-top:5px}
+input[type=text],input[type=password],input[type=number],textarea,select{width:100%;padding:9px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}
+button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}.soft{color:var(--soft);font-size:14px;margin:4px 0}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+.item{border-top:1px solid var(--line);padding:10px 0;display:flex;gap:12px;justify-content:space-between;align-items:center}
+.item>div{min-width:0;overflow-wrap:anywhere}
+#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:848px;margin:auto;padding:12px 16px;border-radius:8px;background:var(--ink);color:var(--bg)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;max-height:320px;overflow:auto;margin:12px 0 0}
+</style></head><body><main>
+<section id="gate"><h1>KI-Ablage</h1><p id="gatemsg">Wird geladen …</p></section>
+<div id="app" hidden>
+<header><h1>KI-Ablage</h1><span class="soft" id="who"></span></header>
+<section><h2>Status</h2><div id="state" aria-live="polite"></div><p class="soft" id="stats"></p>
+<div class="row"><button id="scan">Jetzt prüfen</button></div></section>
+<form id="pass"><section><h2>Arbeit im Hintergrund</h2>
+<p id="passinfo"></p><p class="soft">Damit die App auch arbeitet, wenn du nicht angemeldet bist, muss dein DSM-Passwort auf der NAS gespeichert werden. Es ist nur für die App und Personen mit Root-Zugriff lesbar.</p>
+<div id="pwbox"><label for="pw">Dein DSM-Passwort</label><input id="pw" type="password" autocomplete="off" required>
+<label for="otp">6-stelliger Code</label><input id="otp" type="text" inputmode="numeric" autocomplete="off"><p class="soft">Nur bei Zwei-Faktor-Anmeldung, einmalig.</p>
+<div class="row"><button class="p">Passwort speichern</button><button type="button" id="pwcancel">Abbrechen</button></div></div>
+<div class="row" id="pwsaved"><button type="button" id="pwedit">Passwort ändern</button><button type="button" id="forget">Passwort löschen</button></div></section></form>
+<form id="cfg">
+<section><h2>Haiku</h2>
+<label for="key">Anthropic-API-Key</label><input id="key" type="password" autocomplete="off"><div class="row"><button type="button" id="testkey">Key testen</button></div>
+</section>
+<section><h2>Root-Ordner</h2><p class="soft">Nur diese Ordner werden überwacht. Dateien direkt darin werden einsortiert, Dateien in Unterordnern nur gelabelt. Was beim Hinzufügen schon in Unterordnern liegt, bleibt unberührt.</p>
+<div id="roots"></div><div class="row"><button type="button" id="add">Ordner hinzufügen</button></div>
+<div id="pick" hidden><p id="where"></p><div id="folders"></div><div class="row"><button type="button" class="p" id="take">Diesen Ordner nehmen</button><button type="button" id="up">Zurück</button><button type="button" id="close">Schließen</button></div></div>
+<label for="ex">Ausnahmen</label><textarea id="ex" rows="3"></textarea><p class="soft">Ein Ordnername oder Pfad pro Zeile. Nichts daraus geht an Haiku.</p></section>
+<section><h2>Verhalten</h2>
+<label class="c"><input type="checkbox" id="rename">Einsortierte Dateien umbenennen (Datum, Anbieter, Titel)</label>
+<label class="c"><input type="checkbox" id="text">Scans durchsuchbar machen, Original kommt nach _Backup</label>
+<label class="c"><input type="checkbox" id="dbb">Datenbank täglich in _Backup sichern (nur in „Meine Ablage“)</label>
+<label for="interval">Nach neuen Dateien suchen</label><select id="interval"><option value="5">alle 5 Minuten</option><option value="15">alle 15 Minuten</option><option value="60">jede Stunde</option><option value="360">alle 6 Stunden</option><option value="1440">einmal am Tag</option></select>
+<p class="soft">Gilt nur ohne Sofortmeldung. Längere Abstände schonen Festplatten im Ruhezustand. „Jetzt prüfen“ geht immer.</p>
+<label for="budget">Monatsbudget in $</label><input id="budget" type="number" min="0.1" max="1000" step="0.1">
+<p class="soft">Ist es erreicht, wartet die App bis zum nächsten Monat.</p>
+<label class="c"><input type="checkbox" id="active"><strong>App einschalten</strong></label>
+<div class="row"><button class="p">Speichern</button></div></section></form>
+<section><h2>Verbindung prüfen</h2><p class="soft">Spielt mit einer kleinen Testdatei alle Drive-Schritte durch. Haiku wird nicht benutzt.</p>
+<div class="row"><button id="self">Selbsttest starten</button><button id="restore">Datenbank aus Sicherung einlesen</button></div><div id="steps" aria-live="polite"></div></section>
+<section><h2>Zuletzt verarbeitet</h2><button id="redoall">Alle neu einsortieren</button><div id="files"></div></section>
+<section><h2>Protokoll</h2><button id="copy">Protokoll kopieren</button><pre id="log" tabindex="0"></pre></section>
+<form id="acc" hidden><section><h2>Berechtigte Benutzer</h2><p class="soft">Nur für Administratoren sichtbar. Administratoren dürfen die App immer benutzen.</p>
+<label class="c"><input type="checkbox" id="every">Alle DSM-Benutzer</label>
+<label for="users">Einzelne Benutzer</label><textarea id="users" rows="3"></textarea><p class="soft">Ein DSM-Benutzername pro Zeile.</p>
+<div class="row"><button class="p">Berechtigungen speichern</button></div></section></form>
+</div></main><div id="msg" role="status" hidden></div>
+<script>
+const $=i=>document.getElementById(i);let roots=[],path='',filled=false,timer,mt;
+function el(t,x,c){const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
+function msg(t){$('msg').textContent=t;$('msg').hidden=false;clearTimeout(mt);mt=setTimeout(()=>$('msg').hidden=true,8000)}
+let token='';
+async function login(){try{const r=await fetch('/webman/login.cgi',{credentials:'same-origin'});token=(await r.json()).SynoToken||''}catch(e){token=''}}
+async function api(c,b){let j;for(const again of[0,1]){if(!token)await login();let t;
+ try{const r=await fetch('index.cgi?'+(token?'SynoToken='+encodeURIComponent(token):''),{method:'POST',credentials:'same-origin',headers:{'X-KI-Ablage':'1','X-SYNO-TOKEN':token,'Content-Type':'application/json'},body:JSON.stringify({cmd:c,body:b||{}})});t=await r.text()}catch(e){throw Error('Die NAS ist nicht erreichbar.')}
+ try{j=JSON.parse(t)}catch(e){throw Error('Unerwartete Antwort von DSM: '+t.replace(/<[^>]*>/g,' ').trim().slice(0,200))}
+ if(j.login&&!again){token='';continue}break}
+ if(j.login||j.denied)gate(j.error);if(j.error)throw Error(j.error);return j}
+function gate(t){$('gate').hidden=!t;$('app').hidden=!!t;if(t){$('gatemsg').textContent=t;clearInterval(timer)}}
+async function busy(b,f){b.disabled=true;try{await f()}catch(e){msg(e.message)}b.disabled=false}
+function drawRoots(){const d=$('roots');d.replaceChildren();if(!roots.length)d.append(el('p','Noch kein Ordner ausgewählt.','soft'));
+ roots.forEach((r,n)=>{const i=el('div',null,'item'),l=el('div'),c=el('label',null,'c'),k=el('input');k.type='checkbox';k.checked=r.new_folders;k.onchange=()=>r.new_folders=k.checked;
+ c.append(k,'Neue Themenordner anlegen erlaubt');const q=el('select');q.setAttribute('aria-label','Ordnerstruktur für '+r.path);for(const[v,t]of[['jahr','Struktur: Jahr / Dokumentart / Thema'],['frei','Struktur: meine vorhandenen Ordner']]){const o=el('option',t);o.value=v;q.append(o)}q.value=r.layout;q.onchange=()=>r.layout=q.value;l.append(el('div',r.path),q,c);const x=el('button','Entfernen');x.type='button';x.onclick=()=>{roots.splice(n,1);drawRoots()};i.append(l,x);d.append(i)})}
+async function browse(p){const r=await api('browse',{path:p});path=p;$('pick').hidden=false;$('where').textContent=p||'Bereich wählen';$('take').disabled=!p;$('up').disabled=!p;
+ $('folders').replaceChildren(...r.folders.map(f=>{const b=el('button',f.split('/').pop()=='mydrive'?'Meine Ablage':f.split('/').pop());b.type='button';b.style.margin='4px';b.onclick=()=>busy(b,()=>browse(f));return b}))}
+async function load(){const s=await api('state'),c=s.config;gate('');
+ if(!filled){filled=true;roots=c.roots;drawRoots();if(s.admin){$('acc').hidden=false;$('every').checked=s.admin.everyone;$('users').value=s.admin.users.join('\n')}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('dbb').checked=c.db_backup;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
+  $('key').value='';$('key').placeholder=c.has_key?'gespeichert, leer lassen zum Behalten':'sk-ant-…';}
+ $('who').textContent=s.user;$('passinfo').textContent=c.has_password?'Dein Passwort ist gespeichert.':'Noch kein Passwort gespeichert.';$('passinfo').className=c.has_password?'ok':'bad';hasPw=c.has_password;pwView();
+ $('state').textContent=s.state;$('stats').textContent=`Diesen Monat ${s.cost.toFixed(2)} $ · einsortiert ${s.counts.Einsortiert||0} · Inbox ${s.counts.Inbox||0} · Fehler ${s.counts.Fehler||0} · Neue Dateien: ${s.watch?'Sofortmeldung':'Prüfung '+$('interval').selectedOptions[0].text}`;
+ $('files').replaceChildren(...(s.files.length?s.files.map(f=>{const i=el('div',null,'item'),l=el('div');l.append(el('div',f.name),el('div',`${f.status} · ${f.parent}`,'soft'));if(f.note)l.append(el('div',f.note,'soft'));i.append(l);
+  if(['Einsortiert','Inbox','Gelabelt'].includes(f.status)){const b=el('button','Rückgängig');b.onclick=()=>busy(b,async()=>{await api('undo',{id:f.id});await load()});i.append(b)}
+  if(['Einsortiert','Inbox','Rückgängig'].includes(f.status)){const b=el('button','Neu einsortieren');b.onclick=()=>busy(b,async()=>{await api('redo',{id:f.id});await load()});i.append(b)}return i}):[el('p','Noch nichts verarbeitet.','soft')]));
+ $('log').textContent=s.log.map(l=>`${new Date(l.ts*1000).toLocaleString('de')} ${l.level} ${l.text}`).join('\n');
+ clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)load().catch(()=>{})},10000)}
+let hasPw=false,pwEdit=false;
+function pwView(){$('pwbox').style.display=!hasPw||pwEdit?'':'none';$('pwsaved').style.display=hasPw&&!pwEdit?'':'none';$('pwcancel').style.display=hasPw?'':'none'}
+$('pwedit').onclick=()=>{pwEdit=true;pwView();$('pw').focus()};
+$('pwcancel').onclick=()=>{$('pw').value=$('otp').value='';pwEdit=false;pwView()};
+$('pass').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('password',{password:$('pw').value,otp:$('otp').value.trim()});$('pw').value=$('otp').value='';pwEdit=false;await load();msg('Passwort gespeichert')})};
+$('forget').onclick=e=>busy(e.target,async()=>{await api('forget');filled=false;await load();msg('Passwort gelöscht, die App ist ausgeschaltet')});
+$('acc').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('access',{everyone:$('every').checked,users:$('users').value.split('\n')});msg('Berechtigungen gespeichert')})};
+$('cfg').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('save',{roots,exclude:$('ex').value.split('\n'),budget:$('budget').value,interval:$('interval').value,rename:$('rename').checked,text_layer:$('text').checked,db_backup:$('dbb').checked,active:$('active').checked,api_key:$('key').value});filled=false;await load();msg('Gespeichert')})};
+$('scan').onclick=e=>busy(e.target,async()=>{await api('scan');msg('Prüfung gestartet')});
+$('redoall').onclick=e=>{if(confirm('Alle Dokumente, die die App einsortiert hat, werden mit den aktuellen Einstellungen neu abgelegt. Was du selbst verschoben hast, bleibt. Fortfahren?'))busy(e.target,async()=>{await api('redoall');msg('Das Neueinsortieren läuft')})};
+$('testkey').onclick=e=>busy(e.target,async()=>{await api('testkey',{api_key:$('key').value});msg('Der API-Key funktioniert')});
+$('add').onclick=e=>busy(e.target,()=>browse(''));$('close').onclick=()=>$('pick').hidden=true;
+$('up').onclick=e=>busy(e.target,()=>{const p=path.split('/');p.pop();const u=p.join('/');return browse(u=='/team-folders'?'':u)});
+$('take').onclick=()=>{if(!roots.some(r=>r.path==path))roots.push({path,new_folders:false,layout:'jahr'});drawRoots();$('pick').hidden=true};
+$('self').onclick=e=>busy(e.target,async()=>{const s=await api('state');if(!s.config.roots.length)throw Error('Bitte zuerst einen Root-Ordner speichern.');$('steps').replaceChildren(el('p','Läuft …','soft'));
+ try{const r=await api('selftest',{root:s.config.roots[0].path});$('steps').replaceChildren(...r.steps.map(x=>{const i=el('div',null,'item'),l=el('div',x.title);if(x.info)l.append(el('div',x.info,'soft'));i.append(l,el('div',x.ok?'In Ordnung':x.optional?'Nicht aktiv':'Fehlgeschlagen',x.ok?'ok':x.optional?'soft':'bad'));return i}))}catch(x){$('steps').replaceChildren();throw x}});
+$('restore').onclick=e=>{if(confirm('Die aktuelle Datenbank wird durch die Sicherung ersetzt. Fortfahren?'))busy(e.target,async()=>{await api('restore');await load();msg('Sicherung eingelesen')})};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('log').textContent);msg('Kopiert')}catch(e){msg('Kopieren nicht möglich, bitte von Hand markieren')}};
+load().catch(e=>gate(e.message));
+</script></body></html>

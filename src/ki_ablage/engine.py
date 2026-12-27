@@ -1,0 +1,844 @@
+"""Ablauf: neue Dateien finden, auslesen, entscheiden, einsortieren, aus Korrekturen lernen."""
+import datetime
+import json
+import os
+import re
+import threading
+import time
+
+from . import doctext, watch
+from .drive import Drive, DriveError, find_dsm, is_dir, item_id, item_mtime
+from .haiku import MEDIA, Haiku, HaikuBad, HaikuPause
+
+INBOX, BACKUP = "_Inbox", "_Backup"
+CHECK, TAXCHECK = "Prüfen", "Steuerjahr prüfen"
+OFFICE = {"docx", "xlsx", "pptx"}
+TEXT = {"txt", "md", "csv"}
+READABLE = {"pdf"} | OFFICE | TEXT | set(MEDIA)
+DBFILE = "KI-Ablage-Sicherung.db"
+JUNK = re.compile(r"^(~\$|\.|desktop\.ini$|thumbs\.db$)|\.(tmp|part|crdownload|lnk|url|download)$", re.I)
+YEAR = re.compile(r"^(19|20)\d\d$")
+CLASSIFY_PAGES, OCR_PAGES, OCR_CHUNK, MAX_LABELS = 15, 60, 6, 60
+FAST, NIGHTLY = 60, 86400
+
+
+def norm(s):
+    return re.sub(r"[\W_]+", "", (s or "").casefold())
+
+
+def clean_name(s, limit=110):
+    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", s or "")
+    return re.sub(r"\s+", " ", s).strip(" .")[:limit].strip(" .")
+
+
+def valid_date(s):
+    try:
+        d = datetime.date.fromisoformat(s or "")
+    except ValueError:
+        return None
+    return d if 1950 <= d.year <= datetime.date.today().year + 1 else None
+
+
+def split_year(folder):
+    """'Haus/Strom/2026' -> ('Haus/Strom', True)"""
+    parts = folder.split("/")
+    if YEAR.match(parts[-1]):
+        return "/".join(parts[:-1]), True
+    return folder, False
+
+
+COPY = "Steuerkopie"
+TYPE_FOLDER = {"Rechnung": "Rechnungen", "Mahnung": "Rechnungen", "Quittung": "Rechnungen", "Vertrag": "Verträge",
+               "Police": "Verträge", "Bescheid": "Bescheide", "Kontoauszug": "Kontoauszüge",
+               "Gehaltsabrechnung": "Gehaltsabrechnungen", "Bescheinigung": "Bescheinigungen", "Befund": "Befunde",
+               "Brief": "Briefe", "Angebot": "Angebote", "Anleitung": "Anleitungen", "Sonstiges": "Sonstiges"}
+TYPE_NAMES = {v.casefold(): v for v in TYPE_FOLDER.values()}
+
+
+def by_year(conf):
+    return conf.get("layout", "jahr" if conf.get("new_folders") else "frei") == "jahr"
+
+
+def split_layout(rel):
+    """'2026/Rechnungen/Haus/Garten' -> ('Rechnungen', 'Haus/Garten')"""
+    parts, kind = [p for p in rel.split("/") if p], None
+    if parts and YEAR.match(parts[0]):
+        parts = parts[1:]
+    if parts and parts[0].casefold() in TYPE_NAMES:
+        kind = TYPE_NAMES[parts[0].casefold()]
+        parts = parts[1:]
+    return kind, split_year("/".join(parts))[0] if parts else ""
+
+
+def topic(conf, rel):
+    """Der Teil des Ordners, der gelernt wird: ohne Jahr und, bei Jahresstruktur, ohne Dokumentart."""
+    return split_layout(rel)[1] if by_year(conf) else split_year(rel)[0]
+
+
+def excluded(path, rules):
+    parts = [p.casefold() for p in path.strip("/").split("/")]
+    for r in rules:
+        r = r.strip().casefold()
+        if r.startswith("/"):
+            want = r.strip("/").split("/")
+            if parts[:len(want)] == want:
+                return True
+        elif r and r in parts:
+            return True
+    return False
+
+
+def tax_labels(facts):
+    """Labels fuer die Steuer. Privat zaehlt meist das Zahlungsjahr, das oft nicht im Dokument steht."""
+    cat = facts.get("tax_category", "keine")
+    if cat == "keine":
+        return []
+    day, year = valid_date(facts.get("date")), facts.get("tax_year") or ""
+    out = [] if cat == "Sonstiges" else [cat]
+    if YEAR.match(year):
+        return ["Steuer " + year] + out
+    if not day:
+        return [TAXCHECK] + out
+    return ["Steuer %d" % day.year] + out + ([TAXCHECK] if day.month in (1, 12) else [])
+
+
+def tax_folder(facts, mtime):
+    """Ordner der Steuerkopie, z. B. '2026/Steuer', oder None. Das Jahr ist dasselbe wie im Label."""
+    if (facts or {}).get("tax_category", "keine") == "keine":
+        return None
+    day, year = valid_date(facts.get("date")), facts.get("tax_year") or ""
+    if not YEAR.match(year):
+        year = str(day.year if day else time.localtime(mtime or time.time()).tm_year)
+    return year + "/Steuer"
+
+
+def in_tax_folder(conf, rel):
+    parts = rel.split("/")
+    return by_year(conf) and len(parts) > 1 and bool(YEAR.match(parts[0])) and parts[1].casefold() == "steuer"
+
+
+def by_rule(facts, examples):
+    """Sichere Zuordnung aus Faellen, die der Nutzer selbst abgelegt hat."""
+    mine = [e for e in examples if e["source"] == "user"]
+    ref = norm(facts.get("reference"))
+    if len(ref) >= 5 and not facts.get("sender_is_intermediary"):
+        hit = {e["folder"] for e in mine if norm(e["facts"].get("reference")) == ref
+               and not e["facts"].get("sender_is_intermediary")}
+        if len(hit) == 1:
+            return hit.pop(), "gleiche Vertrags- oder Kundennummer"
+    if norm(facts.get("provider")) and norm(facts.get("subject")):
+        def key(f):
+            return norm(f.get("provider")), norm(f.get("subject")), norm(f.get("person"))
+        hit = {e["folder"] for e in mine if key(e["facts"]) == key(facts)}
+        if len(hit) == 1:
+            return hit.pop(), "gleicher Anbieter, gleiches Thema und gleiche Person"
+    return None, None
+
+
+def similar(facts, examples, limit=12):
+    def score(e):
+        f, s = e["facts"], 2 if e["source"] == "user" else 0
+        for k, w in (("provider", 5), ("subject", 4), ("reference", 4), ("sender", 2), ("person", 1), ("doc_type", 1)):
+            if norm(f.get(k)) and norm(f.get(k)) == norm(facts.get(k)):
+                s += w
+        return s
+    return sorted(examples, key=score, reverse=True)[:limit]
+
+
+class Engine:
+    def __init__(self, cfg, store, var, port=lambda: None, allowed=lambda: True):
+        self.port, self.allowed = port, allowed
+        self.cfg, self.store, self.var = cfg, store, var
+        self.lock = threading.RLock()  # schuetzt alle Aenderungen in Drive
+        self.wake = threading.Event()
+        self.dirty_at = 0.0
+        self.state, self.pause_until, self.watch_ok = "Noch nicht eingerichtet", 0.0, False
+        self._drive = self._watcher = None
+        self._watch_key = None
+        self._logged_fields = False
+        self.copy_retry = {}
+        self.epoch = 0  # zaehlt Eingriffe aus der Oberflaeche, die eine laufende Dateiliste veralten lassen
+
+    # -- Verbindungen ------------------------------------------------------
+    def drive(self):
+        key = (self.cfg["user"], self.cfg["password"])
+        if not all(key):
+            raise DriveError("Dein DSM-Passwort ist noch nicht hinterlegt.")
+        if not self._drive or (self._drive.user, self._drive.password) != key:
+            self._drive = Drive(find_dsm(self.port()), *key, device_id=self.cfg["device_id"] or None)
+        return self._drive
+
+    def haiku(self):
+        return Haiku(self.cfg["api_key"], self.store.add_cost)
+
+    def poke(self):
+        self.dirty_at = time.time()
+        self.wake.set()
+
+    def rescan(self):
+        self.pause_until = 0
+        self.dirty_at = 1.0
+        self.wake.set()
+
+    # -- Schleife ----------------------------------------------------------
+    def run(self):
+        next_at = 0.0
+        # Nach einem Neustart oder Update bekommt Gescheitertes eine neue Chance. Bezahltes bleibt gespeichert.
+        self.store.q("UPDATE files SET status='Offen', tries=0, retry=0 WHERE status IN ('Fehler','Offen')")
+        while True:
+            self.wake.wait(max(1.0, min(next_at - time.time(), 3600)))
+            self.wake.clear()
+            now = time.time()
+            if self.dirty_at:
+                due = max(self.dirty_at + 20, self.pause_until)  # kurz sammeln
+                if now < due:
+                    next_at = due
+                    continue
+            elif now < next_at:
+                continue
+            self.dirty_at = 0
+            if not self.allowed():
+                self.state, next_at = "Für dieses Konto ist die KI-Ablage nicht freigegeben.", now + 3600
+                continue
+            if not self.cfg["active"] or not self.cfg["roots"]:
+                self.state = "Pausiert" if self.cfg["roots"] else "Noch nicht eingerichtet"
+                next_at = now + 3600
+                continue
+            try:
+                self.watch_folders()
+                self.state, began = "Arbeitet", time.time()
+                soon = self.sweep()
+                took = time.time() - began  # viele Ordner: seltener pruefen, um die NAS zu schonen
+                self.backup_db()
+                self.state = "Bereit"
+                next_at = min(time.time() + (NIGHTLY if self.watch_ok else max(60 * self.cfg["interval"], 20 * took)), soon or 9e18)
+            except HaikuPause as e:
+                self.state = str(e)
+                self.store.log(str(e), "warnung")
+                next_at = self.pause_until = time.time() + e.wait
+            except DriveError as e:
+                self.state = str(e)
+                self.store.log(str(e), "fehler")
+                # Falsche Zugangsdaten nicht staendig wiederholen, sonst sperrt DSM das Konto.
+                next_at = self.pause_until = time.time() + (6 * 3600 if e.code and 400 <= e.code <= 410 else 600)
+            except Exception as e:
+                self.state = "Interner Fehler: %r" % e
+                self.store.log(self.state, "fehler")
+                next_at = self.pause_until = time.time() + 600
+
+    def watch_folders(self):
+        # Der Ort gehoert zum Schluessel: Kommt ein Leserecht dazu, startet die Ueberwachung neu.
+        key = tuple((r["path"], watch.locate(r["path"], self.cfg["user"])[0]) for r in self.cfg["roots"])
+        if key == self._watch_key and self._watcher and self._watcher.is_alive():
+            self.watch_ok = self._watcher.ok
+            return
+        if self._watcher:
+            self._watcher.stop()
+        self._watcher = watch.Watcher([local for _, local in key], self.poke)
+        self._watcher.start()
+        self._watch_key, self.watch_ok = key, self._watcher.ok
+        self.store.log("Sofortmeldung aktiv" if self.watch_ok else
+                       "Keine Sofortmeldung möglich (Leserecht fehlt), prüfe die Root-Ordner alle %d Minuten" % self.cfg["interval"])
+
+    # -- Durchlauf ---------------------------------------------------------
+    def walk(self, root):
+        files, dirs, todo = [], [], [(root, 0)]
+        while todo:
+            path, depth = todo.pop()
+            for i in self.drive().list(path):
+                if not self._logged_fields:
+                    self._logged_fields = True
+                    self.store.log("Speicherort laut Drive: %s" % i.get("dsm_path"), "debug")
+                name = i.get("name") or ""
+                full = path + "/" + name
+                if excluded(full, self.cfg["exclude"]):
+                    continue
+                if is_dir(i):
+                    if name != BACKUP and depth < 10:
+                        dirs.append(full)
+                        todo.append((full, depth + 1))
+                elif not JUNK.search(name):
+                    files.append(dict(id=item_id(i), name=name, parent=path, mtime=item_mtime(i)))
+        return files, dirs
+
+    def sweep(self):
+        """Prueft alle Root-Ordner. Gibt zurueck, wann der naechste Blick noetig ist."""
+        soon = None
+        for conf in list(self.cfg["roots"]):
+            root = conf["path"]
+            if excluded(root, self.cfg["exclude"]):
+                self.store.log("Root-Ordner ist zugleich ausgenommen: " + root, "warnung")
+                continue
+            with self.lock:
+                epoch = self.epoch
+                files, dirs = self.walk(root)
+                known = bool(self.store.q("SELECT 1 FROM roots WHERE path=?", root))
+                for f in files:
+                    if not known and f["parent"] != root and not self.store.get(f["id"]):
+                        self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Bestand")
+                if not known:
+                    self.store.q("INSERT INTO roots VALUES(?,?)", root, time.time())
+                there = {f["id"] for f in files}
+                for r in self.store.q("SELECT id FROM files WHERE root=? AND status='Offen'", root):
+                    if r["id"] not in there:
+                        self.store.q("DELETE FROM files WHERE id=?", r["id"])
+            for f in files:
+                with self.lock:
+                    if not self.cfg["active"] or not self.allowed():
+                        return None
+                    if self.epoch != epoch:
+                        return 1.0  # Liste ist veraltet, gleich neu beginnen
+                    due = self.handle(conf, f, files, dirs)
+                if due:
+                    soon = min(soon or due, due)
+        return soon
+
+    def handle(self, conf, f, files, dirs):
+        root, rec = conf["path"], self.store.get(f["id"])
+        if rec and rec["status"] == COPY and f["parent"] != root:  # Kopien werden nie ausgelesen oder einsortiert
+            if (rec["parent"], rec["name"]) != (f["parent"], f["name"]):
+                self.store.put(f["id"], parent=f["parent"], name=f["name"])
+            return None
+        if rec:
+            if f["parent"] == root and rec["status"] != "Offen" and (
+                    rec["parent"] != root or rec["status"] == "Von dir abgelegt"):
+                rec = self.back_to_root(root, rec, f)
+            elif rec["parent"] != f["parent"] and rec["status"] != "Offen":
+                self.moved_by_user(conf, rec, f)
+                rec = self.store.get(f["id"])
+            elif rec["name"] != f["name"] and rec["status"] != "Offen":
+                self.store.put(f["id"], name=f["name"])
+            if rec["status"] in ("Einsortiert", "Gelabelt", "Von dir abgelegt") and self.copy_retry.get(f["id"], 0) < time.time():
+                data = self.store.get(f["id"])["data"]
+                if "copy" not in data or "id" not in (data["copy"] or {"id": 0}):  # fehlt noch oder wurde unterbrochen
+                    self.tax_copy(conf, f, data, files)
+            if rec["status"] != "Offen":
+                return None
+            if rec["retry"] > time.time():
+                return rec["retry"]
+        elif in_tax_folder(conf, f["parent"][len(root) + 1:]) and self.pending_copy(root, f):
+            return None
+        elif f["parent"] == root + "/" + INBOX:
+            self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Inbox",
+                           note="Von dir hineingelegt")
+            return None
+        else:
+            ext = f["name"].rsplit(".", 1)[-1].lower()
+            quiet = f["mtime"] + (600 if ext in OFFICE else FAST)
+            if f["mtime"] <= time.time() < quiet:
+                return quiet
+            rec = dict(data={}, tries=0)
+            self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Offen", data={})
+        try:
+            self.process(conf, f, rec["data"], files, dirs)
+        except DriveError as e:
+            if e.code and 400 <= e.code <= 410:
+                raise
+            tries = rec["tries"] + 1
+            self.store.log("%s: %s" % (f["name"], e), "fehler")
+            if tries >= 5:
+                self.store.put(f["id"], status="Fehler", note=str(e), tries=tries)
+                return None
+            retry = time.time() + 300 * tries
+            self.store.put(f["id"], tries=tries, retry=retry, note=str(e))
+            return retry
+        return None
+
+    def back_to_root(self, root, rec, f):
+        """Zurueck im Root-Ordner heisst: bitte neu einsortieren. Bereits Ausgelesenes wird weiterverwendet."""
+        have = self.drive().labels()
+        self.drive().set_labels(f["id"], [have[l] for l in rec["data"].get("labels", []) if l in have], "delete")
+        data = {k: v for k, v in rec["data"].items() if k not in ("plan", "labels", "problem")}
+        data["from"] = {"parent": root, "name": f["name"]}
+        self.store.forget(f["id"])
+        self.store.put(f["id"], root=root, parent=root, name=f["name"], status="Offen", data=data, tries=0, retry=0,
+                       note="Wird neu einsortiert")
+        self.store.log("%s liegt wieder im Root-Ordner und wird neu einsortiert" % f["name"])
+        return self.store.get(f["id"])
+
+    def moved_by_user(self, conf, rec, f):
+        root, facts = conf["path"], rec["data"].get("facts")
+        rel = f["parent"][len(root) + 1:]
+        status = rec["status"]
+        if rel == INBOX:
+            status = "Inbox"
+        elif status not in ("Bestand", "Fehler"):
+            status = "Von dir abgelegt"
+        if facts and rel and rel != INBOX and not in_tax_folder(conf, rel):
+            kind = split_layout(rel)[0] if by_year(conf) else None
+            if topic(conf, rel):
+                self.store.learn(f["id"], root, topic(conf, rel), "user", dict(facts, type_folder=kind))
+            self.store.log("Gelernt: %s gehört nach %s" % (f["name"], rel))
+            label = self.drive().labels().get(CHECK)
+            if label and CHECK in rec["data"].get("labels", []):
+                self.drive().set_labels(f["id"], [label], "delete")
+        self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status=status, note="")
+
+    # -- Ein Dokument ------------------------------------------------------
+    def process(self, conf, f, data, files, dirs):
+        """data wird nach jedem bezahlten oder aendernden Schritt gespeichert, damit nichts doppelt laeuft."""
+        root, fid = conf["path"], f["id"]
+        loose = data.setdefault("from", {"parent": f["parent"], "name": f["name"]})["parent"] == root
+
+        def save(**kw):
+            self.store.put(fid, data=data, **kw)
+        content = None
+        ext = f["name"].rsplit(".", 1)[-1].lower() if "." in f["name"] else ""
+        if not ext and not data.get("ext") and "facts" not in data and "problem" not in data:
+            content = self.drive().download(fid, f["name"])
+            if content[:1024].lstrip().startswith(b"%PDF-"):  # PDF, dem nur die Endung fehlt
+                data["ext"] = ".pdf"
+        ext = ext or data.get("ext", "")[1:]
+        if ext not in READABLE and "problem" not in data:  # gar nicht erst herunterladen
+            data["problem"] = "Dieses Dateiformat kann die App nicht lesen."
+        if "facts" not in data and "problem" not in data:
+            if self.store.cost() >= self.cfg["budget"]:
+                raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.cfg["budget"], 3600)
+            content = content or self.drive().download(fid, f["name"])
+            try:
+                block, data["scan"] = self.prepare(f["name"] + data.get("ext", ""), content)
+                own = {CHECK, TAXCHECK}
+                tags = [l for l in self.drive().labels() if l not in own and not l.startswith("Steuer ")]
+                data["facts"] = self.haiku().extract(block, f["name"], tags[:MAX_LABELS])
+                if not data["facts"]["is_document"]:
+                    data["problem"] = "Das sieht nicht nach einem Dokument aus."
+            except HaikuBad as e:
+                data["problem"] = str(e)
+            save()
+        facts = data.get("facts")
+        if data.get("scan") and self.cfg["text_layer"] and "problem" not in data and "ocr" not in data:
+            content = content or self.drive().download(fid, f["name"])
+            new_id = self.text_layer(root, f, content, data)
+            if new_id != fid:  # Drive hat statt einer Version eine neue Datei angelegt
+                self.store.q("DELETE FROM files WHERE id=? OR id=?", fid, new_id)
+                fid = new_id
+                f["id"] = new_id
+            save(root=root, parent=f["parent"], name=f["name"], status="Offen")
+
+        if "plan" not in data:
+            data["plan"] = self.plan(conf, f, data, files, dirs, loose)
+            save()
+        plan = data["plan"]
+        self.apply_labels(fid, data, plan["labels"], save)
+        parent = f["parent"]
+        if plan["name"] and f["name"] != plan["name"] and parent == root:
+            name = self.free_name(root, plan["name"])
+            self.drive().rename(root, fid, name)
+            f["name"] = name
+            save(name=name)
+            self.store.log("Schritt Umbenennen: %s → %s" % (data["from"]["name"], name), "debug")
+        if plan["folder"] is not None and parent == root:
+            dest = self.drive().ensure_folder(root, plan["folder"])
+            f["name"], parent = self.safe_move(root, fid, f["name"], dest), dest
+            for n in range(len(root.split("/")), len(dest.split("/"))):  # naechste Dokumente sehen neue Ordner
+                level = "/".join(dest.split("/")[:n + 1])
+                if level not in dirs:
+                    dirs.append(level)
+        elif loose and parent.casefold() != (root + "/" + (plan["folder"] or "")).casefold():
+            loose = False  # der Nutzer war schneller
+        f["parent"] = parent
+        rel = parent[len(root) + 1:]
+        status = "Inbox" if rel == INBOX else "Einsortiert" if loose else \
+            "Übersprungen" if "problem" in data else "Gelabelt"
+        if facts and "problem" not in data and rel != INBOX and topic(conf, rel) and not in_tax_folder(conf, rel):
+            self.store.learn(fid, root, topic(conf, rel), "app" if loose else "user", facts)
+        save(parent=parent, name=f["name"], status=status, note=plan["reason"], tries=0)
+        self.store.log("%s → %s (%s)" % (data["from"]["name"], (rel or "/") + "/" + f["name"], plan["reason"]))
+        if status in ("Einsortiert", "Gelabelt"):
+            self.tax_copy(conf, f, data, files)
+
+    # -- Steuerkopie -------------------------------------------------------
+    def pending_copy(self, root, f):
+        """Gerade hochgeladen, aber wegen einer Unterbrechung noch nicht vermerkt?"""
+        for r in self.store.q("SELECT data FROM files WHERE root=? AND data LIKE '%\"copy\"%'", root):
+            c = json.loads(r["data"]).get("copy") or {}
+            if c and "id" not in c and (c["parent"], c["name"]) == (f["parent"], f["name"]):
+                return True
+        return False
+
+    def tax_copy(self, conf, f, data, files):
+        """Legt von steuerlich relevanten Dokumenten eine Kopie in JJJJ/Steuer. Fehler halten das Einsortieren nicht auf."""
+        try:
+            self.sync_copy(conf, f, data, {x["id"] for x in files})
+            self.copy_retry.pop(f["id"], None)
+        except DriveError as e:
+            self.copy_retry[f["id"]] = time.time() + 1800
+            self.store.log("Steuerkopie von %s: %s" % (f["name"], e), "warnung")
+
+    def sync_copy(self, conf, f, data, present):
+        root, d = conf["path"], self.drive()
+        sub = tax_folder(data.get("facts"), f["mtime"]) if by_year(conf) and "problem" not in data else None
+        if sub and (in_tax_folder(conf, f["parent"][len(root) + 1:]) or excluded(root + "/" + sub, self.cfg["exclude"])):
+            sub = None
+        old = data.get("copy") or {}
+        if old.get("id"):
+            if self.copy_untouched(old):
+                if sub and old["parent"].casefold() == (root + "/" + sub).casefold() and old["src"] == f["name"]:
+                    return
+                self.shelve_copy(root, old)
+            elif old["id"] in present:  # vom Nutzer geaendert oder verschoben: gehoert jetzt ihm
+                return
+            old = {}
+        if sub:
+            content, dest = d.download(f["id"], f["name"]), d.ensure_folder(root, sub)
+            item = d.find(old["parent"], old["name"]) if old and old["parent"] == dest else None
+            if item and d.download(item_id(item), old["name"]) != content:
+                item = None
+            if not item:
+                name = self.free_name(dest, f["name"])
+                data["copy"] = {"parent": dest, "name": name}
+                self.store.put(f["id"], data=data)
+                d.upload(dest, name, content, "autorename")
+                item = d.find(dest, name)
+                if not item:
+                    raise DriveError("Die Kopie ist nach dem Speichern nicht zu finden.")
+            cid, name = item_id(item), item["name"]
+            self.store.put(cid, root=root, parent=dest, name=name, status=COPY, data={}, note="Kopie von " + f["name"])
+            data["copy"] = dict(id=cid, parent=dest, name=name, src=f["name"], mtime=item_mtime(item))
+            self.store.put(f["id"], data=data)
+            self.apply_labels(cid, {}, tax_labels(data["facts"]), lambda **kw: None)
+            self.store.log("Steuerkopie: %s/%s" % (sub, name))
+        elif data.get("facts") or old:
+            data["copy"] = {}
+            self.store.put(f["id"], data=data)
+
+    def copy_untouched(self, c):
+        try:
+            i = self.drive()._wait(c["parent"], c["id"], timeout=0)
+        except DriveError:  # Ordner geloescht
+            return False
+        return bool(i) and i.get("name") == c["name"] and item_mtime(i) == c["mtime"]
+
+    def shelve_copy(self, root, c):
+        """Nicht mehr passende Kopien werden nicht geloescht, sondern ins Backup gelegt."""
+        self.drive().move(c["id"], self.drive().ensure_folder(root, BACKUP + "/Alte Steuerkopien"))
+        self.store.q("DELETE FROM files WHERE id=?", c["id"])
+
+    def prepare(self, name, content):
+        ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        if not content:
+            raise HaikuBad("Die Datei ist leer.")
+        if ext in MEDIA:
+            return Haiku.block(ext, content), False
+        if ext in TEXT or ext in OFFICE:
+            try:
+                text = doctext.office_text(ext, content) if ext in OFFICE else content.decode("utf-8", "replace")
+            except Exception as e:
+                raise HaikuBad("Die Datei lässt sich nicht lesen: %s" % e)
+            if not text.strip():
+                raise HaikuBad("Die Datei enthält keinen Text.")
+            return Haiku.block(ext, text=text[:60000]), False
+        if ext != "pdf":
+            raise HaikuBad("Dieses Dateiformat kann die App nicht lesen.")
+        try:
+            pdf = doctext.open_pdf(content)
+            scan = bool(doctext.blank_pages(pdf)) and not doctext.is_signed(content)
+            if len(pdf.pages) > CLASSIFY_PAGES:
+                return Haiku.block("pdf", doctext.subset(pdf, 0, CLASSIFY_PAGES)), scan
+        except Exception as e:
+            raise HaikuBad("Das PDF lässt sich nicht öffnen: %s" % e)
+        return Haiku.block("pdf", content), scan
+
+    def text_layer(self, root, f, content, data):
+        """Macht einen Scan durchsuchbar. Das Original liegt vorher im Backup."""
+        try:
+            pdf = doctext.open_pdf(content)
+            pages = doctext.blank_pages(pdf)
+            if len(pages) > OCR_PAGES:
+                self.store.log("%s: nur die ersten %d Scan-Seiten werden durchsuchbar" % (f["name"], OCR_PAGES),
+                               "warnung")
+                pages = pages[:OCR_PAGES]
+            texts = {}
+            for n in range(0, len(pages), OCR_CHUNK):
+                part = pages[n:n + OCR_CHUNK]
+                if self.store.cost() >= self.cfg["budget"]:
+                    raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.cfg["budget"], 3600)
+                w = doctext.PdfWriter()
+                for p in part:
+                    w.add_page(pdf.pages[p])
+                buf = doctext.io.BytesIO()
+                w.write(buf)
+                for k, t in self.haiku().ocr(buf.getvalue(), len(part)).items():
+                    texts[part[k - 1]] = t
+            if not any(t.strip() for t in texts.values()):
+                data["ocr"] = "kein Text"
+                return f["id"]
+            new = doctext.add_text_layer(content, texts)
+        except (DriveError, HaikuPause):
+            raise
+        except Exception as e:
+            data["ocr"] = "fehlgeschlagen"
+            self.store.log("%s: nicht durchsuchbar gemacht (%s)" % (f["name"], e), "warnung")
+            return f["id"]
+        now = self.drive().find(f["parent"], f["name"])
+        if not now or item_id(now) != f["id"] or item_mtime(now) != f["mtime"]:
+            raise DriveError("Die Datei wurde gerade geändert, neuer Versuch folgt.")
+        dest = self.drive().ensure_folder(root, BACKUP + "/" + time.strftime("%Y-%m"))
+        stem, ext = os.path.splitext(f["name"])
+        name = "%s (%s)%s" % (stem[:100], re.sub(r"\W", "", f["id"])[-8:], ext)
+        if not self.drive().find(dest, name):
+            self.drive().upload(dest, name, content, "autorename")
+        saved = self.drive().find(dest, name)
+        if not saved or self.drive().download(item_id(saved), name) != content:
+            raise DriveError("Das Backup ließ sich nicht prüfen, Original bleibt unverändert.")
+        self.drive().upload(f["parent"], f["name"], new, "version")
+        item = self.drive().find(f["parent"], f["name"])
+        if not item:
+            raise DriveError("Die durchsuchbare PDF ist nach dem Speichern nicht zu finden.")
+        data["ocr"], data["backup"] = "ja", dest + "/" + name
+        return item_id(item)
+
+    def plan(self, conf, f, data, files, dirs, loose):
+        root, facts = conf["path"], data.get("facts") or {}
+        if "problem" in data:
+            return dict(folder=INBOX if loose else None, name=None, labels=[CHECK] if loose else [],
+                        reason=data["problem"])
+        tags = [clean_name(t, 30) for t in facts["tags"][:3]]
+        tags = [t for t in tags if t and not t.casefold().startswith("steuer") and t not in (CHECK, TAXCHECK)]
+        labels = list(dict.fromkeys(tax_labels(facts) + tags))
+        if not loose:
+            return dict(folder=None, name=None, labels=labels, reason="Liegt in einem Ordner, den du gewählt hast")
+        examples = self.store.examples(root)
+        rels = [d[len(root) + 1:] for d in dirs if d.split("/")[-1] != INBOX
+                and not in_tax_folder(conf, d[len(root) + 1:])]
+        yearly = by_year(conf)
+        if yearly:
+            rels = sorted({t for t in (topic(conf, r) for r in rels) if t})
+        existing = {r.casefold(): r for r in rels}
+        folder, reason = by_rule(facts, examples)
+        if not folder or folder.casefold() not in existing:
+            choice = [r for r in rels if not split_year(r)[1]][:400]
+            samples = {}
+            for x in files:
+                if x["parent"] != root and not in_tax_folder(conf, x["parent"][len(root) + 1:]):
+                    samples.setdefault(topic(conf, x["parent"][len(root) + 1:]), []).append(x["name"][:60])
+            listing = [dict(path=r, samples=samples.get(r, [])[:3]) for r in choice]
+            try:
+                d = self.haiku().decide({k: v for k, v in facts.items() if k not in ("tags", "is_document")},
+                                        f["name"], listing, similar(facts, examples), conf.get("new_folders"), yearly)
+            except HaikuBad as e:
+                return dict(folder=INBOX, name=None, labels=labels + [CHECK], reason=str(e))
+            n, reason, folder = d["folder_number"], clean_name(d["reason"], 200), None
+            if d["confidence"] != "niedrig":
+                if 1 <= n <= len(choice):
+                    folder = choice[n - 1]
+                elif conf.get("new_folders"):
+                    parts = [clean_name(p, 40) for p in d["new_folder"].split("/")]
+                    parts = [p for p in parts if p and p not in (INBOX, BACKUP) and not YEAR.match(p)][:2]
+                    folder = "/".join(parts) or None
+                    if folder and yearly:
+                        folder = split_layout(folder)[1] or None
+                    if folder and excluded(root + "/" + folder, self.cfg["exclude"]):
+                        folder = None
+            if not folder:
+                return dict(folder=INBOX, name=None, labels=labels + [CHECK], reason=reason or "Kein Ordner passt")
+        if yearly and folder.split("/")[-1].casefold() == "ärzte":  # jeder Arzt hat seinen eigenen Ordner
+            doctor = clean_name(facts.get("doctor") or facts.get("provider"), 40)
+            if doctor and (conf.get("new_folders") or (folder + "/" + doctor).casefold() in existing) \
+                    and not excluded(root + "/" + folder + "/" + doctor, self.cfg["exclude"]):
+                folder += "/" + doctor
+        folder = existing.get(folder.casefold(), folder)
+        day = valid_date(facts.get("date"))
+        if yearly:
+            kind = TYPE_FOLDER.get(facts["doc_type"], "Sonstiges")
+            for e in examples:  # hat der Nutzer solche Dokumente unter eine andere Dokumentart gelegt?
+                o = e["facts"]
+                if e["source"] == "user" and o.get("type_folder") and o.get("doc_type") == facts["doc_type"] \
+                        and norm(o.get("provider")) == norm(facts.get("provider")):
+                    kind = o["type_folder"]
+                    break
+            year = day.year if day else time.localtime(f["mtime"] or time.time()).tm_year
+            if not day:
+                reason += " · Kein Datum im Dokument gefunden, Jahr stammt vom Dateidatum"
+            folder = "%d/%s/%s" % (year, kind, folder)
+        elif day and any(split_year(r) == (folder, True) for r in rels):  # Jahresordner nur, wo es schon welche gibt
+            folder += "/%d" % day.year
+        name = None
+        if self.cfg["rename"]:
+            stem = clean_name(" ".join(x for x in (facts["provider"] or facts["sender"], facts["title"]) if x), 99)
+            if day:  # am Ende, damit Dokumente eines Anbieters beieinander stehen
+                stem = (stem + " " + day.isoformat()).strip()
+            if stem:
+                name = stem + (data.get("ext") or os.path.splitext(f["name"])[1].lower())
+        return dict(folder=folder, name=name, labels=labels, reason=reason)
+
+    def safe_move(self, root, fid, name, dest):
+        """Verschiebt und prueft den Namen. Verliert die Datei dabei ihre Endung, bekommt sie den Namen zurueck."""
+        d, ext = self.drive(), os.path.splitext(name)[1].lower()
+
+        def repair(folder, now):
+            if not ext or os.path.splitext(now)[1].lower() == ext:
+                return now
+            want = self.free_name(folder, name)
+            self.store.log("Drive hat %s beim Verschieben in „%s“ umbenannt (Ordner %s, Ziel %s). Name wird "
+                           "wiederhergestellt." % (name, now, folder, dest), "warnung")
+            d.rename(folder, fid, want)
+            return want
+        try:
+            now = d.move(fid, dest).get("name") or name
+        except DriveError:
+            left = d._wait(root, fid, timeout=0)
+            self.store.log("Schritt Verschieben fehlgeschlagen: %s, Ziel %s, liegt jetzt %s" % (
+                name, dest, "im Root-Ordner als „%s“" % left.get("name") if left else "nicht mehr im Root-Ordner"),
+                "warnung")
+            if left:
+                repair(root, left.get("name") or "")
+            raise
+        self.store.log("Schritt Verschieben: %s → %s/%s" % (name, dest, now), "debug")
+        return repair(dest, now)
+
+    def free_name(self, root, name):
+        used = {(i.get("name") or "").casefold() for i in self.drive().list(root)}
+        stem, ext = os.path.splitext(name)
+        n, out = 2, name
+        while out.casefold() in used:
+            out, n = "%s (%d)%s" % (stem, n, ext), n + 1
+        return out
+
+    def apply_labels(self, fid, data, names, save):
+        if "labels" in data:
+            return
+        have = self.drive().labels()
+        low = {k.casefold(): k for k in have}
+        done, ids = [], []
+        for n in names:
+            real = low.get(n.casefold())
+            fixed = n in (CHECK, TAXCHECK) or n.startswith("Steuer ") or n in tax_labels(data.get("facts") or {})
+            if not real:
+                if not fixed and len(have) >= MAX_LABELS:
+                    continue
+                color = "rot" if n in (CHECK, TAXCHECK) else "gruen" if fixed else "blau"
+                have[n] = self.drive().create_label(n, color)
+                low[n.casefold()] = real = n
+            done.append(real)
+            ids.append(have[real])
+        self.drive().set_labels(fid, ids)
+        data["labels"] = done
+        save()
+
+    # -- Sicherung der Datenbank -------------------------------------------
+    def backup_db(self):
+        """Einmal am Tag, nur in den eigenen Drive-Bereich: In Teamordnern koennten andere mitlesen."""
+        own = [r["path"] for r in self.cfg["roots"] if r["path"].split("/")[1] == "mydrive"]
+        stamp, today = os.path.join(self.var, "last_backup"), time.strftime("%Y-%m-%d")
+        try:
+            with open(stamp) as f:
+                if f.read() == today:
+                    return
+        except OSError:
+            pass
+        if not own or not self.cfg["db_backup"]:
+            return
+        with self.lock:
+            box = self.drive().ensure_folder(own[0], BACKUP)
+            self.drive().upload(box, DBFILE, self.store.dump(), "version")
+        with open(stamp, "w") as f:
+            f.write(today)
+        self.store.log("Datenbank gesichert in " + box)
+
+    def restore_db(self):
+        with self.lock:
+            for r in self.cfg["roots"]:
+                if not self.drive().find(r["path"], BACKUP):
+                    continue
+                hit = self.drive().find(r["path"] + "/" + BACKUP, DBFILE)
+                if hit:
+                    self.store.load(self.drive().download(item_id(hit), DBFILE))
+                    self.store.log("Datenbank aus der Sicherung eingelesen")
+                    return
+            raise DriveError("In den Root-Ordnern liegt keine Sicherung.")
+
+    # -- Aktionen aus der Oberflaeche --------------------------------------
+    def redo(self, fid):
+        """Legt ein Dokument zurueck und entscheidet neu. Das Auslesen wird nicht noch einmal bezahlt."""
+        with self.lock:
+            if (self.store.get(fid) or {}).get("status") != "Rückgängig":
+                self.undo(fid, keep_copy=True)  # passt die Steuerkopie danach noch, bleibt sie liegen
+            rec = self.store.get(fid)
+            data = {k: v for k, v in rec["data"].items() if k not in ("plan", "labels", "problem")}
+            data["from"] = {"parent": rec["parent"], "name": rec["name"]}
+            self.store.put(fid, status="Offen", data=data, tries=0, retry=0, note="Wird neu einsortiert")
+            self.epoch += 1
+
+    def redo_all(self):
+        """Alles, was die App selbst einsortiert hat. Von Hand Abgelegtes bleibt liegen."""
+        n = 0
+        for r in self.store.q("SELECT id,name,root FROM files WHERE status IN ('Einsortiert','Inbox')"):
+            rec = self.store.get(r["id"])
+            if rec and rec["data"].get("from", {}).get("parent") == r["root"]:
+                try:
+                    self.redo(r["id"])
+                    n += 1
+                except DriveError as e:
+                    self.store.log("%s: %s" % (r["name"], e), "warnung")
+        self.store.log("%d Dokumente werden neu einsortiert" % n)
+        self.rescan()
+
+    def undo(self, fid, keep_copy=False):
+        with self.lock:
+            self.epoch += 1
+            rec = self.store.get(fid)
+            if not rec or rec["status"] not in ("Einsortiert", "Inbox", "Gelabelt") or "from" not in rec["data"]:
+                raise DriveError("Das lässt sich nicht rückgängig machen.")
+            orig, d = rec["data"]["from"], self.drive()
+            if not d._wait(rec["parent"], fid, timeout=0):
+                raise DriveError("Die Datei liegt nicht mehr dort, wo die App sie abgelegt hat.")
+            have = d.labels()
+            d.set_labels(fid, [have[l] for l in rec["data"].get("labels", []) if l in have], "delete")
+            name = rec["name"]
+            if rec["parent"] != orig["parent"]:
+                name = d.move(fid, orig["parent"]).get("name") or name
+            if name != orig["name"]:
+                want = self.free_name(orig["parent"], orig["name"])
+                d.rename(orig["parent"], fid, want)
+                name = want
+            self.store.forget(fid)
+            old = rec["data"].get("copy") or {}
+            if old and not keep_copy:
+                if old.get("id") and self.copy_untouched(old):
+                    self.shelve_copy(rec["root"], old)
+                self.store.put(fid, data={k: v for k, v in rec["data"].items() if k != "copy"})
+            self.store.put(fid, parent=orig["parent"], name=name, status="Rückgängig", note="")
+            self.store.log("Rückgängig gemacht: " + name)
+
+    def selftest(self, root):
+        """Spielt alle Drive-Aufrufe mit einer eigenen Testdatei durch, ohne Haiku."""
+        steps, d = [], self.drive()
+        name, box = "KI-Selbsttest.txt", root + "/" + BACKUP
+
+        def step(title, fn):
+            try:
+                r = fn()
+                steps.append(dict(title=title, ok=True, info=""))
+                return r
+            except Exception as e:
+                steps.append(dict(title=title, ok=False, info=str(e)))
+                raise
+
+        def check(cond, msg):
+            if not cond:
+                raise DriveError(msg)
+        with self.lock:
+            try:
+                step("Ordner lesen", lambda: d.list(root))
+                step("Ordner anlegen", lambda: d.ensure_folder(root, BACKUP + "/Selbsttest"))
+                step("Datei hochladen", lambda: d.upload(box, name, b"Test 1", "autorename"))
+                item = step("Datei finden", lambda: d.find(box, name) or check(False, "Datei nicht gefunden"))
+                fid = item_id(item)
+                step("Datei herunterladen", lambda: check(d.download(fid, name) == b"Test 1", "Inhalt weicht ab"))
+                step("Neue Version speichern", lambda: (
+                    d.upload(box, name, b"Test 2", "version"),
+                    check(d.download(item_id(d.find(box, name)), name) == b"Test 2", "Inhalt weicht ab")))
+                fid = item_id(d.find(box, name))
+                label = step("Label anlegen", lambda: d.labels().get(CHECK) or d.create_label(CHECK, "rot"))
+                step("Label setzen", lambda: d.set_labels(fid, [label]))
+                step("Label entfernen", lambda: d.set_labels(fid, [label], "delete"))
+                new = "KI-Selbsttest %s.txt" % time.strftime("%Y-%m-%d %H%M%S")
+                step("Umbenennen", lambda: d.rename(box, fid, new))
+                step("Verschieben", lambda: d.move(fid, box + "/Selbsttest"))
+            except Exception:
+                pass
+        loc, blocked = watch.locate(root, self.cfg["user"])
+        steps.append(dict(title="Sofortmeldung bei neuen Dateien", ok=bool(loc), optional=True,
+                          info="" if loc else "Dem Paketbenutzer KIAblage fehlt das Leserecht auf %s. Die App prüft die Root-Ordner im eingestellten Abstand." % blocked))
+        return steps
