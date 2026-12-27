@@ -130,14 +130,17 @@ def _rules(drive):
             d = drive._call("GET", dict({"api": api, "version": version, "method": method}, **extra), "entry.cgi")
             mine = _where(d)
             text = " | ".join(mine[:4]) if mine else json.dumps(_hide(d), ensure_ascii=False)[:400]
+            if mine and isinstance(d.get("rules"), list):  # der Inhalt zeigt, wie DSM "verweigert" speichert
+                text = json.dumps([dict(_hide(r), wer="du" if str(r.get("entity_name", "")).casefold() == drive.user.casefold() else "jemand anderes")
+                                   for r in d["rules"][:5] if isinstance(r, dict)], ensure_ascii=False)[:1500]
         except DriveError as e:
             text = "Fehler %s" % e.code
         out.append("%s v%s %s %s: %s" % (api, version, method, "/".join(k for k in extra), text))
     return out
 
 
-def report(drive, configs=CONFIGS):
-    out = []
+def report(drive, configs=CONFIGS, admin=None):
+    out = ["== Konto", "Administrator: " + {True: "ja", False: "nein"}.get(admin, "unbekannt")]
     for title, fn in (("DSM-Version", lambda: [_version()]), ("Schlüssel in Synologys Anwendungen", lambda: _configs(configs)),
                       ("Programme", _tools), ("Schnittstellen", lambda: _apis(drive)),
                       ("Rechte in deiner Sitzung", lambda: _session(drive)),

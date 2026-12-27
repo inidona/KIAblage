@@ -163,7 +163,7 @@ class App:
         return dict(steps=e.selftest(b["root"]))
 
     def privtest(self, e, user, b):
-        return dict(report=privtest.report(e.drive()))
+        return dict(report=privtest.report(e.drive(), admin=is_admin(user)))
 
     def scan(self, e, user, b):
         e.rescan()
