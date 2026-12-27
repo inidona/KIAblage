@@ -229,6 +229,7 @@ flowchart LR
 ## 8. Übergreifende Konzepte
 
 - **Anmeldung:** Wer die Seite öffnet, bestimmt allein DSM. Für die Arbeit im Hintergrund speichert jeder Benutzer einmal sein DSM-Passwort. Passwort, API-Key und Gerätekennung liegen verschlüsselt in `config.json`, der Schlüssel getrennt davon im Home-Verzeichnis des Pakets (`secret.key`). Das schützt eine einzeln kopierte Einstellungsdatei, nicht vor Root. Einen dokumentierten Passwortspeicher für fremde Pakete haben wir bei DSM nicht gefunden.
+- **Zugriff:** Administratoren immer, dazu die Mitglieder einer wählbaren DSM-Gruppe und einzelne Benutzer. Die Gruppen liest `hub.py` lokal mit `id`, vor jedem Befehl der Oberfläche und vor jedem Dokument. Die Anwendungsberechtigungen von DSM scheiden aus: Auf DSM 7.4.1 durften nur Administratoren die Regeln lesen (`SYNO.Core.AppPriv.Rule`, sonst Fehler 105), und ein gesperrter Eintrag blieb in der Sitzung eines Administrators sichtbar.
 - **Mehrere Benutzer:** Jeder hat eigene Datenbank, eigenen API-Key und eigenes Budget. Einen Teamordner verwaltet nur ein Benutzer.
 - **Lernen:** Verglichen werden Anbieter, Thema, Person und Kundennummer, nie nur der Absender. Eine Abrechnungsstelle rechnet für viele Ärzte ab.
 - **Erkennen neuer Dateien:** Mit Leserecht auf den Ordner sofort, sonst im eingestellten Abstand. Weil Drive neue Dateien oft verzögert kennt, sieht die App nach einer Meldung bis zu einer Stunde lang noch viermal nach.

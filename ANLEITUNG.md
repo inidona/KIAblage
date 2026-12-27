@@ -1,11 +1,14 @@
-# KI-Ablage 0.6.6 – Installation und Probe
+# KI-Ablage 0.6.9 – Installation und Probe
 
 Voraussetzung: DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.6-0020.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.9-0023.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
-3. Als Administrator ganz unten festlegen, wer die App außer den Administratoren benutzen darf.
+3. Als Administrator unter „Berechtigungen“ festlegen, wer die App außer den Administratoren benutzen darf. Am einfachsten mit einer DSM-Gruppe:
+   - In DSM unter Systemsteuerung → Benutzer & Gruppe eine Gruppe anlegen, z. B. `kiablage`, und die Benutzer aufnehmen.
+   - Den Gruppennamen in der KI-Ablage unter „Berechtigungen“ eintragen und speichern.
+   - Später nur noch die Mitglieder in DSM ändern. Wer nicht mehr in der Gruppe ist, wird abgewiesen, und für ihn wird auch nichts mehr einsortiert. Seine verschlüsselt gespeicherten Zugangsdaten löscht die App beim nächsten Klick auf „Berechtigungen speichern“.
 
 ## Einrichten (jeder Benutzer für sich)
 1. **DSM-Konto:** eigenes DSM-Passwort speichern, damit die App im Hintergrund arbeiten kann. Danach verschwindet das Eingabefeld. Nach einer Passwortänderung in DSM hier „Passwort ändern“ wählen.

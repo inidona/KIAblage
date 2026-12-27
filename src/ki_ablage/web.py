@@ -11,7 +11,7 @@ import threading
 from .drive import Drive, DriveError, find_dsm, is_dir
 from .engine import by_year
 from .haiku import Haiku, HaikuBad, HaikuPause
-from .hub import is_admin
+from .hub import group_id, group_names, is_admin
 
 
 def like(text, *columns):
@@ -53,14 +53,17 @@ class App:
         return dict(config=dict(roots=[dict(r, layout="jahr" if by_year(r) else "frei") for r in c["roots"]], exclude=c["exclude"], budget=c["budget"], rename=c["rename"],
                                 text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"], crop=c["crop"], merge=c["merge"],
                                 has_password=bool(c["password"]), has_key=bool(c["api_key"])),
-                    user=user, admin=dict(everyone=g["everyone"], users=g["users"]) if admin else None,
+                    user=user, admin=dict(everyone=g["everyone"], users=g["users"], group=g["group"], groups=group_names()) if admin else None,
                     state=e.state, watch=e.watch_ok, cost=s.cost(), files=files, total=total, recent=recent, counts=counts,
                     log=logs, log_total=log_total)
 
     def access(self, e, user, b):
         if not is_admin(user):
             raise ValueError("Das dürfen nur Administratoren.")
-        self.hub.set_access(bool(b["everyone"]), [str(u).strip() for u in b["users"] if str(u).strip()])
+        group = str(b.get("group") or "").strip()
+        if group and group_id(group) is None:
+            raise ValueError("Die Gruppe „%s“ gibt es in DSM nicht. Es wurde nichts geändert." % group)
+        self.hub.set_access(bool(b["everyone"]), [str(u).strip() for u in b["users"] if str(u).strip()], group)
         return {}
 
     def password(self, e, user, b):

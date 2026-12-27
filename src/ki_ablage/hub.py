@@ -1,4 +1,5 @@
 """Verwaltet einen getrennten Bereich (Einstellungen, Datenbank, Arbeiter) pro DSM-Benutzer."""
+import grp
 import hashlib
 import os
 import subprocess
@@ -15,6 +16,31 @@ def is_admin(user):
     except (OSError, subprocess.SubprocessError):
         return False
     return "administrators" in out.split()
+
+
+def group_id(name):
+    """Nummer einer DSM-Gruppe. Gross- und Kleinschreibung ist DSM egal."""
+    try:
+        return grp.getgrnam(name).gr_gid
+    except (KeyError, ValueError):
+        return next((g.gr_gid for g in grp.getgrall() if g.gr_name.casefold() == name.casefold()), None)
+
+
+def in_group(user, name):
+    """Verglichen werden Nummern, weil Gruppennamen Leerzeichen enthalten duerfen. Im Zweifel nein."""
+    gid = group_id(name) if name else None
+    if gid is None:
+        return False
+    try:
+        out = subprocess.run(["id", "-G", "--", user], capture_output=True, timeout=10).stdout.decode("ascii", "replace")
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return str(gid) in out.split()
+
+
+def group_names():
+    """Vorschlaege fuer die Oberflaeche: selbst angelegte Gruppen, keine des Systems."""
+    return sorted((g.gr_name for g in grp.getgrall() if 65536 <= g.gr_gid < 2 ** 31), key=str.casefold)[:200]
 
 
 class Hub:
@@ -57,7 +83,7 @@ class Hub:
 
     def allowed(self, user):
         return (self.glob["everyone"] or user.casefold() in [u.casefold() for u in self.glob["users"]]
-                or is_admin(user))
+                or is_admin(user) or in_group(user, self.glob["group"]))
 
     def area(self, user):
         with self.lock:
@@ -87,9 +113,9 @@ class Hub:
                         return True
         return False
 
-    def set_access(self, everyone, users):
+    def set_access(self, everyone, users, group=""):
         with self.lock:
-            self.glob.update(everyone=everyone, users=users)
+            self.glob.update(everyone=everyone, users=users, group=group)
             for e in self.areas.values():
                 if not self.allowed(e.cfg["user"]):  # Zugangsdaten nicht laenger aufbewahren
                     e.cfg.update(password="", device_id="", active=False)

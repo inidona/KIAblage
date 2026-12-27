@@ -5,7 +5,7 @@ Natives Synology-Paket (DSM 7, `noarch`, ohne Docker), das Dokumente in Synology
 ## Arbeitsweise
 - Antworten, Oberfläche, Protokolltexte und Commits auf Deutsch.
 - Direkt auf `main` arbeiten ist erlaubt. Vor jedem Push müssen die Tests durchlaufen.
-- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.6.6-0020` → `0.6.7-0021`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
+- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.6.9-0023` → `0.6.10-0024`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
 - Keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten ins Repo. In Tests nur Erfundenes.
 - Klar sagen, was nur im Nachbau und was auf einer echten NAS geprüft ist.
 
@@ -45,4 +45,5 @@ Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpfleg
 - Ein Root-Ordner kann sein Ziel in einem anderen Root-Ordner haben (gemeinsamer Fotoordner). Dann wandern nur klare Dokumente, alles andere bleibt unangetastet.
 - `recursive` pro Root-Ordner: neue Dateien in Unterordnern mit einsortieren. Vorgabe: an bei anderem Ziel, sonst aus. „Bestand“ bleibt immer unberührt.
 - Zurück in den Root-Ordner heißt neu einsortieren, außer nach „Rückgängig“. In einen anderen Ordner heißt lernen.
+- Zugriff über eine DSM-Gruppe, nicht über die Anwendungsberechtigungen: Deren Regeln dürfen nur Administratoren lesen.
 - Für später: Ordner aus Synology Photos, Fragen an die Dokumente im Chat mit Vektorsuche.

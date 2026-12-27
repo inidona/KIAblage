@@ -139,7 +139,8 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 <section class="view" data-v="acc"><h1>Berechtigungen</h1><form id="acc" class="card"><h2>Wer darf die KI-Ablage benutzen?</h2><div class="body">
 <p class="soft">Nur für Administratoren sichtbar. Administratoren dürfen die App immer benutzen.</p>
 <label class="c"><input type="checkbox" id="every"><span>Alle DSM-Benutzer</span></label>
-<div class="f"><label for="users">Einzelne Benutzer</label><textarea id="users" rows="5"></textarea><p class="soft">Ein DSM-Benutzername pro Zeile.</p></div>
+<div class="f"><label for="group">DSM-Gruppe</label><input type="text" id="group" list="groups" autocomplete="off"><datalist id="groups"></datalist><p class="soft">Alle Mitglieder dürfen die App benutzen. Die Gruppe verwaltest du in DSM unter Systemsteuerung → Benutzer &amp; Gruppe. Leer lassen, wenn du keine benutzt.</p></div>
+<div class="f"><label for="users">Zusätzlich einzelne Benutzer</label><textarea id="users" rows="5"></textarea><p class="soft">Ein DSM-Benutzername pro Zeile.</p></div>
 <button class="p">Berechtigungen speichern</button></div></form></section>
 
 </div><div id="foot" hidden><span class="soft" id="dirty"></span><button type="button" id="reset">Zurücksetzen</button><button class="p" form="cfg" id="apply">Übernehmen</button></div></div></div>
@@ -193,7 +194,7 @@ const place=(p,t,c)=>{const e=el(t,null,c);p.replace(/^\/mydrive/,'Meine Ablage'
 function changed(k,v){v=JSON.stringify(v);if(last[k]===v)return false;last[k]=v;return true}
 const logText=l=>`${new Date(l.ts*1000).toLocaleString('de')} ${l.level} ${l.text}`;
 async function load(){const n=++seq,s=await api('state',{q:$('q').value,status:$('fst').value=='*'?'':$('fst').value,all:$('fst').value=='*',limit,log_q:$('lq').value,level:$('lvl').value,log_limit:llimit});if(n!=seq)return;const c=s.config,N=s.counts;gate('');
- if(!filled){filled=true;roots=c.roots;drawRoots();if(s.admin){$('n-acc').hidden=false;$('every').checked=s.admin.everyone;$('users').value=s.admin.users.join('\n')}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('photos').checked=c.photos;$('dbb').checked=c.db_backup;$('crop').checked=c.crop;$('merge').checked=c.merge;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
+ if(!filled){filled=true;roots=c.roots;drawRoots();if(s.admin){$('n-acc').hidden=false;$('every').checked=s.admin.everyone;$('group').value=s.admin.group;$('groups').replaceChildren(...s.admin.groups.map(g=>{const o=el('option');o.value=g;return o}));$('users').value=s.admin.users.join('\n')}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('photos').checked=c.photos;$('dbb').checked=c.db_backup;$('crop').checked=c.crop;$('merge').checked=c.merge;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
   $('key').value='';$('key').placeholder=c.has_key?'ist gespeichert':'sk-ant-…';setDirty(false)}
  $('who').textContent='Angemeldet als '+s.user;$('passinfo').textContent=c.has_password?'Dein Passwort ist gespeichert.':'Noch kein Passwort gespeichert.';$('passinfo').className=c.has_password?'ok':'bad';hasPw=c.has_password;pwView();
  const kind=/^Bereit/.test(s.state)?'ok':/^Arbeitet/.test(s.state)?'run':/^(Pausiert|Noch nicht)/.test(s.state)?'':'bad';
@@ -222,7 +223,7 @@ $('pwedit').onclick=()=>{pwEdit=true;pwView();$('pw').focus()};
 $('pwcancel').onclick=()=>{$('pw').value=$('otp').value='';pwEdit=false;pwView()};
 $('pass').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('password',{password:$('pw').value,otp:$('otp').value.trim()});$('pw').value=$('otp').value='';pwEdit=false;await load();msg('Passwort gespeichert')})};
 $('forget').onclick=async e=>{if(await ask('Ohne Passwort kann die App nicht arbeiten und wird ausgeschaltet. Fortfahren?'))busy(e.target,async()=>{await api('forget');filled=false;await load();msg('Passwort gelöscht, die App ist ausgeschaltet')})};
-$('acc').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('access',{everyone:$('every').checked,users:$('users').value.split('\n')});msg('Berechtigungen gespeichert')})};
+$('acc').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('access',{everyone:$('every').checked,group:$('group').value,users:$('users').value.split('\n')});msg('Berechtigungen gespeichert')})};
 $('cfg').oninput=()=>setDirty(true);
 $('cfg').onsubmit=async e=>{e.preventDefault();if(!dirty)return;setDirty(false);try{await api('save',{roots,exclude:$('ex').value.split('\n'),budget:$('budget').value,interval:$('interval').value,rename:$('rename').checked,text_layer:$('text').checked,photos:$('photos').checked,db_backup:$('dbb').checked,crop:$('crop').checked,merge:$('merge').checked,active:$('active').checked,api_key:$('key').value})}catch(x){setDirty(true);return msg(x.message)}
  filled=false;try{await load();msg('Gespeichert')}catch(x){msg(x.message)}};

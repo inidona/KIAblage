@@ -233,7 +233,7 @@ class Engine:
                 self.again = [now + s for s in AGAIN]
             self.dirty_at = 0
             if not self.allowed():
-                self.state, next_at = "Für dieses Konto ist die KI-Ablage nicht freigegeben.", now + 3600
+                self.state, next_at = "Für dieses Konto ist die KI-Ablage nicht freigegeben.", now + 600
                 continue
             if not self.cfg["active"] or not self.cfg["roots"]:
                 self.state = "Pausiert" if self.cfg["roots"] else "Noch nicht eingerichtet"

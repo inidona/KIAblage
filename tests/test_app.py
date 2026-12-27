@@ -505,6 +505,24 @@ class HubTest(unittest.TestCase):
         self.call("chef", "access", everyone=False, users=[])
         a = self.app.hub.area("anna").cfg; self.assertEqual((a["password"], a["active"]), ("", False)); self.assertTrue(self.call("anna", "state")["denied"])
 
+    def test_dsm_group(self):
+        import grp, types
+        G = lambda n, i: types.SimpleNamespace(gr_name=n, gr_gid=i, gr_mem=[]); groups = [G("users", 100), G("KI Ablage", 65540), G("Meine KI Ablage", 65541)]; member = {"anna": "100 65540", "bert": "100 65541", "carl": "100 165540"}
+        def nam(n):
+            for g in groups:
+                if g.gr_name == n: return g
+            raise KeyError(n)
+        run = lambda c, **k: types.SimpleNamespace(stdout=member.get(c[-1], "").encode())
+        for o, n, v in ((grp, "getgrnam", nam), (grp, "getgrall", lambda: groups), (hub, "subprocess", types.SimpleNamespace(run=run, SubprocessError=OSError))): self.addCleanup(setattr, o, n, getattr(o, n)); setattr(o, n, v)
+        self.app = web.App(hub.Hub(self.dir, start=False)); h = self.app.hub; h.glob.update(dsm_port=self.port)
+        self.assertEqual(self.call("chef", "state")["admin"]["groups"], ["KI Ablage", "Meine KI Ablage"])
+        self.assertIn("gibt es in DSM nicht", self.call("chef", "access", everyone=False, users=[], group="Fehlt")["error"]); self.assertEqual(h.glob["group"], "")
+        self.assertFalse(h.allowed("anna")); self.assertEqual(self.call("chef", "access", everyone=False, users=["dora"], group=" ki ablage "), {})
+        self.assertEqual([h.allowed(u) for u in ("anna", "bert", "carl", "dora", "eva", "chef")], [True, False, False, True, False, True])
+        self.assertEqual(self.call("anna", "password", password="geheim"), {}); e = h.area("anna"); self.assertTrue(e.allowed())
+        member["anna"] = "100"; self.assertFalse(e.allowed()); self.assertTrue(self.call("anna", "state")["denied"]); member["anna"] = "100 65540"; self.assertTrue(e.allowed()); self.assertEqual(e.cfg["password"], "geheim")
+        del groups[1]; self.assertFalse(h.allowed("anna")); self.assertTrue(h.allowed("chef"))
+
     def test_lists_filter_and_limit(self):
         self.app = web.App(hub.Hub(self.dir, start=False)); st = self.app.hub.area("chef").store
         for i in range(250): st.put(str(i), root="/r", parent="/r/Haus", name="Rechnung_%d 100%%.pdf" % i, status="Inbox" if i % 5 == 0 else "Einsortiert"); st.log("Eintrag %d" % i, "fehler" if i % 5 == 0 else "info")

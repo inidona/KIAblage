@@ -17,7 +17,7 @@ TABLES = {"files": "id,root,parent,name,status,note,data,tries,retry,updated",
           "examples": "file_id,root,folder,source,facts,updated", "roots": "path,since", "cost": "month,usd"}
 
 
-GLOBAL = {"dsm_port": None, "everyone": False, "users": []}
+GLOBAL = {"dsm_port": None, "everyone": False, "users": [], "group": ""}
 
 
 class Config:
