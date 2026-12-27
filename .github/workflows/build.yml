@@ -19,12 +19,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      # Python 3.8 wie in DSM 7. setup-python hat es fuer neuere Ubuntu-Versionen nicht mehr.
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
-          python-version: "3.8" # wie in DSM 7
+          python-version: "3.8"
+          activate-environment: true
+          enable-cache: false
       - name: Paket bauen
         run: |
-          pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8 --platform manylinux2014_x86_64 -r requirements.txt -d wheels
+          uvx pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8 --platform manylinux2014_x86_64 -r requirements.txt -d wheels
           ./build.sh "$PWD/wheels"
       - name: Fertiges Paket testen
         run: ./tests/check_package.sh dist/*.spk

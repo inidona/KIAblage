@@ -6,7 +6,7 @@ WHEELS=$1; VERSION=0.6.15-0029
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/app/lib" "$T/spk" dist
 cp -r src/ki_ablage "$T/app/lib/"
-for w in "$WHEELS"/*.whl; do unzip -q "$w" -d "$T/app/lib"; done
+for w in "$WHEELS"/*.whl; do "${PYTHON:-python3}" -m zipfile -e "$w" "$T/app/lib"; done
 cp -r spk/ui "$T/app/ui"
 find "$T/app" -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u=rwX,go=rX "$T/app"
