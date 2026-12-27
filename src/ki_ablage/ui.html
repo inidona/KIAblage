@@ -27,6 +27,9 @@ nav .n{margin-left:auto;font-size:11px;font-weight:700;color:#fff;background:var
 .head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .body{padding:14px 16px}.body>*+*{margin-top:10px}
 .gap{margin-top:16px}
+fieldset{border:0;padding:0;min-width:0}legend{padding:0;margin-bottom:8px}#people{display:grid;gap:8px;max-height:320px;overflow:auto}summary{cursor:pointer;color:var(--soft)}details>.f{margin-top:10px}
+.rh{display:flex;gap:12px;align-items:center;justify-content:space-between}.rh h2{min-width:0;overflow-wrap:anywhere}
+.say{margin:14px 0 0;padding:10px 14px 10px 28px;background:#f3f6f9;border-radius:4px}.say li+li{margin-top:4px}
 .status{display:flex;align-items:center;gap:16px;padding:18px 16px;flex-wrap:wrap}
 .status>div:nth-child(2){flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
 #state{font-size:16px;color:var(--strong)}
@@ -96,9 +99,8 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 <form id="cfg" novalidate>
 <section class="view" data-v="roots"><h1>Root-Ordner</h1>
 <div class="bar"><button type="button" id="add">Ordner hinzufügen</button></div>
-<div class="tbl"><table><thead><tr><th>Ordner</th><th>Dokumente kommen nach</th><th>Unterordner</th><th>Struktur</th><th>Neue Themenordner</th><th></th></tr></thead><tbody id="roots"></tbody></table></div>
-<p class="soft gap">Nur diese Ordner werden überwacht. Mit einem anderen Ziel, z. B. für einen gemeinsamen Fotoordner, wandern erkannte Dokumente dorthin. Normale Fotos und alles andere bleiben liegen.</p>
-<p class="soft gap"><b>Unterordner einsortieren:</b> An: Auch neue Dateien in Unterordnern werden einsortiert. Aus: Sie bleiben, wo sie sind, und bekommen beim gleichen Ordner nur Labels. Unberührt bleibt immer, was schon in Unterordnern lag, als du den Ordner hinzugefügt hast. In <code>_Inbox</code> und <code>JJJJ/Steuer</code> bleiben von dir abgelegte Dateien ebenfalls liegen.</p>
+<p class="soft">Nur diese Ordner werden überwacht.</p>
+<div id="roots" class="cards gap"></div>
 <div class="card gap"><h2><label for="ex">Ausnahmen</label></h2><div class="body"><textarea id="ex" rows="5"></textarea><p class="soft">Ein Ordnername oder Pfad pro Zeile. Nichts daraus geht an Haiku.</p></div></div>
 </section>
 <section class="view" data-v="set"><h1>Einstellungen</h1><div class="cards">
@@ -139,8 +141,10 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 <section class="view" data-v="acc"><h1>Berechtigungen</h1><form id="acc" class="card"><h2>Wer darf die KI-Ablage benutzen?</h2><div class="body">
 <p class="soft">Nur für Administratoren sichtbar. Administratoren dürfen die App immer benutzen.</p>
 <label class="c"><input type="checkbox" id="every"><span>Alle DSM-Benutzer</span></label>
-<div class="f"><label for="group">DSM-Gruppe</label><input type="text" id="group" list="groups" autocomplete="off"><datalist id="groups"></datalist><p class="soft">Alle Mitglieder dürfen die App benutzen. Die Gruppe verwaltest du in DSM unter Systemsteuerung → Benutzer &amp; Gruppe. Leer lassen, wenn du keine benutzt.</p></div>
-<div class="f"><label for="users">Zusätzlich einzelne Benutzer</label><textarea id="users" rows="5"></textarea><p class="soft">Ein DSM-Benutzername pro Zeile.</p></div>
+<fieldset id="allowed"><legend>Oder nur diese:</legend><div id="people"></div></fieldset>
+<details id="extra"><summary>Domänenbenutzer oder DSM-Gruppe</summary>
+<div class="f"><label for="users">Weitere Benutzer</label><textarea id="users" rows="3"></textarea><p class="soft">Ein Benutzername pro Zeile, z. B. aus einer Domäne.</p></div>
+<div class="f"><label for="group">DSM-Gruppe</label><input type="text" id="group" list="groups" autocomplete="off"><datalist id="groups"></datalist><p class="soft">Für eine Gruppe, die es in DSM schon gibt. Alle Mitglieder dürfen die App benutzen.</p></div></details>
 <button class="p">Berechtigungen speichern</button></div></form></section>
 
 </div><div id="foot" hidden><span class="soft" id="dirty"></span><button type="button" id="reset">Zurücksetzen</button><button class="p" form="cfg" id="apply">Übernehmen</button></div></div></div>
@@ -170,13 +174,34 @@ for(const[v,t,d]of NAV){const b=el('button');b.type='button';b.id='n-'+v;b.appen
 $('nav').append(el('div',null));$('nav').lastChild.id='who';
 function show(v){if(!NAV.some(n=>n[0]==v)||$('n-'+v).hidden)v='start';view=v;for(const s of document.querySelectorAll('.view'))s.hidden=s.dataset.v!=v;
  for(const[n]of NAV)n==v?$('n-'+n).setAttribute('aria-current','page'):$('n-'+n).removeAttribute('aria-current');$('foot').hidden=v!='roots'&&v!='set';history.replaceState(null,'','#'+v)}
+async function drawPeople(a){const r=await api('people').catch(()=>({people:[],groups:[]})),low=x=>x.toLowerCase(),on=a.users.map(low),known=r.people.map(p=>low(p.name));
+ $('every').checked=a.everyone;$('group').value=a.group;$('groups').replaceChildren(...r.groups.map(g=>{const o=el('option');o.value=g;return o}));
+ $('people').replaceChildren(...(r.people.length?r.people.map(p=>{const l=el('label',null,'c'),i=el('input');i.type='checkbox';i.value=p.name;i.disabled=p.admin;i.checked=p.admin||on.includes(low(p.name));l.append(i,el('span',p.name+(p.admin?' (Administrator, immer erlaubt)':'')));return l}):[el('p','Die Benutzer ließen sich nicht auflisten. Trage sie unten von Hand ein.','soft')]));
+ $('users').value=a.users.filter(u=>!known.includes(low(u))).join('\n');$('extra').open=!!($('users').value||a.group||!r.people.length);$('allowed').hidden=$('extra').hidden=a.everyone}
 function setDirty(d){dirty=d;$('apply').disabled=$('reset').disabled=!d;$('dirty').textContent=d?'Nicht gespeicherte Änderungen':''}
-function drawRoots(){$('roots').replaceChildren(...(roots.length?roots.map((r,n)=>{const t=el('tr'),q=el('select'),k=el('input'),c=el('label',null,'c'),x=el('button','Entfernen'),z=el('select');z.setAttribute('aria-label','Ziel für '+r.path);{const o=el('option','Gleicher Ordner');o.value='';z.append(o)}
- for(const t of roots)if(t!=r&&(!t.target||t.path==r.target)){const o=place(t.path,'option');o.value=t.path;z.append(o)}z.value=r.target||'';if(z.selectedIndex<0)z.value=r.target='';z.disabled=roots.some(t=>t!=r&&t.target==r.path);z.onchange=()=>{r.target=z.value;r.recursive=!!r.target;setDirty(true);drawRoots()};
- q.disabled=k.disabled=!!r.target;const g=el('input'),h=el('label',null,'c');g.type='checkbox';g.checked=r.recursive??!!r.target;g.onchange=()=>{r.recursive=g.checked;setDirty(true)};h.append(g,'einsortieren');
- q.setAttribute('aria-label','Struktur für '+r.path);q.style.minWidth='215px';for(const[v,l]of[['jahr','Jahr / Dokumentart / Thema'],['frei','Meine vorhandenen Ordner']]){const o=el('option',l);o.value=v;q.append(o)}q.value=r.layout;q.onchange=()=>{r.layout=q.value;setDirty(true)};
- k.type='checkbox';k.checked=r.new_folders;k.onchange=()=>{r.new_folders=k.checked;setDirty(true)};c.append(k,'anlegen erlaubt');x.type='button';x.onclick=()=>{roots.splice(n,1);setDirty(true);drawRoots()};
- for(const e of[place(r.path,'span'),z,h,q,c,x]){const d=el('td');d.append(e);t.append(d)}return t}):[blank(6,'Noch kein Ordner ausgewählt.')]))}
+const short=p=>p.split('/').pop();
+function explain(r){const to='„'+short(r.target||r.path)+'“',out=[];
+ if(r.target){out.push('Neue Dokumente, auch abfotografierte, wandern nach '+to+' und werden dort einsortiert. Normale Fotos bleiben hier.');
+  out.push(r.recursive?'Das gilt auch für neue Dateien in Unterordnern.':'Dateien in Unterordnern fasst die App nicht an.')}
+ else{out.push(r.layout=='jahr'?'Neue Dokumente werden hier einsortiert, z. B. nach 2026/Rechnungen/Haus.':'Neue Dokumente kommen in deine vorhandenen Ordner.');
+  out.push(r.new_folders?'Fehlt ein passender Themenordner, legt die App ihn an.':'Passt kein vorhandener Themenordner, kommt das Dokument in die _Inbox.');
+  out.push(r.recursive?'Auch neue Dateien in Unterordnern werden einsortiert, außer in _Inbox und Steuer.':'Legst du selbst etwas in einen Unterordner, bleibt es dort und bekommt nur Labels.')}
+ out.push('Was schon in Unterordnern lag, als du den Ordner hinzugefügt hast, bleibt unberührt.');return out}
+function drawRoots(){$('roots').replaceChildren(...(roots.length?roots.map((r,n)=>{r.recursive??=!!r.target;
+ const t=el('div',null,'card root'),head=el('div',null,'head rh'),h=place(r.path,'h2'),x=el('button','Entfernen'),b=el('div',null,'body'),say=el('ul',null,'say');
+ const tell=()=>say.replaceChildren(...explain(r).map(l=>el('li',l)));
+ const set=(k,v)=>{r[k]=v;setDirty(true);tell()};
+ const pick=(name,opts,val,fn)=>{const f=el('div',null,'f'),l=el('label',name),q=el('select');q.id='r'+n+name.length;l.htmlFor=q.id;for(const[v,o]of opts){o.value=v;q.append(o)}q.value=val;q.onchange=()=>fn(q.value);f.append(l,q);b.append(f)};
+ const tick=(name,k)=>{const l=el('label',null,'c'),i=el('input');i.type='checkbox';i.checked=r[k];i.onchange=()=>set(k,i.checked);l.append(i,el('span',name));b.append(l)};
+ x.type='button';x.onclick=()=>{roots.splice(n,1);setDirty(true);drawRoots()};head.append(h,x);
+ const goals=roots.filter(o=>o!=r&&(!o.target||o.path==r.target)),from=roots.filter(o=>o!=r&&o.target==r.path);
+ if(!goals.some(o=>o.path==r.target))r.target='';
+ if(from.length)b.append(el('p','Hier landen auch die Dokumente aus '+from.map(o=>'„'+short(o.path)+'“').join(' und ')+'.','soft'));
+ else if(goals.length)pick('Dokumente einsortieren',[['',el('option','in diesem Ordner')],...goals.map(o=>{const e=place(o.path,'option');e.prepend('nach ');return[o.path,e]})],r.target||'',v=>{r.target=v;r.recursive=!!v;setDirty(true);drawRoots()});
+ if(!r.target)pick('Ordnerstruktur',[['jahr',el('option','Jahr / Dokumentart / Thema')],['frei',el('option','Meine vorhandenen Ordner')]],r.layout,v=>set('layout',v));
+ tick('Auch neue Dateien in Unterordnern einsortieren','recursive');
+ if(!r.target)tick('Fehlende Themenordner anlegen','new_folders');
+ tell();b.append(say);t.append(head,b);return t}):[el('p','Noch kein Ordner ausgewählt.','empty')]))}
 function blank(n,t){const r=el('tr'),d=el('td',t,'empty');d.colSpan=n;r.append(d);return r}
 async function browse(p){const r=await api('browse',{path:p});path=p;$('where').replaceChildren(p?place(p,'span'):'Bereich wählen');$('take').disabled=!p;$('up').disabled=!p;
  $('folders').replaceChildren(...(r.folders.length?r.folders.map(f=>{const n=f.split('/').pop(),b=el('button',n=='mydrive'?'Meine Ablage':n);b.type='button';b.onclick=()=>busy(b,()=>browse(f));return b}):[el('div','Keine Unterordner','empty')]));if(!$('pick').open)$('pick').showModal()}
@@ -194,7 +219,7 @@ const place=(p,t,c)=>{const e=el(t,null,c);p.replace(/^\/mydrive/,'Meine Ablage'
 function changed(k,v){v=JSON.stringify(v);if(last[k]===v)return false;last[k]=v;return true}
 const logText=l=>`${new Date(l.ts*1000).toLocaleString('de')} ${l.level} ${l.text}`;
 async function load(){const n=++seq,s=await api('state',{q:$('q').value,status:$('fst').value=='*'?'':$('fst').value,all:$('fst').value=='*',limit,log_q:$('lq').value,level:$('lvl').value,log_limit:llimit});if(n!=seq)return;const c=s.config,N=s.counts;gate('');
- if(!filled){filled=true;roots=c.roots;drawRoots();if(s.admin){$('n-acc').hidden=false;$('every').checked=s.admin.everyone;$('group').value=s.admin.group;$('groups').replaceChildren(...s.admin.groups.map(g=>{const o=el('option');o.value=g;return o}));$('users').value=s.admin.users.join('\n')}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('photos').checked=c.photos;$('dbb').checked=c.db_backup;$('crop').checked=c.crop;$('merge').checked=c.merge;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
+ if(!filled){filled=true;roots=c.roots;drawRoots();if(s.admin){$('n-acc').hidden=false;drawPeople(s.admin)}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('photos').checked=c.photos;$('dbb').checked=c.db_backup;$('crop').checked=c.crop;$('merge').checked=c.merge;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
   $('key').value='';$('key').placeholder=c.has_key?'ist gespeichert':'sk-ant-…';setDirty(false)}
  $('who').textContent='Angemeldet als '+s.user;$('passinfo').textContent=c.has_password?'Dein Passwort ist gespeichert.':'Noch kein Passwort gespeichert.';$('passinfo').className=c.has_password?'ok':'bad';hasPw=c.has_password;pwView();
  const kind=/^Bereit/.test(s.state)?'ok':/^Arbeitet/.test(s.state)?'run':/^(Pausiert|Noch nicht)/.test(s.state)?'':'bad';
@@ -223,7 +248,7 @@ $('pwedit').onclick=()=>{pwEdit=true;pwView();$('pw').focus()};
 $('pwcancel').onclick=()=>{$('pw').value=$('otp').value='';pwEdit=false;pwView()};
 $('pass').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('password',{password:$('pw').value,otp:$('otp').value.trim()});$('pw').value=$('otp').value='';pwEdit=false;await load();msg('Passwort gespeichert')})};
 $('forget').onclick=async e=>{if(await ask('Ohne Passwort kann die App nicht arbeiten und wird ausgeschaltet. Fortfahren?'))busy(e.target,async()=>{await api('forget');filled=false;await load();msg('Passwort gelöscht, die App ist ausgeschaltet')})};
-$('acc').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('access',{everyone:$('every').checked,group:$('group').value,users:$('users').value.split('\n')});msg('Berechtigungen gespeichert')})};
+$('every').onchange=()=>$('allowed').hidden=$('extra').hidden=$('every').checked;$('acc').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('access',{everyone:$('every').checked,group:$('group').value,users:[...$('people').querySelectorAll('input:checked:not(:disabled)')].map(i=>i.value).concat($('users').value.split('\n'))});msg('Berechtigungen gespeichert')})};
 $('cfg').oninput=()=>setDirty(true);
 $('cfg').onsubmit=async e=>{e.preventDefault();if(!dirty)return;setDirty(false);try{await api('save',{roots,exclude:$('ex').value.split('\n'),budget:$('budget').value,interval:$('interval').value,rename:$('rename').checked,text_layer:$('text').checked,photos:$('photos').checked,db_backup:$('dbb').checked,crop:$('crop').checked,merge:$('merge').checked,active:$('active').checked,api_key:$('key').value})}catch(x){setDirty(true);return msg(x.message)}
  filled=false;try{await load();msg('Gespeichert')}catch(x){msg(x.message)}};

@@ -2,6 +2,7 @@
 import grp
 import hashlib
 import os
+import pwd
 import subprocess
 import threading
 
@@ -41,6 +42,16 @@ def in_group(user, name):
 def group_names():
     """Vorschlaege fuer die Oberflaeche: selbst angelegte Gruppen, keine des Systems."""
     return sorted((g.gr_name for g in grp.getgrall() if 65536 <= g.gr_gid < 2 ** 31), key=str.casefold)[:200]
+
+
+def people():
+    """Lokale DSM-Benutzer zum Anhaken. Paketbenutzer haben hoehere Nummern, 1025 ist der Gast."""
+    try:
+        admins = set(grp.getgrnam("administrators").gr_mem)
+    except KeyError:
+        admins = set()
+    found = {p.pw_name for p in pwd.getpwall() if 1024 <= p.pw_uid < 65536 and p.pw_uid != 1025}
+    return [dict(name=n, admin=n in admins) for n in sorted(found, key=str.casefold)[:500]]
 
 
 class Hub:

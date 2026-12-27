@@ -515,13 +515,20 @@ class HubTest(unittest.TestCase):
         run = lambda c, **k: types.SimpleNamespace(stdout=member.get(c[-1], "").encode())
         for o, n, v in ((grp, "getgrnam", nam), (grp, "getgrall", lambda: groups), (hub, "subprocess", types.SimpleNamespace(run=run, SubprocessError=OSError))): self.addCleanup(setattr, o, n, getattr(o, n)); setattr(o, n, v)
         self.app = web.App(hub.Hub(self.dir, start=False)); h = self.app.hub; h.glob.update(dsm_port=self.port)
-        self.assertEqual(self.call("chef", "state")["admin"]["groups"], ["KI Ablage", "Meine KI Ablage"])
+        self.assertEqual(self.call("chef", "people")["groups"], ["KI Ablage", "Meine KI Ablage"])
         self.assertIn("gibt es in DSM nicht", self.call("chef", "access", everyone=False, users=[], group="Fehlt")["error"]); self.assertEqual(h.glob["group"], "")
         self.assertFalse(h.allowed("anna")); self.assertEqual(self.call("chef", "access", everyone=False, users=["dora"], group=" ki ablage "), {})
         self.assertEqual([h.allowed(u) for u in ("anna", "bert", "carl", "dora", "eva", "chef")], [True, False, False, True, False, True])
         self.assertEqual(self.call("anna", "password", password="geheim"), {}); e = h.area("anna"); self.assertTrue(e.allowed())
         member["anna"] = "100"; self.assertFalse(e.allowed()); self.assertTrue(self.call("anna", "state")["denied"]); member["anna"] = "100 65540"; self.assertTrue(e.allowed()); self.assertEqual(e.cfg["password"], "geheim")
         del groups[1]; self.assertFalse(h.allowed("anna")); self.assertTrue(h.allowed("chef"))
+
+    def test_people(self):
+        import grp, pwd, types
+        P = lambda n, i: types.SimpleNamespace(pw_name=n, pw_uid=i)
+        for o, n, v in ((pwd, "getpwall", lambda: [P("root", 0), P("guest", 1025), P("Zoe", 1027), P("chef", 1026), P("KIAblage", 297536)]), (grp, "getgrnam", lambda n: types.SimpleNamespace(gr_mem=["chef"]))): self.addCleanup(setattr, o, n, getattr(o, n)); setattr(o, n, v)
+        self.app = web.App(hub.Hub(self.dir, start=False)); self.assertEqual(self.call("chef", "people")["people"], [dict(name="chef", admin=True), dict(name="Zoe", admin=False)])
+        self.call("chef", "access", everyone=False, users=["Zoe"]); self.assertIn("Administratoren", self.call("Zoe", "people")["error"])
 
     def test_lists_filter_and_limit(self):
         self.app = web.App(hub.Hub(self.dir, start=False)); st = self.app.hub.area("chef").store

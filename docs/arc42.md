@@ -208,7 +208,7 @@ flowchart LR
     end
 ```
 
-Ob das auch für neue Dateien in Unterordnern gilt, regelt pro Root-Ordner der Schalter „Unterordner einsortieren“ (`recursive`). Wählt man ein anderes Ziel, geht er von selbst an, beim gleichen Ordner ist er aus. Ist er dort an, holt die App ein lesbares Dokument zuerst in den Root-Ordner und sortiert es dann normal ein. `_Inbox` und `JJJJ/Steuer` sind ausgenommen. Was beim Hinzufügen schon in Unterordnern lag, bleibt unberührt. „Rückgängig“ legt das Dokument in den Zielordner, nicht zurück zu den Fotos.
+Ob das auch für neue Dateien in Unterordnern gilt, regelt pro Root-Ordner der Schalter „Auch neue Dateien in Unterordnern einsortieren“ (`recursive`). Wählt man ein anderes Ziel, geht er von selbst an, beim gleichen Ordner ist er aus. Ist er dort an, holt die App ein lesbares Dokument zuerst in den Root-Ordner und sortiert es dann normal ein. `_Inbox` und `JJJJ/Steuer` sind ausgenommen. Was beim Hinzufügen schon in Unterordnern lag, bleibt unberührt. „Rückgängig“ legt das Dokument in den Zielordner, nicht zurück zu den Fotos.
 
 ## 7. Verteilung
 
@@ -229,7 +229,7 @@ flowchart LR
 ## 8. Übergreifende Konzepte
 
 - **Anmeldung:** Wer die Seite öffnet, bestimmt allein DSM. Für die Arbeit im Hintergrund speichert jeder Benutzer einmal sein DSM-Passwort. Passwort, API-Key und Gerätekennung liegen verschlüsselt in `config.json`, der Schlüssel getrennt davon im Home-Verzeichnis des Pakets (`secret.key`). Das schützt eine einzeln kopierte Einstellungsdatei, nicht vor Root. Einen dokumentierten Passwortspeicher für fremde Pakete haben wir bei DSM nicht gefunden.
-- **Zugriff:** Administratoren immer, dazu die Mitglieder einer wählbaren DSM-Gruppe und einzelne Benutzer. Die Gruppen liest `hub.py` lokal mit `id`, vor jedem Befehl der Oberfläche und vor jedem Dokument. Die Anwendungsberechtigungen von DSM scheiden aus: Auf DSM 7.4.1 durften nur Administratoren die Regeln lesen (`SYNO.Core.AppPriv.Rule`, sonst Fehler 105), und ein gesperrter Eintrag blieb in der Sitzung eines Administrators sichtbar.
+- **Zugriff:** Administratoren immer, dazu angehakte Benutzer und auf Wunsch die Mitglieder einer vorhandenen DSM-Gruppe. Eine Gruppe anlegen kann das Paket nicht, die Doku von Synology sieht das nicht vor. Die Gruppen liest `hub.py` lokal mit `id`, vor jedem Befehl der Oberfläche und vor jedem Dokument. Die Anwendungsberechtigungen von DSM scheiden aus: Auf DSM 7.4.1 durften nur Administratoren die Regeln lesen (`SYNO.Core.AppPriv.Rule`, sonst Fehler 105), und ein gesperrter Eintrag blieb in der Sitzung eines Administrators sichtbar.
 - **Mehrere Benutzer:** Jeder hat eigene Datenbank, eigenen API-Key und eigenes Budget. Einen Teamordner verwaltet nur ein Benutzer.
 - **Lernen:** Verglichen werden Anbieter, Thema, Person und Kundennummer, nie nur der Absender. Eine Abrechnungsstelle rechnet für viele Ärzte ab.
 - **Erkennen neuer Dateien:** Mit Leserecht auf den Ordner sofort, sonst im eingestellten Abstand. Weil Drive neue Dateien oft verzögert kennt, sieht die App nach einer Meldung bis zu einer Stunde lang noch viermal nach.
