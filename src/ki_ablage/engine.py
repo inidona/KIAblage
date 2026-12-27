@@ -1,4 +1,5 @@
 """Ablauf: neue Dateien finden, auslesen, entscheiden, einsortieren, aus Korrekturen lernen."""
+import collections
 import datetime
 import json
 import os
@@ -80,14 +81,18 @@ def topic(conf, rel):
 
 
 def excluded(path, rules):
-    parts = [p.casefold() for p in path.strip("/").split("/")]
+    """Regeln: ein Ordnername, ein Teilpfad (Haus/Geheim) oder ein ganzer Pfad, auch so, wie ihn die Oberflaeche zeigt."""
+    parts = [p.casefold() for p in path.split("/") if p]
     for r in rules:
-        r = r.strip().casefold()
-        if r.startswith("/"):
-            want = r.strip("/").split("/")
+        want = [p.strip() for p in r.casefold().split("/") if p.strip()]
+        if want and want[0] == "meine ablage":
+            want[0] = "mydrive"
+        if not want:
+            continue
+        if want[0] in ("mydrive", "team-folders"):
             if parts[:len(want)] == want:
                 return True
-        elif r and r in parts:
+        elif any(parts[i:i + len(want)] == want for i in range(len(parts) - len(want) + 1)):
             return True
     return False
 
@@ -169,6 +174,7 @@ class Engine:
         self.again = []
         self.first_seen, self.arrival, self.sorted_images = {}, {}, {}
         self.gone, self.plain_photos = set(), 0
+        self.tell, self.skipped = False, 0
         self.epoch = 0  # zaehlt Eingriffe aus der Oberflaeche, die eine laufende Dateiliste veralten lassen
 
     # -- Verbindungen ------------------------------------------------------
@@ -206,8 +212,9 @@ class Engine:
         self.dirty_at = time.time()
         self.wake.set()
 
-    def rescan(self):
+    def rescan(self, tell=False):
         self.pause_until = 0
+        self.tell = self.tell or tell  # wer selbst prueft, will im Protokoll sehen, was dabei herauskam
         self.tree.complete_at = 0  # auf Wunsch alles neu lesen
         self.dirty_at = 1.0
         self.wake.set()
@@ -237,6 +244,9 @@ class Engine:
                 continue
             if not self.cfg["active"] or not self.cfg["roots"]:
                 self.state = "Pausiert" if self.cfg["roots"] else "Noch nicht eingerichtet"
+                if self.tell:
+                    self.tell = False
+                    self.store.log("Nicht geprüft: " + ("Die App ist unter Einstellungen ausgeschaltet." if self.cfg["roots"] else "Es gibt noch keinen Root-Ordner."), "warnung")
                 next_at = now + 3600
                 continue
             try:
@@ -300,14 +310,26 @@ class Engine:
             self.watch_text = text
 
     # -- Durchlauf ---------------------------------------------------------
+    def hidden(self, root, path):
+        """Ausgenommen fuer alle Ordner oder nur in diesem Root-Ordner. Dessen eigene Regeln gelten erst unterhalb."""
+        own = next((r.get("exclude") or [] for r in self.cfg["roots"] if r["path"] == root), [])
+        return excluded(path, self.cfg["exclude"]) or excluded(path, [r for r in own if self.absolute(r)]) \
+            or excluded(path[len(root):], [r for r in own if not self.absolute(r)])
+
+    @staticmethod
+    def absolute(rule):
+        return rule.strip(" /").casefold().split("/")[0].strip() in ("mydrive", "team-folders", "meine ablage")
+
     def walk(self, root):
         files, dirs, todo, began = [], [], [(root, 0)], time.time()
+        self.skipped = 0
         while todo:
             path, depth = todo.pop()
             for i in self.tree.list(self.drive(), path, self.watch_ok):
                 name = i["name"]
                 full = path + "/" + name
-                if excluded(full, self.cfg["exclude"]):
+                if self.hidden(root, full):
+                    self.skipped += 1
                     continue
                 if i["dir"]:
                     if name != BACKUP and depth < 10:
@@ -320,7 +342,7 @@ class Engine:
 
     def sweep(self):
         """Prueft alle Root-Ordner. Gibt zurueck, wann der naechste Blick noetig ist."""
-        soon = None
+        soon, tell, self.tell = None, self.tell, False
         self.gone = set()
         if time.time() - self.tree.complete_at > NIGHTLY - 60:  # einmal am Tag zur Sicherheit alles
             self.tree.reset()
@@ -346,6 +368,8 @@ class Engine:
                     if r["id"] not in there:
                         self.store.q("DELETE FROM files WHERE id=?", r["id"])
                 self.note_arrivals(root, files)
+                if tell:
+                    self.report(conf, files, dirs, not known)
             # Erledigtes in Fotoordnern ohne Einzelabfrage ueberspringen: Dort liegen oft Zehntausende Bilder.
             done = {(r["id"], r["parent"], r["name"]) for r in self.store.q(
                 "SELECT id,parent,name FROM files WHERE root=? AND status!='Offen'", root)} if source else ()
@@ -381,6 +405,49 @@ class Engine:
         if not rel or not conf.get("recursive", bool(self.target(conf))):
             return False
         return bool(self.target(conf)) or rel != INBOX and not in_tax_folder(conf, rel)
+
+    def report(self, conf, files, dirs, first):
+        """Eine Zeile je Root-Ordner: was gefunden wurde und warum etwas liegen bleibt."""
+        root, on, n = conf["path"], bool(conf.get("recursive", bool(self.target(conf)))), collections.Counter()
+        have = {r["id"]: r["status"] for r in self.store.q("SELECT id,status FROM files WHERE root=?", root)}
+        for f in files:
+            s = have.get(f["id"], "neu")
+            low = f["parent"] != root
+            n["neu" if s in ("neu", "Offen") and (on or not low) else "neu, aber Unterordner sind ausgeschaltet" if s in ("neu", "Offen")
+              else "ältere in Unterordnern (bleiben liegen)" if low and s in ("Bestand", "Gelabelt") else "normale Fotos" if s == PHOTO
+              else "fehlgeschlagen" if s == "Fehler" else "schon erledigt"] += 1
+        text = "Geprüft: %s mit %d Unterordnern und %d Dateien. " % (root, len(dirs), len(files))
+        text += ", ".join("%d %s" % (c, k) for k, c in sorted(n.items(), key=lambda x: x[0] != "neu")) or "Nichts gefunden"
+        text += (", %d ausgenommen" % self.skipped if self.skipped else "") + "."
+        if first:
+            text += " Der Ordner wurde gerade erst hinzugefügt. Was jetzt schon in Unterordnern liegt, gilt als älter."
+        self.store.log(text)
+
+    def older(self, root):
+        """Dateien in Unterordnern, die schon vor dem Einschalten da waren und darum liegen bleiben."""
+        conf = next((r for r in self.cfg["roots"] if r["path"] == root), None)
+        if not conf:
+            return []
+        ok = {}
+        rows = self.store.q("SELECT id,parent,name,status FROM files WHERE root=? AND parent!=? AND status IN ('Bestand','Gelabelt')", root, root)
+        for p in {r["parent"] for r in rows}:
+            ok[p] = p.startswith(root + "/") and self.deep(conf, p) and not self.hidden(root, p)
+        return [r for r in rows if ok[r["parent"]] and not self.hidden(root, r["parent"] + "/" + r["name"])]
+
+    def adopt(self, root):
+        """Auf Wunsch auch Aelteres einsortieren. Schon bezahltes Auslesen gilt weiter."""
+        with self.lock:
+            rows = self.older(root)
+            for r in rows:
+                if r["status"] == "Bestand":
+                    self.store.q("DELETE FROM files WHERE id=?", r["id"])
+                else:
+                    self.store.put(r["id"], status="Offen", data=self.fresh(self.store.get(r["id"])["data"]), tries=0, retry=0,
+                                   note="Wird einsortiert")
+            self.epoch += 1
+        self.store.log("%d ältere Dateien aus Unterordnern von %s werden jetzt geprüft" % (len(rows), root))
+        self.rescan()
+        return len(rows)
 
     def note_arrivals(self, root, files):
         """Merkt sich, wann neue Bilder zuerst da waren. Zusammengehoerige Seiten kommen selten auf einen Schlag an."""
@@ -801,7 +868,7 @@ class Engine:
     def sync_copy(self, conf, f, data, present):
         root, d = conf["path"], self.drive()
         sub = tax_folder(data.get("facts"), data.get("taken") or f["mtime"]) if by_year(conf) and "problem" not in data else None
-        if sub and (in_tax_folder(conf, f["parent"][len(root) + 1:]) or excluded(root + "/" + sub, self.cfg["exclude"])):
+        if sub and (in_tax_folder(conf, f["parent"][len(root) + 1:]) or self.hidden(root, root + "/" + sub)):
             sub = None
         old = data.get("copy") or {}
         if old.get("id"):
@@ -965,14 +1032,14 @@ class Engine:
                     folder = "/".join(parts) or None
                     if folder and yearly:
                         folder = split_layout(folder)[1] or None
-                    if folder and excluded(root + "/" + folder, self.cfg["exclude"]):
+                    if folder and self.hidden(root, root + "/" + folder):
                         folder = None
             if not folder:
                 return dict(folder=INBOX, name=None, labels=labels + [CHECK], reason=reason or "Kein Ordner passt")
         if yearly and folder.split("/")[-1].casefold() == "ärzte":  # jeder Arzt hat seinen eigenen Ordner
             doctor = clean_name(facts.get("doctor") or facts.get("provider"), 40)
             if doctor and (conf.get("new_folders") or (folder + "/" + doctor).casefold() in existing) \
-                    and not excluded(root + "/" + folder + "/" + doctor, self.cfg["exclude"]):
+                    and not self.hidden(root, root + "/" + folder + "/" + doctor):
                 folder += "/" + doctor
         folder = existing.get(folder.casefold(), folder)
         day = valid_date(facts.get("date"))

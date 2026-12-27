@@ -98,7 +98,8 @@ class App:
                 raise ValueError("Ungültiger Ordner: " + p)
             roots.append(dict(path=p, new_folders=bool(r.get("new_folders")),
                               layout="frei" if r.get("layout") == "frei" else "jahr", target=str(r.get("target") or ""),
-                              recursive=bool(r.get("recursive", bool(r.get("target"))))))
+                              recursive=bool(r.get("recursive", bool(r.get("target")))),
+                              exclude=[str(x).strip() for x in r.get("exclude") or [] if str(x).strip()]))
         for a in roots:
             for o in roots:
                 if a is not o and (o["path"] + "/").startswith(a["path"] + "/"):
@@ -170,8 +171,15 @@ class App:
         return dict(steps=e.selftest(b["root"]))
 
     def scan(self, e, user, b):
-        e.rescan()
-        return {}
+        e.rescan(tell=True)
+        return dict(older=sum(len(e.older(r["path"])) for r in e.cfg["roots"]))
+
+    def adopt(self, e, user, b):
+        """Mit "count" nur zaehlen, damit die Seite vorher fragen kann."""
+        root = str(b["root"])
+        if root not in [r["path"] for r in e.cfg["roots"]]:
+            raise ValueError("Bitte den Root-Ordner zuerst speichern.")
+        return dict(count=len(e.older(root)) if b.get("count") else e.adopt(root))
 
     def restore(self, e, user, b):
         e.restore_db()
@@ -180,7 +188,7 @@ class App:
 
 
 COMMANDS = {"state", "access", "people", "password", "forget", "save", "testkey", "browse", "undo", "redo", "isdoc",
-            "redoall", "selftest", "scan", "restore"}
+            "redoall", "selftest", "scan", "adopt", "restore"}
 
 
 def answer(app, msg):

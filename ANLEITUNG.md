@@ -1,9 +1,9 @@
-# KI-Ablage 0.6.10 – Installation und Probe
+# KI-Ablage 0.6.11 – Installation und Probe
 
 Voraussetzung: DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.10-0024.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.11-0025.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator unter „Berechtigungen“ die Benutzer anhaken, die die App benutzen dürfen, und speichern. Administratoren dürfen immer. Wer eine DSM-Gruppe oder Domänenbenutzer hat, trägt sie dort unter „Domänenbenutzer oder DSM-Gruppe“ ein.
 
@@ -41,7 +41,13 @@ Fotografierst du mehrere Seiten kurz nacheinander, verbindet die App sie zu eine
 
 Ränder um das Blatt schneidet die App weg und zieht es gerade. Erkennt sie das Blatt nicht sicher, bleibt das Bild, wie es ist.
 
-**Unterordner:** Pro Root-Ordner legst du mit „Auch neue Dateien in Unterordnern einsortieren“ fest, ob auch neue Dateien in Unterordnern einsortiert werden. Beim Fotoordner ist das sinnvoll, weil das Handy oft Unterordner anlegt. Bei Dokumenten lässt du es besser aus, dann bleibt liegen, was du selbst in einen Unterordner legst, und bekommt nur Labels. Was schon in Unterordnern lag, bleibt immer unberührt.
+**Unterordner:** Pro Root-Ordner legst du mit „Auch neue Dateien in Unterordnern einsortieren“ fest, ob auch neue Dateien in Unterordnern einsortiert werden. Beim Fotoordner ist das sinnvoll, weil das Handy oft Unterordner anlegt. Bei Dokumenten lässt du es besser aus, dann bleibt liegen, was du selbst in einen Unterordner legst, und bekommt nur Labels. Was schon in Unterordnern lag, bleibt zunächst liegen.
+
+**Ältere Dateien:** Was schon in Unterordnern lag, bevor du den Ordner hinzugefügt oder die Checkbox eingeschaltet hast, bleibt zunächst liegen. „Ältere Dateien einsortieren“ beim jeweiligen Root-Ordner nimmt auch diese dran. Vorher zeigt die App, wie viele es sind.
+
+**Ausnahmen:** Pro Root-Ordner kannst du Unterordner ausnehmen, dazu gibt es Ausnahmen für alle Ordner. Aus beiden geht nichts an Haiku.
+
+**Es passiert nichts?** „Jetzt prüfen“ klicken und ins Protokoll schauen. Dort steht pro Root-Ordner, wie viele Dateien gefunden wurden, wie viele neu sind und warum der Rest liegen bleibt.
 
 **Eigener Fotoordner:** Trage unter „Root-Ordner“ den Fotoordner und den Dokumentenordner ein und wähle beim Fotoordner unter „Dokumente einsortieren“ den Dokumentenordner. Dann wandern nur Dokumente hinüber. Das Originalfoto liegt danach in `_Backup` im Fotoordner. Ein gemeinsamer Ordner ist nur auswählbar, wenn er in der Drive-Adminkonsole als Teamordner aktiviert ist.
 

@@ -10,7 +10,7 @@ Die KI-Ablage sortiert Dokumente in Synology Drive ohne Handarbeit. Man legt ein
 |---|---|
 | Nichts geht verloren | Die App löscht keine Dokumente. Originale und alte Kopien liegen in `_Backup`. |
 | Wenig Handarbeit | Nur unsichere Fälle landen in `_Inbox`. Aus Korrekturen lernt die App. |
-| Datenschutz | Ausgenommene Ordner und normale Fotos gehen nie an Haiku. |
+| Datenschutz | Ausgenommene Ordner, für alle oder pro Root-Ordner, und normale Fotos gehen nie an Haiku. |
 | Kosten im Griff | Budget pro Benutzer und Monat. Nichts wird doppelt ausgelesen. |
 
 ## 2. Randbedingungen
@@ -208,7 +208,7 @@ flowchart LR
     end
 ```
 
-Ob das auch für neue Dateien in Unterordnern gilt, regelt pro Root-Ordner der Schalter „Auch neue Dateien in Unterordnern einsortieren“ (`recursive`). Wählt man ein anderes Ziel, geht er von selbst an, beim gleichen Ordner ist er aus. Ist er dort an, holt die App ein lesbares Dokument zuerst in den Root-Ordner und sortiert es dann normal ein. `_Inbox` und `JJJJ/Steuer` sind ausgenommen. Was beim Hinzufügen schon in Unterordnern lag, bleibt unberührt. „Rückgängig“ legt das Dokument in den Zielordner, nicht zurück zu den Fotos.
+Ob das auch für neue Dateien in Unterordnern gilt, regelt pro Root-Ordner der Schalter „Auch neue Dateien in Unterordnern einsortieren“ (`recursive`). Wählt man ein anderes Ziel, geht er von selbst an, beim gleichen Ordner ist er aus. Ist er dort an, holt die App ein lesbares Dokument zuerst in den Root-Ordner und sortiert es dann normal ein. `_Inbox` und `JJJJ/Steuer` sind ausgenommen. Was beim Hinzufügen schon in Unterordnern lag, bleibt liegen, bis der Benutzer „Ältere Dateien einsortieren“ wählt (`adopt`). „Rückgängig“ legt das Dokument in den Zielordner, nicht zurück zu den Fotos.
 
 ## 7. Verteilung
 

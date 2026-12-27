@@ -374,6 +374,25 @@ class T(unittest.TestCase):
         self.assertEqual(len([x for x in p if x.startswith("2026/Rechnungen/")]), 2); self.assertFalse([x for x in p if "/" not in x]); n = len(self.w.haiku); self.e.sweep(); self.assertEqual((n, p), (len(self.w.haiku), self.paths()))
         self.e.undo(a); self.e.sweep(); self.assertIn("Eigenes/a.txt", self.paths())
 
+    def test_older_files_and_report(self):
+        d = lambda s, **k: doc(provider="Muster", subject=s, **k); F = "/mydrive/Fotos"; log = lambda: "\n".join(r["text"] for r in self.st.q("SELECT text FROM log ORDER BY rowid"))
+        self.w.add(F); self.w.add(R + "/U/alt.txt", d("Strom")); self.w.add(R + "/Geheim/g.txt", d("Gas")); self.w.add(F + "/2025/b.jpg", self.picture("beleg")); self.w.add(F + "/2025/f.jpg", self.picture("foto"))
+        on = lambda v, **k: self.cfg.update(roots=[dict(path=R, new_folders=True, recursive=v, exclude=["geheim"]), dict(path=F, target=R, recursive=True)])
+        on(False); self.e.tell = True; self.e.sweep(); self.assertIn("1 ältere in Unterordnern (bleiben liegen), 1 ausgenommen. Der Ordner wurde gerade erst hinzugefügt", log())
+        u = self.w.add(R + "/U/aus.txt", d("Wasser")); self.e.sweep(); self.assertEqual(self.st.get(u)["status"], "Gelabelt"); self.assertEqual(self.e.older(R), [])
+        on(True); n = len(self.w.haiku); self.e.rescan(tell=True); self.e.sweep(); self.assertEqual(n, len(self.w.haiku)); self.assertIn("2 ältere in Unterordnern", log()); self.assertEqual((len(self.e.older(R)), len(self.e.older(F))), (2, 2))
+        self.assertEqual((self.e.adopt(R), self.e.adopt(F)), (2, 2)); self.e.sweep(); self.e.sweep(); p = self.paths()
+        self.assertEqual({x for x in p if x.startswith(("U/", "Geheim/"))}, {"Geheim/g.txt"}); self.assertEqual(len([x for x in p if x.startswith("2026/Rechnungen/")]), 3); self.assertIn(F + "/2025/f.jpg", self.w.tree())
+        self.assertFalse(any("Geheim" in json.dumps(h) or "g.txt" in json.dumps(h) for h in self.w.haiku)); self.assertEqual((self.e.older(R), self.e.adopt(R)), ([], 0))
+        self.w.add(R + "/Kopie/tief/k.txt", d("Auto")); self.e.rescan(tell=True); self.e.sweep(); self.assertIn("1 neu", log()); self.assertNotIn("Kopie/tief/k.txt", self.paths())
+
+    def test_exclude_rules(self):
+        x = engine.excluded; p = "/mydrive/Haus/Geheim/a.pdf"
+        for r in ("geheim", "Haus/Geheim", "/Haus/Geheim/", "Meine Ablage/Haus", "/mydrive/haus", "mydrive/Haus"): self.assertTrue(x(p, [r]), r)
+        for r in ("Geh", "Garten/Geheim", "/mydrive/Geheim", "", " / "): self.assertFalse(x(p, [r]), r)
+        self.cfg.update(exclude=[], roots=[dict(path="/mydrive/Haus", exclude=["Haus", "Geheim"]), dict(path=R)]); h = self.e.hidden
+        self.assertEqual([h("/mydrive/Haus", "/mydrive/Haus/x"), h("/mydrive/Haus", p), h("/mydrive/Haus", "/mydrive/Haus/b/Haus/c"), h(R, R + "/Geheim/x")], [False, True, True, False])
+
     def test_subfolder_lift_interrupted(self):
         for call in ("move", "update", "create", "label"):
             for n in range(1, 4):
