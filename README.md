@@ -26,4 +26,10 @@ Die Tests brauchen keine NAS und keinen API-Key, `tests/fake.py` bildet Drive un
 ./tests/check_package.sh dist/*.spk
 ```
 
-GitHub Actions testet und baut bei jedem Pull-Request und bei jedem Push auf `main`. Für ein neues Release die Versionsnummer in `build.sh` erhöhen und auf `main` übernehmen.
+GitHub Actions testet und baut bei jedem Push auf `main` und bei Pull-Requests aus diesem Repo, nicht bei solchen aus Forks. Für ein neues Release die Versionsnummer in `build.sh` erhöhen und auf `main` übernehmen.
+
+## Lizenz
+
+Der Code in diesem Repo steht unter der [MIT-Lizenz](LICENSE).
+
+Das fertige Paket (`.spk`) enthält zusätzlich fremde Bibliotheken unter ihren eigenen Lizenzen: numpy, onnxruntime, Pillow, pypdf, typing_extensions und pillow-heif. Die mitgelieferten Binärteile von pillow-heif stehen insgesamt unter GPLv2, weil sie x265 enthalten. Lizenztexte und Quellen liegen im Paket in den Ordnern `*.dist-info`, soweit die Bibliotheken sie mitliefern.
