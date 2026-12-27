@@ -1,0 +1,9 @@
+#!/bin/sh
+# Prueft nur, aendert nichts.
+if ! /usr/bin/env python3 -c 'import sys, sqlite3, ssl, ctypes; sys.exit(sys.version_info < (3, 8))' 2>/dev/null; then
+    MSG="Auf dieser NAS fehlt Python 3.8 oder neuer. Bitte installiere zuerst das Paket Python im Paketzentrum."
+    [ -n "$SYNOPKG_TEMP_LOGFILE" ] && echo "$MSG" > "$SYNOPKG_TEMP_LOGFILE"
+    echo "$MSG"
+    exit 1
+fi
+exit 0

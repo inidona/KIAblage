@@ -1,0 +1,12 @@
+{
+  ".url": {
+    "com.local.kiablage": {
+      "title": "KI-Ablage",
+      "desc": "Dokumente automatisch einsortieren",
+      "icon": "images/icon_{0}.png",
+      "type": "legacy",
+      "url": "/webman/3rdparty/KIAblage/index.cgi",
+      "allUsers": true
+    }
+  }
+}

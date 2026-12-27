@@ -1,0 +1,170 @@
+"""Befehle der Einstellungsseite. Erreichbar nur ueber einen Unix-Socket, den ui/index.cgi benutzt.
+
+Wer angemeldet ist, prueft index.cgi mit authenticate.cgi von DSM. Der Socket gehoert dem Paketbenutzer
+und ist fuer andere gesperrt, deshalb darf dieses Modul dem uebergebenen Namen vertrauen.
+"""
+import json
+import os
+import socketserver
+import threading
+
+from .drive import Drive, DriveError, find_dsm, is_dir
+from .engine import by_year
+from .haiku import Haiku, HaikuBad, HaikuPause
+from .hub import is_admin
+
+
+class App:
+    def __init__(self, hub):
+        self.hub = hub
+
+    def state(self, e, user, b):
+        c, s, g = e.cfg, e.store, self.hub.glob
+        files = [dict(r) for r in s.q("SELECT id,parent,name,status,note,updated FROM files WHERE status NOT IN ('Bestand','Steuerkopie') "
+                                      "ORDER BY updated DESC LIMIT 200")]
+        counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM files GROUP BY status")}
+        admin = is_admin(user)
+        return dict(config=dict(roots=[dict(r, layout="jahr" if by_year(r) else "frei") for r in c["roots"]], exclude=c["exclude"], budget=c["budget"], rename=c["rename"],
+                                text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"],
+                                has_password=bool(c["password"]), has_key=bool(c["api_key"])),
+                    user=user, admin=dict(everyone=g["everyone"], users=g["users"]) if admin else None,
+                    state=e.state, watch=e.watch_ok, cost=s.cost(), files=files, counts=counts,
+                    log=[dict(r) for r in s.q("SELECT * FROM log ORDER BY rowid DESC LIMIT 200")])
+
+    def access(self, e, user, b):
+        if not is_admin(user):
+            raise ValueError("Das dürfen nur Administratoren.")
+        self.hub.set_access(bool(b["everyone"]), [str(u).strip() for u in b["users"] if str(u).strip()])
+        return {}
+
+    def password(self, e, user, b):
+        """Prueft das DSM-Passwort und speichert es fuer die Arbeit im Hintergrund."""
+        d = Drive(find_dsm(self.hub.glob["dsm_port"]), user, str(b["password"]), otp=b.get("otp") or None)
+        d.login()
+        try:
+            d.labels()
+        finally:
+            d.logout()
+        e.cfg.update(user=user, password=str(b["password"]), device_id=d.device_id or "")
+        e.rescan()
+        return {}
+
+    def forget(self, e, user, b):
+        e.cfg.update(password="", device_id="", active=False)
+        e._drive = None
+        e.rescan()
+        return {}
+
+    def save(self, e, user, b):
+        roots = []
+        for r in b["roots"]:
+            p = "/" + str(r["path"]).strip().strip("/")
+            parts = p.split("/")[1:]
+            if ".." in parts or not (parts[0] == "mydrive" or parts[0] == "team-folders" and len(parts) > 1):
+                raise ValueError("Ungültiger Ordner: " + p)
+            roots.append(dict(path=p, new_folders=bool(r.get("new_folders")),
+                              layout="frei" if r.get("layout") == "frei" else "jahr"))
+        for a in roots:
+            for o in roots:
+                if a is not o and (o["path"] + "/").startswith(a["path"] + "/"):
+                    raise ValueError("Root-Ordner dürfen nicht ineinander liegen: %s und %s" % (a["path"], o["path"]))
+        budget = float(b["budget"])
+        if not 0 < budget <= 1000:
+            raise ValueError("Das Monatsbudget muss zwischen 0 und 1000 $ liegen.")
+        interval = int(b.get("interval", 5))
+        if interval not in (5, 15, 60, 360, 1440):
+            raise ValueError("Ungültiger Prüfabstand.")
+        new = dict(interval=interval, roots=roots, exclude=[str(x).strip() for x in b["exclude"] if str(x).strip()], budget=budget,
+                   rename=bool(b["rename"]), text_layer=bool(b["text_layer"]), db_backup=bool(b["db_backup"]),
+                   active=bool(b["active"]))
+        if b.get("api_key"):
+            new["api_key"] = str(b["api_key"]).strip()
+            Haiku(new["api_key"]).check()
+        if new["active"] and not (new.get("api_key") or e.cfg["api_key"]):
+            raise ValueError("Zum Einschalten fehlt noch der API-Key.")
+        if new["active"] and not e.cfg["password"]:
+            raise ValueError("Zum Einschalten muss zuerst dein DSM-Passwort hinterlegt sein.")
+        with self.hub.lock:
+            for r in roots:
+                if self.hub.claimed(e, r["path"]):
+                    raise ValueError("Diesen Teamordner verwaltet schon ein anderer Benutzer: " + r["path"])
+            gone = {r["path"] for r in e.cfg["roots"]} - {r["path"] for r in roots}
+            e.cfg.update(**new)
+        for p in gone:
+            e.store.q("DELETE FROM roots WHERE path=?", p)
+        e.rescan()
+        return {}
+
+    def testkey(self, e, user, b):
+        Haiku(str(b.get("api_key") or "").strip() or e.cfg["api_key"]).check()
+        return {}
+
+    def browse(self, e, user, b):
+        path, d = str(b.get("path") or ""), e.drive()
+        if not path:
+            return dict(folders=["/mydrive"] + ["/team-folders/" + n for n in d.team_folders()])
+        return dict(folders=[path + "/" + i["name"] for i in d.list(path) if is_dir(i)])
+
+    def undo(self, e, user, b):
+        e.undo(str(b["id"]))
+        return {}
+
+    def redo(self, e, user, b):
+        e.redo(str(b["id"]))
+        e.rescan()
+        return {}
+
+    def redoall(self, e, user, b):
+        threading.Thread(target=e.redo_all, daemon=True).start()
+        return {}
+
+    def selftest(self, e, user, b):
+        if b["root"] not in [r["path"] for r in e.cfg["roots"]]:
+            raise ValueError("Bitte den Root-Ordner zuerst speichern.")
+        return dict(steps=e.selftest(b["root"]))
+
+    def scan(self, e, user, b):
+        e.rescan()
+        return {}
+
+    def restore(self, e, user, b):
+        e.restore_db()
+        e.rescan()
+        return {}
+
+
+COMMANDS = {"state", "access", "password", "forget", "save", "testkey", "browse", "undo", "redo",
+            "redoall", "selftest", "scan", "restore"}
+
+
+def answer(app, msg):
+    user, cmd = msg["user"], msg["cmd"]
+    if not app.hub.allowed(user):
+        return dict(error="Für dein Konto ist die KI-Ablage nicht freigegeben. Bitte einen Administrator darum.",
+                    denied=True)
+    if cmd not in COMMANDS:
+        return dict(error="Unbekannter Befehl")
+    try:
+        return getattr(app, cmd)(app.hub.area(user), user, msg.get("body") or {})
+    except (DriveError, HaikuPause, HaikuBad, ValueError) as e:
+        return dict(error=str(e))
+    except (KeyError, TypeError, AttributeError) as e:
+        return dict(error="Unvollständige Anfrage: %r" % e)
+
+
+def serve(app, path):
+    class H(socketserver.StreamRequestHandler):
+        timeout = 60
+
+        def handle(self):
+            res = answer(app, json.loads(self.rfile.readline(300000).decode()))
+            self.wfile.write(json.dumps(res, ensure_ascii=False).encode())
+
+    class S(socketserver.ThreadingUnixStreamServer):
+        daemon_threads = True
+
+    if os.path.exists(path):
+        os.remove(path)
+    srv = S(path, H)
+    os.chmod(path, 0o600)
+    return srv
