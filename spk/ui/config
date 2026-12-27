@@ -1,12 +1,19 @@
 {
-  ".url": {
-    "com.local.kiablage": {
+  "kiablage.js": {
+    "KIAblage.AppInstance": {
+      "type": "app",
       "title": "KI-Ablage",
       "desc": "Dokumente automatisch einsortieren",
       "icon": "images/icon_{0}.png",
-      "type": "legacy",
-      "url": "/webman/3rdparty/KIAblage/index.cgi",
-      "allUsers": true
+      "allUsers": true,
+      "allowMultiInstance": false,
+      "appWindow": "KIAblage.AppWindow",
+      "depend": ["KIAblage.AppWindow"]
+    },
+    "KIAblage.AppWindow": {
+      "type": "lib",
+      "title": "KI-Ablage",
+      "icon": "images/icon_{0}.png"
     }
   }
 }

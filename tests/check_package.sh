@@ -1,0 +1,29 @@
+#!/bin/sh
+# Prueft ein gebautes Paket. Aufruf: tests/check_package.sh dist/KIAblage-<Version>.spk
+set -e
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+mkdir "$T/spk" "$T/app"
+tar xf "$1" -C "$T/spk"
+tar xzf "$T/spk/package.tgz" -C "$T/app"
+cat "$T/spk/INFO"
+for f in "$T"/spk/scripts/*; do sh -n "$f"; done
+test -x "$T/app/ui/index.cgi"
+export PYTHONDONTWRITEBYTECODE=1
+"${PYTHON:-python3}" - "$T" <<'P'
+import json, os, re, sys
+t = sys.argv[1]
+ui = t + "/app/ui/"
+conf = json.load(open(ui + "config"))
+apps = {}
+for js, entries in conf.items():
+    code = open(ui + js).read()
+    for name, e in entries.items():
+        assert 'Ext.define("%s"' % name in code, "Klasse fehlt: " + name
+        apps[name] = e
+info = open(t + "/spk/INFO").read()
+main = re.search(r'dsmappname="(.+)"', info).group(1)
+assert apps[main]["appWindow"] in apps, "Fensterklasse fehlt"
+assert all(os.path.exists(ui + "images/icon_%d.png" % n) for n in (16, 24, 32, 48, 64, 72, 256))
+print("Oberflaeche in Ordnung:", main)
+P
+PYTHONPATH="$T/app/lib" "${PYTHON:-python3}" "$(dirname "$0")/test_app.py"
