@@ -89,7 +89,10 @@ class App:
                 if self.hub.claimed(e, r["path"]):
                     raise ValueError("Diesen Teamordner verwaltet schon ein anderer Benutzer: " + r["path"])
             gone = {r["path"] for r in e.cfg["roots"]} - {r["path"] for r in roots}
+            again = new["photos"] and not e.cfg["photos"]
             e.cfg.update(**new)
+        if again:
+            e.recheck_photos()
         for p in gone:
             e.store.q("DELETE FROM roots WHERE path=?", p)
         e.rescan()

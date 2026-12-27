@@ -73,8 +73,8 @@ flowchart TD
     B -->|"direkt im Root"| C{Welche Art?}
     C -->|"Format nicht lesbar, z. B. ZIP"| I["Root/_Inbox<br/>Label Prüfen"]
     C -->|Bild| F{"Lokal geprüft:<br/>Dokument?"}
-    F -->|"nein oder unsicher"| F1["bleibt im Root liegen"]
-    F -->|ja| E
+    F -->|nein| F1["bleibt im Root liegen"]
+    F -->|"ja oder vielleicht"| E
     C -->|"PDF, Office, Text"| E[Haiku liest die Angaben aus]
     E --> E1{"Ist es ein Dokument?"}
     E1 -->|"nein, Bild"| F1
@@ -136,12 +136,15 @@ sequenceDiagram
     participant H as Haiku
     A->>D: Foto herunterladen
     A->>P: Dokument oder Foto?
-    alt normales Foto oder unsicher
+    alt normales Foto
         P-->>A: bleibt liegen
-    else Dokument
-        P-->>A: Dokument
+    else Dokument oder vielleicht
+        P-->>A: Haiku soll es ansehen
         A->>H: verkleinertes Bild ohne Metadaten
         H-->>A: Anbieter, Datum, Art, Steuer
+        opt Haiku sagt: kein Dokument
+            A->>A: Foto bleibt liegen, Ende
+        end
         A->>D: PDF anlegen und prüfen
         A->>D: Foto nach _Backup verschieben
         A->>H: Text der Seite abschreiben
@@ -204,10 +207,10 @@ flowchart LR
 - **Anmeldung:** Wer die Seite öffnet, bestimmt allein DSM. Für die Arbeit im Hintergrund speichert jeder Benutzer einmal sein DSM-Passwort. Passwort und API-Key liegen unverschlüsselt auf der NAS, lesbar nur für die App und Root.
 - **Mehrere Benutzer:** Jeder hat eigene Datenbank, eigenen API-Key und eigenes Budget. Einen Teamordner verwaltet nur ein Benutzer.
 - **Lernen:** Verglichen werden Anbieter, Thema, Person und Kundennummer, nie nur der Absender. Eine Abrechnungsstelle rechnet für viele Ärzte ab.
-- **Erkennen neuer Dateien:** Mit Leserecht auf den Ordner sofort, sonst im eingestellten Abstand.
+- **Erkennen neuer Dateien:** Mit Leserecht auf den Ordner sofort, sonst im eingestellten Abstand. Weil Drive neue Dateien oft verzögert kennt, sieht die App nach einer Meldung bis zu einer Stunde lang noch viermal nach.
 - **Abbruch und Neustart:** Jeder Schritt lässt sich wiederholen, ohne doppelt zu zahlen oder Dateien doppelt anzulegen.
 
-- **Foto oder Dokument:** `photo.onnx` ist ein MobileNetV2 (Apache-2.0), dessen letzte Schicht neu trainiert ist: mit Alltagsfotos (COCO, Imagenette), Kassenbelegen (CORD), Scans (SROIE) und selbst erzeugten Briefen und Rechnungen auf Fotohintergründen. Ab 80 % gilt ein Bild als Dokument.
+- **Foto oder Dokument:** `photo.onnx` ist ein MobileNetV2 (Apache-2.0), dessen letzte Schicht neu trainiert ist: mit Alltagsfotos (COCO, Imagenette), Kassenbelegen (CORD), Scans (SROIE) und selbst erzeugten Briefen und Rechnungen auf Fotohintergründen. Ab 30 % geht ein Bild an Haiku.
 
 ## 9. Entscheidungen
 
@@ -216,7 +219,7 @@ flowchart LR
 | Passwort einmal speichern | Labels gehören zum Drive-Konto, und eine DSM-Sitzung läuft ab |
 | Texterkennung durch Haiku | Bessere Ergebnisse als lokale Werkzeuge auf der NAS |
 | Fotos lokal prüfen | Private Bilder sollen die NAS nicht verlassen |
-| Unsichere Fotos bleiben liegen | Im Zweifel für den Datenschutz, ein Klick genügt zum Nachholen |
+| Bei unsicheren Fotos entscheidet Haiku | Kein Dokument soll liegen bleiben. Die große Masse der Fotos bleibt trotzdem auf der NAS. |
 | Datum am Ende des Namens | Dokumente eines Anbieters stehen beieinander |
 | Steuerordner nach Steuerjahr | Passt zum Label `Steuer JJJJ` |
 
@@ -231,13 +234,13 @@ flowchart LR
 
 Fotoprüfung, gemessen an Bildern, die nicht im Training waren:
 
-| Bilder | Als Dokument eingestuft |
+| Bilder | Gehen an Haiku |
 |---|---|
-| 2.928 Alltagsfotos | 1 |
-| 150 große, scharfe Fotos | 0 |
-| 100 abfotografierte Kassenbelege | 98 |
+| 2.928 Alltagsfotos | 3 |
+| 150 große, scharfe Fotos | 4 |
+| 100 abfotografierte Kassenbelege | 100 |
 | 313 gescannte Belege | 313 |
-| 400 künstlich erzeugte Dokumentfotos | 393 |
+| 400 künstlich erzeugte Dokumentfotos | 400 |
 
 Die Tests laufen gegen einen Nachbau von Drive und Haiku, siehe `tests/`.
 

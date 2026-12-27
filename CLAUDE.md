@@ -5,7 +5,7 @@ Natives Synology-Paket (DSM 7, `noarch`, ohne Docker), das Dokumente in Synology
 ## Arbeitsweise
 - Antworten, Oberfläche, Protokolltexte und Commits auf Deutsch.
 - Direkt auf `main` arbeiten ist erlaubt. Vor jedem Push müssen die Tests durchlaufen.
-- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.5.0-0012` → `0.5.1-0013`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
+- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.5.1-0013` → `0.5.2-0014`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
 - Keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten ins Repo. In Tests nur Erfundenes.
 - Klar sagen, was nur im Nachbau und was auf einer echten NAS geprüft ist.
 
@@ -28,7 +28,7 @@ Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpfleg
 
 ## Regeln, die leicht kaputtgehen
 - Python 3.8, Standardbibliothek und die Pakete aus `requirements.txt`. Mit Binärteil nur als `manylinux2014` für cp38, neuere laufen nicht auf jedem DSM 7. Fehlt so ein Teil, muss die App ohne Fotoerkennung weiterlaufen.
-- Fotos prüft nur `photo.py` lokal. Was nicht sicher ein Dokument ist, geht nie an Haiku und bleibt liegen.
+- Fotos prüft nur `photo.py` lokal. Klar normale Fotos gehen nie an Haiku und bleiben liegen. Im Zweifel (ab 30 %) entscheidet Haiku.
 - DSM liest Parameter als JSON: `2025-09-30 X.pdf` wird sonst zur Zahl 2025. Namen immer durch `as_text()` schicken.
 - Jede Änderung in Drive durch erneutes Auflisten prüfen. Scheitert das Umbenennen, den alten Namen wiederherstellen.
 - Nie löschen: Originale und alte Kopien kommen nach `_Backup`.

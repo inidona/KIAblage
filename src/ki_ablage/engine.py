@@ -21,6 +21,7 @@ JUNK = re.compile(r"^(~\$|\.|desktop\.ini$|thumbs\.db$)|\.(tmp|part|crdownload|l
 YEAR = re.compile(r"^(19|20)\d\d$")
 CLASSIFY_PAGES, OCR_PAGES, OCR_CHUNK, MAX_LABELS = 15, 60, 6, 60
 FAST, NIGHTLY = 60, 86400
+AGAIN = (60, 180, 600, 3600)  # Drive kennt neue Dateien oft erst nach der Sofortmeldung: noch einmal nachsehen
 
 
 def norm(s):
@@ -158,6 +159,8 @@ class Engine:
         self._watch_key = None
         self._logged_fields = False
         self.copy_retry = {}
+        self.walk_time = 0.0
+        self.again = []
         self.epoch = 0  # zaehlt Eingriffe aus der Oberflaeche, die eine laufende Dateiliste veralten lassen
 
     # -- Verbindungen ------------------------------------------------------
@@ -186,6 +189,7 @@ class Engine:
         next_at = 0.0
         # Nach einem Neustart oder Update bekommt Gescheitertes eine neue Chance. Bezahltes bleibt gespeichert.
         self.store.q("UPDATE files SET status='Offen', tries=0, retry=0 WHERE status IN ('Fehler','Offen')")
+        self.recheck_photos()
         while True:
             self.wake.wait(max(1.0, min(next_at - time.time(), 3600)))
             self.wake.clear()
@@ -197,6 +201,8 @@ class Engine:
                     continue
             elif now < next_at:
                 continue
+            if self.dirty_at:
+                self.again = [now + s for s in AGAIN]
             self.dirty_at = 0
             if not self.allowed():
                 self.state, next_at = "Für dieses Konto ist die KI-Ablage nicht freigegeben.", now + 3600
@@ -207,12 +213,14 @@ class Engine:
                 continue
             try:
                 self.watch_folders()
-                self.state, began = "Arbeitet", time.time()
+                self.state, self.walk_time = "Arbeitet", 0.0
                 soon = self.sweep()
-                took = time.time() - began  # viele Ordner: seltener pruefen, um die NAS zu schonen
+                # Viele Ordner: seltener pruefen, um die NAS zu schonen. Die Arbeit an Dokumenten zaehlt nicht mit.
+                gap = NIGHTLY if self.watch_ok else max(60 * self.cfg["interval"], 20 * self.walk_time)
                 self.backup_db()
-                self.state = "Bereit"
-                next_at = min(time.time() + (NIGHTLY if self.watch_ok else max(60 * self.cfg["interval"], 20 * took)), soon or 9e18)
+                self.again = [t for t in self.again if t > time.time()]
+                next_at = min([time.time() + gap, soon or 9e18] + self.again)
+                self.state = "Bereit, nächste Prüfung um " + time.strftime("%H:%M", time.localtime(next_at))
             except HaikuPause as e:
                 self.state = str(e)
                 self.store.log(str(e), "warnung")
@@ -243,7 +251,7 @@ class Engine:
 
     # -- Durchlauf ---------------------------------------------------------
     def walk(self, root):
-        files, dirs, todo = [], [], [(root, 0)]
+        files, dirs, todo, began = [], [], [(root, 0)], time.time()
         while todo:
             path, depth = todo.pop()
             for i in self.drive().list(path):
@@ -260,6 +268,7 @@ class Engine:
                         todo.append((full, depth + 1))
                 elif not JUNK.search(name):
                     files.append(dict(id=item_id(i), name=name, parent=path, mtime=item_mtime(i)))
+        self.walk_time += time.time() - began
         return files, dirs
 
     def sweep(self):
@@ -332,6 +341,7 @@ class Engine:
                 return quiet
             rec = dict(data={}, tries=0)
             self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Offen", data={})
+        self.state = "Arbeitet an " + f["name"]
         try:
             self.process(conf, f, rec["data"], files, dirs)
         except DriveError as e:
@@ -483,8 +493,12 @@ class Engine:
             return None, "Das Bild lässt sich nicht lesen (%s)" % (photo.ERROR or e)
         if score >= photo.DOCUMENT:
             return image, None
-        return None, "%s, bleibt liegen (lokal geprüft, %d %% Dokument)" % (
-            "Normales Foto" if score < photo.UNSURE else "Vielleicht ein Dokument, nicht sicher genug", round(score * 100))
+        return None, "Normales Foto, bleibt liegen (lokal geprüft, %d %% Dokument)" % round(score * 100)
+
+    def recheck_photos(self):
+        """Neue Chance fuer Bilder, die nicht als normales Foto erkannt, sondern aus anderem Grund zurueckgestellt sind."""
+        self.store.q("UPDATE files SET status='Offen', tries=0, retry=0 WHERE status=? AND note NOT LIKE 'Normales Foto%' "
+                     "AND note NOT LIKE 'Laut Haiku%'", PHOTO)
 
     def pending_pdf(self, root, f):
         """Gerade aus einem Foto erzeugt, aber wegen einer Unterbrechung noch nicht vermerkt?"""

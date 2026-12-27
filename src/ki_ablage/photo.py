@@ -6,7 +6,7 @@ import io
 import os
 
 IMAGES = {"jpg", "jpeg", "png", "webp", "gif", "heic", "heif"}
-DOCUMENT, UNSURE = 0.8, 0.3
+DOCUMENT = 0.3  # bewusst niedrig: im Zweifel entscheidet Haiku, die grosse Masse der Fotos liegt weit darunter
 SIDE = 288
 ERROR = ""
 _session = None

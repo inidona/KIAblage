@@ -249,6 +249,47 @@ class T(unittest.TestCase):
         fake.haiku_api = lambda w, b: dict(old(w, b), is_document=False)
         self.e.sweep(); self.e.sweep(); self.assertEqual(self.st.get(i)["status"], "Foto"); self.assertEqual((set(self.paths()), len(self.w.haiku)), ({"IMG_1.jpg"}, 1))
 
+    def test_unsure_photo_goes_to_haiku(self):
+        from ki_ablage import photo
+        self.cfg.update(roots=[dict(path=R, new_folders=True)]); self.addCleanup(setattr, photo, "judge", photo.judge)
+        photo.judge = lambda im: 0.1; a = self.w.add(R + "/IMG_1.jpg", self.picture("beleg")); b = self.w.add(R + "/IMG_2.jpg", self.picture("foto")); self.e.sweep()
+        self.assertEqual(len(self.w.haiku), 0)
+        self.st.put(a, note="Vielleicht ein Dokument, nicht sicher genug, bleibt liegen (lokal geprüft, 61 % Dokument)")  # so stand es in 0.5.0
+        photo.judge = lambda im: 0.61; self.e.recheck_photos(); self.e.sweep(); p = self.paths()
+        self.assertNotIn("IMG_1.jpg", p); self.assertIn("IMG_2.jpg", p); self.assertEqual(self.st.get(b)["status"], "Foto")
+        self.assertTrue([x for x in p if x.startswith("2026/Rechnungen/")])
+
+    def test_late_files_are_found(self):
+        """Drive kennt eine Datei erst nach der Sofortmeldung. Lange Arbeit an Dokumenten darf den Pruefabstand nicht strecken."""
+        from ki_ablage import engine
+        t = [1000000.0]; seen = []
+
+        class Clock:
+            def __getattr__(self, n): return getattr(time, n)
+            def time(self): return t[0]
+
+        class Wake:
+            def set(self): pass
+            def clear(self): pass
+            def wait(self, s):
+                t[0] += s
+                if t[0] > 1000000 + 7200: raise SystemExit
+        for ok in (True, False):
+            t[0] = 1000000.0; seen.clear(); e = self.e
+            e.watch_folders = lambda: setattr(e, "watch_ok", ok)
+            e.backup_db = lambda: None; e.wake = Wake()
+
+            def sweep():
+                seen.append(t[0] - 1000000)
+                if len(seen) == 1: t[0] += 120  # Haiku arbeitet zwei Minuten
+            e.sweep = sweep; self.addCleanup(setattr, engine, "time", time); engine.time = Clock(); e.next_at = 0
+            e.poke()
+            with self.assertRaises(SystemExit): e.run()
+            engine.time = time
+            late = [x for x in seen if x > 180]
+            self.assertTrue(late and late[0] < 600, (ok, seen))
+            if ok: self.assertLess(len(seen), 6)  # und danach ist Ruhe
+
     def test_photo_interrupted(self):
         self.cfg.update(roots=[dict(path=R, new_folders=True)])
         i = self.w.add(R + "/IMG_1.jpg", self.picture("beleg")); self.w.fail = {"move": 1}; self.e.sweep(); self.assertEqual(self.st.get(i)["status"], "Offen")
