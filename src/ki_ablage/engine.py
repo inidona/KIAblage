@@ -7,8 +7,9 @@ import threading
 import time
 
 from . import doctext, photo, watch
-from .drive import Drive, DriveError, find_dsm, is_dir, item_id, item_mtime
+from .drive import Drive, DriveError, find_dsm, item_id, item_mtime
 from .haiku import RULES_VERSION, Haiku, HaikuBad, HaikuPause
+from .tree import Tree
 
 INBOX, BACKUP = "_Inbox", "_Backup"
 CHECK, TAXCHECK = "Prüfen", "Steuerjahr prüfen"
@@ -161,8 +162,7 @@ class Engine:
         self.dirty_at = 0.0
         self.state, self.pause_until, self.watch_ok = "Noch nicht eingerichtet", 0.0, False
         self._drive = self._watcher = None
-        self._watch_key = None
-        self._logged_fields = False
+        self._watch_key, self.tree = None, Tree()
         self.copy_retry = {}
         self.walk_time, self.state_error = 0.0, None
         self.again = []
@@ -177,7 +177,26 @@ class Engine:
             raise DriveError("Dein DSM-Passwort ist noch nicht hinterlegt.")
         if not self._drive or (self._drive.user, self._drive.password) != key:
             self._drive = Drive(find_dsm(self.port()), *key, device_id=self.cfg["device_id"] or None)
+            self._drive.on_change = self.own_change
         return self._drive
+
+    def own_change(self, p):
+        """Eigene Aenderungen sofort vormerken, nicht erst auf die Meldung des Kernels warten."""
+        if p.get("to_parent_folder"):
+            self.tree.touch(p["to_parent_folder"])
+        for x in [p.get("path") or ""] + list(p.get("files") or []):
+            if x.startswith("id:"):
+                self.tree.touch_file(x[3:])
+            elif x:
+                self.tree.touch(x.rsplit("/", 1)[0])
+
+    def changed_on_disk(self, folder):
+        if folder is None:
+            self.tree.lost()
+        for path, local in self._watch_key or ():
+            if folder and local and (folder + "/").startswith(local + "/"):
+                self.tree.touch(path + folder[len(local):])
+        self.poke()
 
     def haiku(self):
         return Haiku(self.cfg["api_key"], self.store.add_cost)
@@ -188,6 +207,7 @@ class Engine:
 
     def rescan(self):
         self.pause_until = 0
+        self.tree.complete_at = 0  # auf Wunsch alles neu lesen
         self.dirty_at = 1.0
         self.wake.set()
 
@@ -240,7 +260,7 @@ class Engine:
                     self.store.log(str(e) + (" Neuer Versuch alle 2 Minuten." if e.down else ""), "warnung" if e.down else "fehler")
                 self.state = self.state_error = str(e)
                 # Falsche Zugangsdaten nicht staendig wiederholen, sonst sperrt DSM das Konto.
-                next_at = self.pause_until = time.time() + (6 * 3600 if e.login else 600)
+                next_at = self.pause_until = time.time() + (6 * 3600 if e.login else 120 if e.down else 600)
             except Exception as e:
                 self.state = "Interner Fehler: %r" % e
                 self.store.log(self.state, "fehler")
@@ -254,9 +274,10 @@ class Engine:
             return
         if self._watcher:
             self._watcher.stop()
-        self._watcher = watch.Watcher([local for _, local in key], self.poke)
+        self._watch_key, self.tree.complete_at = key, 0
+        self._watcher = watch.Watcher([local for _, local in key], self.changed_on_disk)
         self._watcher.start()
-        self._watch_key, self.watch_ok = key, self._watcher.ok
+        self.watch_ok = self._watcher.ok
         self.store.log("Sofortmeldung aktiv" if self.watch_ok else
                        "Keine Sofortmeldung möglich (Leserecht fehlt), prüfe die Root-Ordner alle %d Minuten" % self.cfg["interval"])
 
@@ -265,20 +286,17 @@ class Engine:
         files, dirs, todo, began = [], [], [(root, 0)], time.time()
         while todo:
             path, depth = todo.pop()
-            for i in self.drive().list(path):
-                if not self._logged_fields:
-                    self._logged_fields = True
-                    self.store.log("Speicherort laut Drive: %s" % i.get("dsm_path"), "debug")
-                name = i.get("name") or ""
+            for i in self.tree.list(self.drive(), path, self.watch_ok):
+                name = i["name"]
                 full = path + "/" + name
                 if excluded(full, self.cfg["exclude"]):
                     continue
-                if is_dir(i):
+                if i["dir"]:
                     if name != BACKUP and depth < 10:
                         dirs.append(full)
                         todo.append((full, depth + 1))
                 elif not JUNK.search(name):
-                    files.append(dict(id=item_id(i), name=name, parent=path, mtime=item_mtime(i)))
+                    files.append(dict(id=i["id"], name=name, parent=path, mtime=i["mtime"]))
         self.walk_time += time.time() - began
         return files, dirs
 
@@ -286,6 +304,8 @@ class Engine:
         """Prueft alle Root-Ordner. Gibt zurueck, wann der naechste Blick noetig ist."""
         soon = None
         self.gone = set()
+        if time.time() - self.tree.complete_at > NIGHTLY - 60:  # einmal am Tag zur Sicherheit alles
+            self.tree.reset()
         # Endgueltig Gescheitertes bekommt einmal am Tag eine neue Chance.
         self.store.q("UPDATE files SET status='Offen', tries=4, retry=0 WHERE status='Fehler' AND updated<?", time.time() - NIGHTLY)
         # Zuerst die Ordner, die nur Dokumente an einen anderen Root-Ordner abgeben.
@@ -308,7 +328,12 @@ class Engine:
                     if r["id"] not in there:
                         self.store.q("DELETE FROM files WHERE id=?", r["id"])
                 self.note_arrivals(root, files)
+            # Erledigtes in Fotoordnern ohne Einzelabfrage ueberspringen: Dort liegen oft Zehntausende Bilder.
+            done = {(r["id"], r["parent"], r["name"]) for r in self.store.q(
+                "SELECT id,parent,name FROM files WHERE root=? AND status!='Offen'", root)} if source else ()
             for f in files:
+                if source and (f["id"], f["parent"], f["name"]) in done:
+                    continue
                 if source and time.time() - began > 300:  # grosser Fotoordner: zwischendurch Dokumente einsortieren
                     soon = time.time() + 1
                     break

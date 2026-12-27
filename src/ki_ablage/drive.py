@@ -115,6 +115,7 @@ class Drive:
         self.base, self.user, self.password = base, user, password
         self.device_id, self.otp = device_id, otp
         self.sid = None
+        self.on_change = lambda params: None  # vor jeder Aenderung an Dateien
         self._lock = threading.RLock()
 
     # -- Transport ---------------------------------------------------------
@@ -188,6 +189,8 @@ class Drive:
 
         Aenderungen nie blind: Sie koennten angekommen sein. Das klaert der naechste Durchlauf anhand des Stands.
         """
+        if verb != "GET" and params.get("api") == "SYNO.SynologyDrive.Files" and params.get("method") != "label":
+            self.on_change(params)
         for wait in (RETRY if verb == "GET" else ()) + (None,):
             try:
                 return self._call(verb, params, endpoint, **kw)

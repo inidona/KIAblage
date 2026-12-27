@@ -238,6 +238,8 @@ flowchart LR
 
 - **Zuschneiden:** `sheet.onnx` ist ein kleines, selbst trainiertes Netz (0,7 MB), das die Fläche des Blatts im Foto findet. Daraus entstehen vier Ecken, und die App zieht das Blatt gerade. Zur Gegenprobe rechnet das Netz auch das gespiegelte Bild. Widerspricht es sich oder passt die Fläche nicht zu einem Viereck, bleibt das Bild unverändert. Haiku liest immer das unbeschnittene Bild. Gemessen an 1.000 frisch erzeugten Bildern: 742 beschnitten, bei einem ging mehr als 2 % der Blattfläche verloren (10 %). Von 200 echten Kassenbons wurden 44 beschnitten, die übrigen blieben unverändert, oft weil sie zerknittert sind oder das Bild schon füllen. Trainiert ist es nur mit künstlich erzeugten Dokumentfotos.
 
+- **Große Ordner:** Meldet der Kernel eine Änderung, fragt die App nur diesen Ordner bei Drive ab, eine Stunde lang bei jeder Prüfung erneut, weil Drive neue Dateien oft verspätet kennt. Alle anderen Listen merkt sie sich im Arbeitsspeicher (`tree.py`). Vollständig liest sie nach dem Start, einmal am Tag, auf „Jetzt prüfen“ und wenn Meldungen verloren gingen. Vorschaubilder in `@eaDir` lösen nichts aus. Ohne Leserecht gibt es keine Meldungen, dann liest sie jedes Mal alles.
+
 ## 9. Entscheidungen
 
 | Entscheidung | Grund |

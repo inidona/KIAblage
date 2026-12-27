@@ -30,7 +30,7 @@ def locate(drive_path, user, base=""):
 
 
 class Watcher(threading.Thread):
-    """Ruft on_change() bei jeder Aenderung. ok ist False, wenn etwas nicht ueberwacht werden kann."""
+    """Ruft on_change(Ordner) bei jeder Aenderung auf, on_change(None), wenn Meldungen verloren gingen. ok ist False, wenn etwas nicht ueberwacht werden kann."""
 
     def __init__(self, folders, on_change):
         super().__init__(daemon=True)
@@ -46,7 +46,7 @@ class Watcher(threading.Thread):
             else:
                 self.ok = False
 
-    def _add(self, path):
+    def _add(self, path, new=False):
         def failed(_):
             self.ok = False
         for base, sub, _ in os.walk(path, onerror=failed):
@@ -56,6 +56,8 @@ class Watcher(threading.Thread):
                 self.ok = False
                 return
             self.dirs[wd] = base
+            if new:  # vor der Ueberwachung koennen schon Dateien angekommen sein
+                self.on_change(base)
 
     def run(self):
         while not self._stop_flag and self.fd >= 0:
@@ -70,9 +72,15 @@ class Watcher(threading.Thread):
                 wd, mask, _, ln = struct.unpack_from("iIII", buf, pos)
                 name = buf[pos + 16:pos + 16 + ln].rstrip(b"\0")
                 pos += 16 + ln
+                if mask & OVERFLOW:
+                    self.on_change(None)
+                    continue
+                if name.startswith((b"@", b"#", b".")):  # Vorschaubilder (@eaDir), Papierkorb, Zwischendateien
+                    continue
                 if mask & ISDIR and mask & (0x100 | 0x80) and wd in self.dirs:
-                    self._add(os.path.join(self.dirs[wd], os.fsdecode(name)))
-            self.on_change()
+                    self._add(os.path.join(self.dirs[wd], os.fsdecode(name)), new=True)
+                if wd in self.dirs:
+                    self.on_change(self.dirs[wd])
         if self.fd >= 0:
             os.close(self.fd)
 

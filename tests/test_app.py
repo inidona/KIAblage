@@ -396,9 +396,42 @@ class T(unittest.TestCase):
         self.assertEqual(f("/mydrive/B"), (None, self.dir + "/volume1/homes/u/Drive/B")); self.assertEqual(f("/team-folders/X/y"), (None, "/volume1/X"))
 
     def test_watcher(self):
-        hits = []; w = watch.Watcher([self.dir], lambda: hits.append(1)); w.start(); time.sleep(.2)
+        hits = []; w = watch.Watcher([self.dir], hits.append); w.start(); time.sleep(.2)
         os.mkdir(self.dir + "/neu"); time.sleep(.3); n = len(hits); open(self.dir + "/neu/a", "w").close(); time.sleep(.3)
-        self.assertTrue(w.ok); self.assertGreater(len(hits), n); w.stop()
+        self.assertTrue(w.ok); self.assertGreater(len(hits), n); self.assertEqual(hits[-1], self.dir + "/neu")
+        n = len(hits); os.makedirs(self.dir + "/neu/@eaDir/a.jpg"); time.sleep(.3); open(self.dir + "/neu/@eaDir/a.jpg/SYNOPHOTO_THUMB_M.jpg", "w").close(); time.sleep(.3); self.assertEqual(len(hits), n)  # Vorschaubilder
+        os.rename(self.dir + "/neu", self.dir + "/alt"); time.sleep(.3); open(self.dir + "/alt/b", "w").close(); time.sleep(.3); self.assertEqual(hits[-1], self.dir + "/alt"); w.stop()
+
+    def test_only_changed_folders_are_listed(self):
+        from ki_ablage import tree
+        F, d = "/mydrive/Fotos", dict(provider="Muster", subject="Strom", title="Rechnung"); self.w.add(F)
+        for n in range(40): self.w.add(F + "/2025/%02d/f%d.jpg" % (n, n), self.picture("foto"))
+        self.cfg.update(roots=[dict(path=R, new_folders=True), dict(path=F, target=R)]); e = self.e
+        t = [time.time()]; real = tree.time.time; clock = type("C", (), {"time": staticmethod(lambda: t[0])}); self.addCleanup(setattr, tree, "time", tree.time); tree.time = clock
+        listed = []; old = e.drive().list; e.drive().list = lambda p: listed.append(p) or old(p)
+        def sweep(): listed.clear(); e.watch_ok = True; e.sweep(); return list(listed)
+        self.assertGreater(len(sweep()), 40); self.assertEqual(sweep(), [])
+        e._watch_key = ((R, "/v/D"), (F, "/v/F")); self.w.add(F + "/2025/07/neu.txt", json.dumps(d).encode()); t[0] += 5; e.changed_on_disk("/v/F/2025/07")
+        got = sweep(); self.assertIn(F + "/2025/07", got); self.assertFalse([p for p in got if p.startswith(F + "/2025/") and p != F + "/2025/07"])
+        p = self.paths(); self.assertEqual(len([x for x in p if x.startswith("2026/Rechnungen/")]), 1); n = len(self.w.haiku); t[0] += 60; sweep(); sweep(); self.assertEqual((self.paths(), len(self.w.haiku)), (p, n))
+        t[0] += 60; e.changed_on_disk("/v/F/2025/09"); sweep(); self.w.add(F + "/2025/09/spaet.txt", json.dumps(dict(d, title="Spaet")).encode()); t[0] += 600; sweep()  # Drive kennt die Datei erst spaeter
+        self.assertEqual(len([x for x in self.paths() if x.startswith("2026/Rechnungen/")]), 2)
+        t[0] += 7300; sweep(); self.assertEqual(sweep(), []); e.changed_on_disk(None); t[0] += 1; self.assertGreater(len(sweep()), 40)
+        t[0] += 7300; sweep(); self.assertEqual(sweep(), []); e.rescan(); self.assertGreater(len(sweep()), 40)
+        e.watch_ok = False; listed.clear(); e.sweep(); self.assertGreater(len(listed), 40)
+
+    def test_drive_down_retries_after_two_minutes(self):
+        e = self.e; e.watch_folders = lambda: None; waits = []
+        def sweep(): raise DriveError("weg", down=True)
+        class Stop:
+            def set(self): pass
+            def clear(self): pass
+            def wait(self, s):
+                waits.append(s)
+                if len(waits) > 1: raise SystemExit
+        e.sweep, e.wake = sweep, Stop()
+        with self.assertRaises(SystemExit): e.run()
+        self.assertTrue(110 < waits[1] <= 120, waits)
 
 
 class HubTest(unittest.TestCase):
