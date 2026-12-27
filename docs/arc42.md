@@ -250,6 +250,7 @@ flowchart LR
 | Fotos lokal prüfen | Private Bilder sollen die NAS nicht verlassen |
 | Bei unsicheren Fotos entscheidet Haiku | Kein Dokument soll liegen bleiben. Die große Masse der Fotos bleibt trotzdem auf der NAS. |
 | Datum am Ende des Namens | Dokumente eines Anbieters stehen beieinander |
+| Haiku beschreibt beim Auslesen den Zusammenhang | Für die Ordnerwahl sieht Haiku nur die ausgelesenen Angaben. Ohne den Satz ging z. B. verloren, dass ein Schreiben vom Arbeitgeber kommt, und es landete unter Behörden. Was die üblichen Themen bedeuten, steht darum auch in der Anfrage. |
 | Steuerkopie nur mit Begründung | Haiku muss nennen, wofür der Beleg in der Steuererklärung gebraucht wird. Handwerkerrechnungen zählen, Arztrechnungen und Bescheinigungen der Krankenkasse für den Arbeitgeber nicht. |
 | Steuerordner nach Steuerjahr | Passt zum Label `Steuer JJJJ` |
 

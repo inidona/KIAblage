@@ -406,6 +406,12 @@ class T(unittest.TestCase):
         s = self.w.add(F + "/sub/a.txt", d); self.w.add(F + "/b.txt", d); self.e.sweep(); self.e.sweep(); n = lambda: len([x for x in self.paths() if x.startswith("2026/Rechnungen/")]); self.assertEqual(n(), 1); self.assertEqual(self.st.get(s)["status"], "Bestand")
         self.w.items[s]["parent"] = self.w.find(F); self.e.sweep(); self.e.sweep(); self.assertEqual(n(), 2)
 
+    def test_context_reaches_folder_choice(self):
+        self.cfg.update(roots=[dict(path=R, new_folders=True)]); why = "Der Arbeitgeber bittet um Einwilligung zu einem Notfallkontakt"
+        self.w.add(R + "/a.txt", doc(provider="Muster IT", subject="Notfallkontakt", title="Einwilligung", context=why)); self.e.sweep()
+        ask, pick = [h["messages"][0]["content"][-1]["text"] for h in self.w.haiku[-2:]]; self.assertIn("context", self.w.haiku[-2]["output_config"]["format"]["schema"]["required"])
+        self.assertIn(why, pick); self.assertIn("Behörden = nur Schreiben von oder an staatliche Stellen", pick)
+
     def test_tax_needs_reason_and_new_rules_reread(self):
         self.cfg.update(roots=[dict(path=R, new_folders=True)]); d = dict(provider="Kasse", subject="Strom", title="Bescheinigung", tax_category="Versicherung")
         i = self.w.add(R + "/a.txt", json.dumps(d).encode()); self.w.add(R + "/b.txt", json.dumps(dict(d, title="Dach", tax_category="Handwerker", tax_reason="Lohnanteil")).encode()); self.e.sweep()

@@ -42,6 +42,9 @@ EXTRACT = _obj({
                                     "Zahlungsdiensten (PVS, PayPal, Klarna) die Praxis oder der Haendler"),
     "sender_is_intermediary": {"type": "boolean", "description": "true, wenn der Absender nur abrechnet, eintreibt "
                                                                  "oder die Zahlung abwickelt"},
+    "context": dict(S, description="Ein kurzer Satz: Wer will was von wem und in welcher Beziehung steht der Absender zur "
+                                   "Familie, z. B. 'Der Arbeitgeber bittet um Einwilligung zu einem Notfallkontakt'. "
+                                   "Nur, was aus dem Dokument hervorgeht"),
     "subject": dict(S, description="Worum es geht, allgemein, 1-2 Woerter, z. B. Zahnbehandlung, Strom, Kfz"),
     "person": dict(S, description="Vorname der Person, um die es geht (Patient, versicherte Person)"),
     "doctor": dict(S, description="Nur bei Aerzten, Praxen, Kliniken und Laboren: Kurzname und Fachrichtung, z. B. "
@@ -68,7 +71,15 @@ DECIDE = _obj({
 GROUP = _obj({"documents": {"type": "array", "items": _obj({"photos": {
     "type": "array", "items": {"type": "integer"}, "description": "Nummern der Fotos in Lesereihenfolge"}})}})
 # Bei jeder Aenderung an den Regeln zum Auslesen erhoehen: "Neu einsortieren" liest dann auch neu aus.
-RULES_VERSION = 2
+RULES_VERSION = 3
+TOPICS = (
+    "So sind uebliche Themen gemeint: Arbeit = alles rund um Arbeitgeber und Arbeitsverhaeltnis, auch Formulare, "
+    "Einwilligungen und Datenschutzerklaerungen des Arbeitgebers und auch, wenn ein Angehoeriger unterschreibt. "
+    "Behörden = nur Schreiben von oder an staatliche Stellen, z. B. Stadt, Finanzamt, Gericht, Rentenversicherung, Kfz-Zulassung. "
+    "Dass ein Dokument Gesetze oder die DSGVO nennt oder ein Formular ist, macht es nicht zur Behoerdensache. "
+    "Familie = Schule, Kita, Urkunden und Persoenliches ohne Firma. Versicherung, Bank, Haus, Auto und Einkauf nach dem "
+    "Vertragspartner und dem Zweck. Ein Dokument gehoert zu dem Lebensbereich, aus dem es stammt, nicht zu seiner Form. "
+    "Passt ein vorhandener Ordner nur ungefaehr, ist das kein Treffer: Dann folder_number 0.")
 TAX_RULES = (
     "Steuer: tax_category ist nur dann nicht 'keine', wenn ein Betrag oder eine Angabe aus dem Dokument in die private "
     "Einkommensteuererklaerung in Deutschland eingetragen wird oder das Finanzamt es als Beleg verlangt. "
@@ -193,9 +204,9 @@ class Haiku:
         return self._ask([{"type": "text", "text": (
             "In welchen Ordner gehoert dieses Dokument?\n\nDateiname: %s\nAngaben: %s\n\nOrdner:\n%s\n\n"
             "Aehnliche fruehere Faelle:\n%s\n\nFaelle, die der Nutzer selbst abgelegt hat, wiegen am schwersten. "
-            "Entscheide nach Leistungserbringer, Thema und Person, nicht nach dem Absender allein. %s "
+            "Entscheide nach Leistungserbringer, Zusammenhang (context), Thema und Person, nicht nach dem Absender allein. %s %s "
             "Bist du unsicher, waehle confidence 'niedrig'; dann prueft ein Mensch."
-            % (filename, json.dumps(facts, ensure_ascii=False), lines, ex, new))}], DECIDE, "medium", 6000)
+            % (filename, json.dumps(facts, ensure_ascii=False), lines, ex, TOPICS, new))}], DECIDE, "medium", 6000)
 
     def ocr(self, pdf, count):
         r = self._ask([self.block("pdf", pdf), {"type": "text", "text": (
