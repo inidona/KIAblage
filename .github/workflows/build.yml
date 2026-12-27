@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
