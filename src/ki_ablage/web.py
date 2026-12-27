@@ -34,21 +34,24 @@ class App:
 
     def state(self, e, user, b):
         c, s, g = e.cfg, e.store, self.hub.glob
-        cols, shown = "SELECT id,parent,name,status,note,updated", " FROM files WHERE status NOT IN ('Bestand','Steuerkopie')"
+        paths = [r["path"] for r in c["roots"]]  # Entferntes verschwindet sofort, auch wenn noch gearbeitet wird
+        known = ",".join("?" * len(paths))
+        cols, shown = "SELECT id,parent,name,status,note,updated", " FROM files WHERE status NOT IN ('Bestand','Steuerkopie') AND root IN (%s)" % known
         where, args = like(b.get("q"), "name", "parent", "note")
+        args = paths + list(args)
         if b.get("status"):
             where, args = where + " AND status=?", args + [str(b["status"])]
         elif not b.get("all"):  # ein Fotoordner wuerde die Liste mit normalen Fotos fuellen
             where += " AND status NOT IN ('Foto','Übersprungen')"
         files = [dict(r) for r in s.q(cols + shown + where + " ORDER BY updated DESC LIMIT ?", *args, count(b, "limit", 200))]
         total = s.q("SELECT COUNT(*) n" + shown + where, *args)[0]["n"]
-        recent = [dict(r) for r in s.q(cols + shown + " AND status NOT IN ('Foto','Übersprungen') ORDER BY updated DESC LIMIT 8")]
+        recent = [dict(r) for r in s.q(cols + shown + " AND status NOT IN ('Foto','Übersprungen') ORDER BY updated DESC LIMIT 8", *paths)]
         lwhere, largs = like(b.get("log_q"), "text")
         if b.get("level"):
             lwhere, largs = lwhere + " AND level=?", largs + [str(b["level"])]
         logs = [dict(r) for r in s.q("SELECT * FROM log WHERE 1" + lwhere + " ORDER BY rowid DESC LIMIT ?", *largs, count(b, "log_limit", 200))]
         log_total = s.q("SELECT COUNT(*) n FROM log WHERE 1" + lwhere, *largs)[0]["n"]
-        counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM files GROUP BY status")}
+        counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM files WHERE root IN (%s) GROUP BY status" % known, *paths)}
         admin = is_admin(user)
         return dict(config=dict(roots=[dict(r, layout="jahr" if by_year(r) else "frei") for r in c["roots"]], exclude=c["exclude"], budget=c["budget"], rename=c["rename"],
                                 text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"], crop=c["crop"], merge=c["merge"],
@@ -127,13 +130,11 @@ class App:
             for r in roots:
                 if self.hub.claimed(e, r["path"]):
                     raise ValueError("Diesen Teamordner verwaltet schon ein anderer Benutzer: " + r["path"])
-            gone = {r["path"] for r in e.cfg["roots"]} - {r["path"] for r in roots}
             again = new["photos"] and not e.cfg["photos"]
             e.cfg.update(**new)
         if again:
             e.recheck_photos()
-        for p in gone:
-            e.store.q("DELETE FROM roots WHERE path=?", p)
+        threading.Thread(target=e.forget_roots, daemon=True).start()  # wartet, bis das laufende Dokument fertig ist
         e.rescan()
         return {}
 

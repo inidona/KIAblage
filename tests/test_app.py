@@ -548,6 +548,21 @@ class HubTest(unittest.TestCase):
         member["anna"] = "100"; self.assertFalse(e.allowed()); self.assertTrue(self.call("anna", "state")["denied"]); member["anna"] = "100 65540"; self.assertTrue(e.allowed()); self.assertEqual(e.cfg["password"], "geheim")
         del groups[1]; self.assertFalse(h.allowed("anna")); self.assertTrue(h.allowed("chef"))
 
+    def test_removed_root_leaves_list(self):
+        self.app = web.App(hub.Hub(self.dir, start=False)); self.app.hub.glob.update(dsm_port=self.port); self.w.add("/mydrive/B"); e = self.app.hub.area("chef")
+        for p in ("A", "B"): self.w.add("/mydrive/%s/%s.txt" % (p, p), doc(provider="Muster " + p, subject="Strom"))
+        self.call("chef", "password", password="geheim"); self.assertEqual(self.call("chef", "save", **self.cfg("/mydrive/A", "/mydrive/B", api_key="sk-gut")), {}); e.sweep()
+        self.assertEqual(self.call("chef", "state")["total"], 2); before = self.w.tree(); e.store.learn("x", "/mydrive/B", "Haus", "user", {})
+        with e.lock:  # die App arbeitet gerade
+            self.assertEqual(self.call("chef", "save", **self.cfg("/mydrive/A")), {}); s = self.call("chef", "state")
+            self.assertEqual((s["total"], len(s["recent"]), sum(s["counts"].values()), len(self.call("chef", "state", q="A.txt")["files"])), (1, 1, 1, 1))
+        for _ in range(100):
+            if not e.store.q("SELECT 1 FROM files WHERE root='/mydrive/B'"): break
+            time.sleep(0.02)
+        self.assertEqual((len(e.store.q("SELECT 1 FROM files")), len(e.store.q("SELECT 1 FROM roots")), len(e.store.examples("/mydrive/B"))), (1, 1, 1)); self.assertEqual(before, self.w.tree())
+        self.call("chef", "save", **self.cfg("/mydrive/A", "/mydrive/B")); e.sweep(); self.assertEqual(self.call("chef", "state")["total"], 1); self.assertEqual(before, self.w.tree())
+        self.assertEqual(self.call("chef", "save", **self.cfg(active=False)), {}); self.assertEqual(self.call("chef", "state")["total"], 0)
+
     def test_people(self):
         import grp, pwd, types
         P = lambda n, i: types.SimpleNamespace(pw_name=n, pw_uid=i)
@@ -556,7 +571,7 @@ class HubTest(unittest.TestCase):
         self.call("chef", "access", everyone=False, users=["Zoe"]); self.assertIn("Administratoren", self.call("Zoe", "people")["error"])
 
     def test_lists_filter_and_limit(self):
-        self.app = web.App(hub.Hub(self.dir, start=False)); st = self.app.hub.area("chef").store
+        self.app = web.App(hub.Hub(self.dir, start=False)); st = self.app.hub.area("chef").store; self.app.hub.area("chef").cfg.update(roots=[dict(path="/r")])
         for i in range(250): st.put(str(i), root="/r", parent="/r/Haus", name="Rechnung_%d 100%%.pdf" % i, status="Inbox" if i % 5 == 0 else "Einsortiert"); st.log("Eintrag %d" % i, "fehler" if i % 5 == 0 else "info")
         st.put("k", root="/r", parent="/r", name="Rechnung Kopie", status="Steuerkopie")
         r = self.call("chef", "state"); self.assertEqual((len(r["files"]), r["total"], len(r["recent"]), len(r["log"]), r["log_total"]), (200, 250, 8, 200, 250))

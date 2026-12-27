@@ -155,7 +155,7 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 <dialog id="ask" aria-labelledby="askh"><h2 id="askh">Bitte bestätigen</h2><form method="dialog"><div class="dbody" id="askt"></div><div class="dfoot"><button value="">Abbrechen</button><button class="p" value="ja">Fortfahren</button></div></form></dialog>
 <div id="msg" role="status" hidden></div>
 <script>
-const $=i=>document.getElementById(i);let inside=null,roots=[],path='',filled=false,timer,mt,view='start',dirty=false,limit=100,llimit=200,last={},sel=new Set(),files=[],hasPw=false,pwEdit=false,seq=0;
+const $=i=>document.getElementById(i);let inside=null,kept=new Set(),roots=[],path='',filled=false,timer,mt,view='start',dirty=false,limit=100,llimit=200,last={},sel=new Set(),files=[],hasPw=false,pwEdit=false,seq=0;
 function el(t,x,c){const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
 function msg(t){$('msg').textContent=t;$('msg').hidden=false;clearTimeout(mt);mt=setTimeout(()=>$('msg').hidden=true,5000)}
 function ask(t){return new Promise(r=>{const d=$('ask');$('askt').textContent=t;d.returnValue='';d.onclose=()=>r(d.returnValue=='ja');d.showModal()})}
@@ -196,7 +196,7 @@ function drawRoots(){$('roots').replaceChildren(...(roots.length?roots.map((r,n)
  const set=(k,v)=>{r[k]=v;setDirty(true);tell();old.hidden=!r.recursive};
  const pick=(name,opts,val,fn)=>{const f=el('div',null,'f'),l=el('label',name),q=el('select');q.id='r'+n+name.length;l.htmlFor=q.id;for(const[v,o]of opts){o.value=v;q.append(o)}q.value=val;q.onchange=()=>fn(q.value);f.append(l,q);b.append(f)};
  const tick=(name,k)=>{const l=el('label',null,'c'),i=el('input');i.type='checkbox';i.checked=r[k];i.onchange=()=>set(k,i.checked);l.append(i,el('span',name));b.append(l)};
- x.type='button';x.onclick=()=>{roots.splice(n,1);setDirty(true);drawRoots()};head.append(h,x);
+ x.type='button';x.onclick=async()=>{if(kept.has(r.path)&&!await ask('„'+short(r.path)+'“ nicht mehr überwachen? Seine Einträge verschwinden aus „Dokumente“ und lassen sich dort nicht mehr rückgängig machen. Die Dateien selbst bleiben, wo sie sind. Wirksam wird es mit „Übernehmen“.'))return;roots.splice(n,1);setDirty(true);drawRoots()};head.append(h,x);
  const goals=roots.filter(o=>o!=r&&(!o.target||o.path==r.target)),from=roots.filter(o=>o!=r&&o.target==r.path);
  if(!goals.some(o=>o.path==r.target))r.target='';
  if(from.length)b.append(el('p','Hier landen auch die Dokumente aus '+from.map(o=>'„'+short(o.path)+'“').join(' und ')+'.','soft'));
@@ -226,7 +226,7 @@ const place=(p,t,c)=>{const e=el(t,null,c);p.replace(/^\/mydrive/,'Meine Ablage'
 function changed(k,v){v=JSON.stringify(v);if(last[k]===v)return false;last[k]=v;return true}
 const logText=l=>`${new Date(l.ts*1000).toLocaleString('de')} ${l.level} ${l.text}`;
 async function load(){const n=++seq,s=await api('state',{q:$('q').value,status:$('fst').value=='*'?'':$('fst').value,all:$('fst').value=='*',limit,log_q:$('lq').value,level:$('lvl').value,log_limit:llimit});if(n!=seq)return;const c=s.config,N=s.counts;gate('');
- if(!filled){filled=true;roots=c.roots;drawRoots();if(s.admin){$('n-acc').hidden=false;drawPeople(s.admin)}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('photos').checked=c.photos;$('dbb').checked=c.db_backup;$('crop').checked=c.crop;$('merge').checked=c.merge;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
+ if(!filled){filled=true;roots=c.roots;kept=new Set(roots.map(r=>r.path));drawRoots();if(s.admin){$('n-acc').hidden=false;drawPeople(s.admin)}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('photos').checked=c.photos;$('dbb').checked=c.db_backup;$('crop').checked=c.crop;$('merge').checked=c.merge;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
   $('key').value='';$('key').placeholder=c.has_key?'ist gespeichert':'sk-ant-…';setDirty(false)}
  $('who').textContent='Angemeldet als '+s.user;$('passinfo').textContent=c.has_password?'Dein Passwort ist gespeichert.':'Noch kein Passwort gespeichert.';$('passinfo').className=c.has_password?'ok':'bad';hasPw=c.has_password;pwView();
  const kind=/^Bereit/.test(s.state)?'ok':/^Arbeitet/.test(s.state)?'run':/^(Pausiert|Noch nicht)/.test(s.state)?'':'bad';

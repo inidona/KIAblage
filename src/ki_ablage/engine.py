@@ -225,6 +225,8 @@ class Engine:
         # Nach einem Neustart oder Update bekommt Gescheitertes eine neue Chance. Bezahltes bleibt gespeichert.
         self.store.q("UPDATE files SET status='Offen', tries=0, retry=0 WHERE status IN ('Fehler','Offen')")
         self.recheck_photos()
+        if self.cfg["roots"]:  # auch Ordner, die vor 0.6.13 entfernt wurden
+            self.forget_roots()
         while True:
             self.wake.wait(max(1.0, min(next_at - time.time(), 3600)))
             self.wake.clear()
@@ -350,6 +352,9 @@ class Engine:
         self.store.q("UPDATE files SET status='Offen', tries=4, retry=0 WHERE status='Fehler' AND updated<?", time.time() - NIGHTLY)
         # Zuerst die Ordner, die nur Dokumente an einen anderen Root-Ordner abgeben.
         for conf in sorted(self.cfg["roots"], key=lambda r: not self.target(r)):
+            if conf not in self.cfg["roots"]:  # inzwischen entfernt oder geaendert
+                soon = time.time() + 1
+                continue
             root, source, began = conf["path"], self.target(conf), time.time()
             if excluded(root, self.cfg["exclude"]):
                 self.store.log("Root-Ordner ist zugleich ausgenommen: " + root, "warnung")
@@ -1169,6 +1174,18 @@ class Engine:
             data["from"] = {"parent": rec["parent"], "name": rec["name"]}
             self.store.put(fid, status="Offen", data=data, tries=0, retry=0, note="Wird neu einsortiert")
             self.epoch += 1
+
+    def forget_roots(self):
+        """Eintraege entfernter Root-Ordner vergessen. Dateien in Drive und Gelerntes bleiben."""
+        with self.lock:
+            keep = [r["path"] for r in self.cfg["roots"]]
+            where = " WHERE root NOT IN (%s)" % ",".join("?" * len(keep))
+            n = self.store.q("SELECT COUNT(*) n FROM files" + where + " AND status!='Bestand'", *keep)[0]["n"]
+            self.store.q("DELETE FROM files" + where, *keep)
+            self.store.q("DELETE FROM roots" + where.replace("root", "path"), *keep)
+            self.epoch += 1
+        if n:
+            self.store.log("%d Einträge entfernter Root-Ordner aus der Liste genommen, die Dateien bleiben in Drive" % n)
 
     def redo_all(self):
         """Alles, was die App selbst einsortiert hat. Von Hand Abgelegtes bleibt liegen."""

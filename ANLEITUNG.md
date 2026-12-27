@@ -1,9 +1,9 @@
-# KI-Ablage 0.6.12 – Installation und Probe
+# KI-Ablage 0.6.13 – Installation und Probe
 
 Voraussetzung: DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.12-0026.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.13-0027.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator unter „Berechtigungen“ die Benutzer anhaken, die die App benutzen dürfen, und speichern. Administratoren dürfen immer. Wer eine DSM-Gruppe oder Domänenbenutzer hat, trägt sie dort unter „Domänenbenutzer oder DSM-Gruppe“ ein.
 
@@ -48,6 +48,8 @@ Ränder um das Blatt schneidet die App weg und zieht es gerade. Erkennt sie das 
 **Ausnahmen:** Pro Root-Ordner kannst du Unterordner ausnehmen, dazu gibt es Ausnahmen für alle Ordner. Aus beiden geht nichts an Haiku.
 
 **Es passiert nichts?** „Jetzt prüfen“ klicken und ins Protokoll schauen. Dort steht pro Root-Ordner, wie viele Dateien gefunden wurden, wie viele neu sind und warum der Rest liegen bleibt.
+
+**Root-Ordner entfernen:** Seine Einträge verschwinden aus „Dokumente“, die Dateien bleiben in Drive. Fügst du ihn später wieder hinzu, gilt der Inhalt seiner Unterordner als älter.
 
 **Eigener Fotoordner:** Trage unter „Root-Ordner“ den Fotoordner und den Dokumentenordner ein und wähle beim Fotoordner unter „Dokumente einsortieren“ den Dokumentenordner. Dann wandern nur Dokumente hinüber. Das Originalfoto liegt danach in `_Backup` im Fotoordner. Ein gemeinsamer Ordner ist nur auswählbar, wenn er in der Drive-Adminkonsole als Teamordner aktiviert ist.
 
