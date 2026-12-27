@@ -1,0 +1,183 @@
+name: Cleanup Old Builds
+
+on:
+  schedule:
+    # Täglich um 02:00 Uhr UTC (03:00 Uhr MEZ)
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+  packages: read
+
+jobs:
+  cleanup-builds:
+    name: Delete Old, Skipped and Cancelled Builds
+    runs-on: ubuntu
+
+    steps:
+      - name: Delete old workflow runs
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            // Löscht übersprungene und abgebrochene Runs sofort, alle anderen nach 7 Tagen.
+            // Die Liste liefert je Seite höchstens 100 Runs (neueste zuerst) - früher wurde nur die
+            // erste Seite gelesen, ältere Runs blieben für immer. Jetzt: nur Runs vor dem Stichtag
+            // abfragen (Filter "created") und immer wieder Seite 1 holen, bis keine mehr kommen -
+            // gelöschte Runs fallen aus der Liste, ein Blättern würde Runs überspringen.
+            // GITHUB_TOKEN darf ~1000 Anfragen pro Stunde: ist das Limit erreicht, hört der Lauf
+            // auf und der nächste macht weiter.
+            const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+            const cutoff = sevenDaysAgo.toISOString().slice(0, 10);
+            const MAX_DELETIONS = 800;
+
+            let deletedCount = 0;
+            let failedCount = 0;
+            let rateLimited = false;
+
+            // Löscht alle abgeschlossenen Runs, die der Filter liefert (gemeinsames Limit für alle Durchgänge).
+            async function deleteRuns(label, filter) {
+              console.log(`🧹 ${label}`);
+              let deletedHere = 0;
+              while (!rateLimited && deletedCount < MAX_DELETIONS) {
+                const page = await github.rest.actions.listWorkflowRunsForRepo({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  ...filter,
+                  per_page: 100,
+                });
+                const runs = page.data.workflow_runs;
+                if (runs.length === 0) break;
+                if (deletedHere === 0) console.log(`   ${page.data.total_count} Runs gefunden`);
+
+                let deletedOnPage = 0;
+                for (const run of runs) {
+                  if (deletedCount >= MAX_DELETIONS) break;
+                  // Laufende Runs (z.B. dieser Cleanup selbst) lassen sich nicht löschen
+                  if (run.status !== 'completed') continue;
+                  try {
+                    await github.rest.actions.deleteWorkflowRun({
+                      owner: context.repo.owner,
+                      repo: context.repo.repo,
+                      run_id: run.id,
+                    });
+                    console.log(`  🗑️  Gelöscht: ${run.name} (#${run.run_number}, ${run.event}, ${run.head_branch}, ${run.conclusion}) vom ${new Date(run.created_at).toLocaleDateString('de-DE')}`);
+                    deletedCount++;
+                    deletedHere++;
+                    deletedOnPage++;
+                  } catch (error) {
+                    if (error.status === 403 || error.status === 429) {
+                      console.log(`  ⏸️  Rate-Limit erreicht - der nächste Lauf macht weiter`);
+                      rateLimited = true;
+                      break;
+                    }
+                    failedCount++;
+                    console.error(`  ❌ Fehler beim Löschen von Run ${run.id}: ${error.message}`);
+                  }
+                }
+                // Nichts auf der Seite löschbar → sonst käme immer wieder dieselbe Seite
+                if (deletedOnPage === 0) break;
+              }
+            }
+
+            // Übersprungene Runs (z.B. Review außerhalb des Drafts, Jobs ohne passende Änderung) und
+            // abgebrochene (z.B. von einem neueren Push abgelöst) sind nur Rauschen in der Liste - sie
+            // gehen sofort, unabhängig vom Alter.
+            await deleteRuns('Lösche übersprungene Workflow-Runs (jedes Alter)', { status: 'skipped' });
+            await deleteRuns('Lösche abgebrochene Workflow-Runs (jedes Alter)', { status: 'cancelled' });
+            await deleteRuns(`Lösche Workflow-Runs vor dem ${cutoff}`, { created: `<${cutoff}` });
+
+            console.log(`\n✅ Cleanup abgeschlossen:`);
+            console.log(`   - Gelöschte Runs: ${deletedCount}`);
+            console.log(`   - Fehler: ${failedCount}`);
+            if (deletedCount >= MAX_DELETIONS) {
+              console.log(`   - Höchstzahl je Lauf (${MAX_DELETIONS}) erreicht, der nächste Lauf macht weiter`);
+            }
+
+      - name: Delete old GitHub Releases (optional)
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              per_page: 100,
+            });
+
+            const sevenDaysAgo = new Date(Date.now() - 2* 24 * 60 * 60 * 1000);
+
+            let deletedCount = 0;
+
+            for (const release of releases) {
+              const releaseDate = new Date(release.created_at);
+
+              // Nur Pre-releases und Drafts löschen, keine stabilen Releases
+              if ((release.prerelease || release.draft) && releaseDate < sevenDaysAgo) {
+                try {
+                  console.log(`  🗑️  Lösche Pre-Release: ${release.tag_name} vom ${releaseDate.toLocaleDateString('de-DE')}`);
+                  await github.rest.repos.deleteRelease({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    release_id: release.id,
+                  });
+                  deletedCount++;
+                } catch (error) {
+                  console.error(`  ❌ Fehler beim Löschen von Release ${release.id}: ${error.message}`);
+                }
+              }
+            }
+
+            if (deletedCount > 0) {
+              console.log(`✅ ${deletedCount} alte Pre-Release(s) gelöscht`);
+            } else {
+              console.log(`ℹ️  Keine alten Pre-Releases zum Löschen gefunden`);
+            }
+
+      - name: Delete old artifacts (older than 3 days)
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            // Erst alle Seiten lesen, dann löschen - Löschen beim Blättern verschiebt die Seiten.
+            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              per_page: 100,
+            });
+
+            const threeDaysAgo = new Date(Date.now() - 1* 24 * 60 * 60 * 1000);
+
+            console.log(`🧹 Lösche Artefakte älter als: ${threeDaysAgo.toISOString()}`);
+
+            let deletedCount = 0;
+            let totalCount = artifacts.length;
+
+            for (const artifact of artifacts) {
+              const artifactDate = new Date(artifact.created_at);
+
+              if (artifactDate < threeDaysAgo) {
+                try {
+                  await github.rest.actions.deleteArtifact({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    artifact_id: artifact.id,
+                  });
+                  console.log(`  🗑️  Gelöscht: Artefakt ${artifact.name} (#${artifact.id}) vom ${artifactDate.toLocaleDateString('de-DE')}`);
+                  deletedCount++;
+                } catch (error) {
+                  if (error.status === 403 || error.status === 429) {
+                    console.log(`  ⏸️  Rate-Limit erreicht - der nächste Lauf macht weiter`);
+                    break;
+                  }
+                  console.error(`  ❌ Fehler beim Löschen von Artefakt ${artifact.id}: ${error.message}`);
+                }
+              }
+            }
+
+            console.log(`\n✅ Artefakt-Cleanup abgeschlossen:`);
+            console.log(`   - Gesamte Artefakte: ${totalCount}`);
+            console.log(`   - Gelöschte Artefakte: ${deletedCount}`);
+            console.log(`   - Beibehaltene Artefakte: ${totalCount - deletedCount}`);
