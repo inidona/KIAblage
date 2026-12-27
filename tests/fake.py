@@ -73,7 +73,13 @@ def drive_api(w, p, fname, up):
     if api == "SYNO.Core.Desktop.Initdata":
         return {"AppPrivilege": {"KIAblage.PrivTest": True, "SYNO.Fremd": True}, "Session": {"user": "geheimer-name"}}
     if api == "SYNO.Core.AppPriv.App":
-        raise Err(105 if not w.admin else 103)
+        if not w.admin:
+            raise Err(105)
+        return {"applications": [{"app_id": "KIAblage.PrivTest", "name": "geheimer-name", "grant_type": ["local"]}, {"app_id": "SYNO.Fremd"}], "total": 2}
+    if api == "SYNO.Core.AppPriv":
+        raise Err(103)
+    if api == "SYNO.Core.AppPriv.Rule":
+        return {"rules": [{"app_id": "KIAblage.PrivTest", "entity_name": "geheimer-name", "entity_type": "user", "allow_ip": ["0.0.0.0"], "deny_ip": []}]}
     if w.down.get(m, 0) > 0:
         w.down[m] -= 1
         raise Err(102)

@@ -341,9 +341,9 @@ class T(unittest.TestCase):
         from ki_ablage import privtest
         os.makedirs(self.dir + "/p"); Path(self.dir + "/p/config").write_text(json.dumps({"a.js": {"SYNO.X": {"grantPrivilege": "local", "title": "t"}, "Fremd.App": {"grantPrivilege": "geheim"}}}))
         n = len(self.w.calls); r = privtest.report(self.e.drive(), (self.dir + "/p/config",))
-        for x in ('grantPrivilege = "local" (1x, z. B. SYNO.X)', "AppPrivilege: KIAblage.PrivTest = true", "AppPrivilege: KIAblage.AppInstance = fehlt", "SYNO.Core.AppPriv.App v1-2", "nicht möglich: DSM-Fehler 103"): self.assertIn(x, r)
-        for x in ("geheim", "SYNO.Fremd"): self.assertNotIn(x, r)
-        self.assertFalse([m for _, m in self.w.calls[n:] if m not in ("query", "login", "get", "list")])
+        for x in ('grantPrivilege = "local" (1x, z. B. SYNO.X)', "/AppPrivilege/KIAblage.PrivTest = true", "== Rechte nach neuer Anmeldung\nAppPrivilege: 2 Einträge", '"grant_type": ["local"]', "SYNO.Core.AppPriv.Rule v1 list app_id: /rules/0/app_id", "SYNO.Core.AppPriv.App v1-2", "SYNO.Core.AppPriv v1 list : Fehler 103"): self.assertIn(x, r)
+        self.assertNotIn("geheim", r)
+        self.assertFalse([m for _, m in self.w.calls[n:] if m not in ("query", "login", "logout", "get", "list")])
 
     def test_drive_outage(self):
         from ki_ablage import drive
