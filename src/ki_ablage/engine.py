@@ -7,7 +7,7 @@ import re
 import threading
 import time
 
-from . import doctext, photo, watch
+from . import doctext, guard, photo, watch
 from .drive import Drive, DriveError, find_dsm, item_id, item_mtime
 from .haiku import RULES_VERSION, Haiku, HaikuBad, HaikuPause
 from .tree import Tree
@@ -53,6 +53,8 @@ def split_year(folder):
 
 
 COPY = "Steuerkopie"
+MOVED = "Liegt nicht mehr in _Inbox, der neue Ort wird gesucht"
+GONE = 90  # so lange muss eine Datei fehlen: Wer waehrend des Lesens verschiebt, soll nicht als geloescht gelten
 TYPE_FOLDER = {"Rechnung": "Rechnungen", "Mahnung": "Rechnungen", "Quittung": "Rechnungen", "Vertrag": "Verträge",
                "Police": "Verträge", "Bescheid": "Bescheide", "Kontoauszug": "Kontoauszüge",
                "Gehaltsabrechnung": "Gehaltsabrechnungen", "Bescheinigung": "Bescheinigungen", "Befund": "Befunde",
@@ -175,6 +177,7 @@ class Engine:
         self.first_seen, self.arrival, self.sorted_images = {}, {}, {}
         self.gone, self.plain_photos = set(), 0
         self.tell, self.skipped = False, 0
+        self.missing, self.looked = {}, 0.0
         self.epoch = 0  # zaehlt Eingriffe aus der Oberflaeche, die eine laufende Dateiliste veralten lassen
 
     # -- Verbindungen ------------------------------------------------------
@@ -372,6 +375,9 @@ class Engine:
                 for r in self.store.q("SELECT id FROM files WHERE root=? AND status='Offen'", root):
                     if r["id"] not in there:
                         self.store.q("DELETE FROM files WHERE id=?", r["id"])
+                again = self.prune(root, there)
+                if again:
+                    soon = min(soon or again, again)
                 self.note_arrivals(root, files)
                 if tell:
                     self.report(conf, files, dirs, not known)
@@ -396,6 +402,49 @@ class Engine:
                 self.store.log("%d normale Fotos in %s geprüft, sie bleiben liegen" % (self.plain_photos, root))
                 self.plain_photos = 0
         return soon
+
+    def prune(self, root, there):
+        """Aus dem Root-Ordner Verschobenes oder Geloeschtes aus der Liste nehmen. Gibt zurueck, wann erneut nachzusehen ist."""
+        now, rows = time.time(), self.store.q("SELECT id,parent,name,status FROM files WHERE root=? AND status NOT IN ('Offen',?)", root, COPY)
+        self.store.q("UPDATE files SET note='' WHERE root=? AND note=? AND id IN (SELECT id FROM files WHERE status!='Inbox')", root, MOVED)
+        lost = [r for r in rows if r["id"] not in there and not self.hidden(root, r["parent"])]
+        old = self.missing.get(root, {})
+        self.missing[root] = seen = {r["id"]: old.get(r["id"], now) for r in lost}
+        # Fehlt auf einmal sehr viel, liefert vielleicht nur Drive eine unvollstaendige Liste.
+        wait = NIGHTLY if len(lost) > 20 and len(lost) * 2 > len(rows) else GONE
+        gone = [r for r in lost if now - seen[r["id"]] >= wait]
+        for r in gone:
+            self.store.q("DELETE FROM files WHERE id=?", r["id"])
+            del seen[r["id"]]
+            if len(gone) <= 10 and r["status"] not in ("Bestand", PHOTO):
+                self.store.log("%s liegt nicht mehr in %s und ist aus der Liste genommen" % (r["name"], root))
+        if len(gone) > 10:
+            self.store.log("%d Dateien liegen nicht mehr in %s und sind aus der Liste genommen" % (len(gone), root))
+        return now + GONE + 1 if seen and wait == GONE else None
+
+    def look(self):
+        """Schneller Blick in die _Inbox, solange jemand die Liste ansieht. Wahr, wenn dort etwas fehlt."""
+        if not self.cfg["active"] or time.time() - self.looked < 20:
+            return False
+        self.looked, changed = time.time(), False
+        for conf in self.cfg["roots"]:
+            box = conf["path"] + "/" + INBOX
+            rows = self.store.q("SELECT id FROM files WHERE root=? AND parent=? AND status='Inbox' AND note!=?", conf["path"], box, MOVED)
+            if not rows:
+                continue
+            try:
+                there = {item_id(i) for i in self.drive().list(box)}
+            except DriveError:  # der naechste Durchlauf meldet das
+                continue
+            for r in rows:
+                if r["id"] not in there:
+                    self.store.q("UPDATE files SET note=? WHERE id=? AND status='Inbox'", MOVED, r["id"])
+                    self.tree.touch(box)
+                    changed = True
+        if changed:
+            self.dirty_at = 1.0  # sofort, nicht erst nach dem Sammeln
+            self.wake.set()
+        return changed
 
     def target(self, conf):
         """Root-Ordner, in den die Dokumente aus diesem Ordner wandern, oder None fuer den gleichen Ordner."""
@@ -582,6 +631,9 @@ class Engine:
             if content[:1024].lstrip().startswith(b"%PDF-"):  # PDF, dem nur die Endung fehlt
                 data["ext"] = ".pdf"
         ext = ext or data.get("ext", "")[1:]
+        check = self.cfg["guard"] and not data.get("allow") and ext not in photo.IMAGES and "facts" not in data
+        if check and guard.in_name(f["name"]) and "problem" not in data:
+            data["problem"] = guard.in_name(f["name"]) + self.kept(f)
         if ext in photo.IMAGES and "facts" not in data and "problem" not in data:
             if moves:
                 images = self.photo_pages(conf, f, data, files, save)
@@ -602,7 +654,7 @@ class Engine:
                 if ext in photo.IMAGES:
                     block, data["scan"] = [Haiku.block("jpg", photo.to_jpeg(i)) for i in images], False
                 else:
-                    block, data["scan"] = self.prepare(f["name"] + data.get("ext", ""), content)
+                    block, data["scan"] = self.prepare(f["name"] + data.get("ext", ""), content, check)
                 own = {CHECK, TAXCHECK}
                 tags = [l for l in self.drive().labels() if l not in own and not l.startswith("Steuer ")]
                 data["facts"], data["rules"] = self.haiku().extract(block, f["name"], tags[:MAX_LABELS]), RULES_VERSION
@@ -619,6 +671,8 @@ class Engine:
                     data["problem"] = "Das sieht nicht nach einem Dokument aus."
             except HaikuBad as e:
                 data["problem"] = str(e)
+                if data["problem"].startswith(guard.MARK):
+                    data["problem"] += self.kept(f)
             save()
         facts = data.get("facts")
         if source and "problem" in data:  # nur klare Dokumente wandern weiter
@@ -919,7 +973,24 @@ class Engine:
         self.drive().move(c["id"], self.drive().ensure_folder(root, BACKUP + "/Alte Steuerkopien"))
         self.store.q("DELETE FROM files WHERE id=?", c["id"])
 
-    def prepare(self, name, content):
+    def kept(self, f):
+        self.store.log("%s: enthält vermutlich Passwörter oder Schlüssel und geht nicht an Haiku" % f["name"], "warnung")
+        return ". Nicht an Haiku gesendet"
+
+    def allow(self, fid):
+        """Der Nutzer sagt: darf trotzdem an Haiku."""
+        with self.lock:
+            rec = self.store.get(fid)
+            if not rec or not (rec["note"] or "").startswith(guard.MARK):
+                raise DriveError("Dieses Dokument wurde nicht zurückgehalten.")
+            if rec["status"] in ("Inbox", "Gelabelt"):
+                self.redo(fid)
+                rec = self.store.get(fid)
+            self.store.put(fid, status="Offen", data=dict(self.fresh(rec["data"]), allow=True), tries=0, retry=0,
+                           note="Von dir für Haiku freigegeben")
+            self.epoch += 1
+
+    def prepare(self, name, content, check=False):
         ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
         if not content:
             raise HaikuBad("Die Datei ist leer.")
@@ -930,14 +1001,22 @@ class Engine:
                 raise HaikuBad("Die Datei lässt sich nicht lesen: %s" % e)
             if not text.strip():
                 raise HaikuBad("Die Datei enthält keinen Text.")
+            if check and guard.in_text(text, ext):
+                raise HaikuBad(guard.in_text(text, ext))
             return Haiku.block(ext, text=text[:60000]), False
         if ext != "pdf":
             raise HaikuBad("Dieses Dateiformat kann die App nicht lesen.")
         try:
             pdf = doctext.open_pdf(content)
-            scan = bool(doctext.blank_pages(pdf)) and not doctext.is_signed(content)
+            texts = doctext.page_texts(pdf)
+            found = check and guard.in_text("\n".join(texts))
+            scan = any(len(re.sub(r"\s", "", t)) < 25 for t in texts) and not doctext.is_signed(content)
+            if found:
+                raise HaikuBad(found)
             if len(pdf.pages) > CLASSIFY_PAGES:
                 return Haiku.block("pdf", doctext.subset(pdf, 0, CLASSIFY_PAGES)), scan
+        except HaikuBad:
+            raise
         except Exception as e:
             raise HaikuBad("Das PDF lässt sich nicht öffnen: %s" % e)
         return Haiku.block("pdf", content), scan

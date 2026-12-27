@@ -55,14 +55,16 @@ def subset(reader, first, count):
 
 def blank_pages(reader):
     """Seiten ohne nennenswerten Text, also vermutlich Scans."""
+    return [i for i, t in enumerate(page_texts(reader)) if len(re.sub(r"\s", "", t)) < 25]
+
+
+def page_texts(reader):
     out = []
-    for i, p in enumerate(reader.pages):
+    for p in reader.pages:
         try:
-            t = p.extract_text() or ""
+            out.append(p.extract_text() or "")
         except Exception:  # pypdf wirft bei kaputten Seiten sehr verschiedene Fehler
-            t = ""
-        if len(re.sub(r"\s", "", t)) < 25:
-            out.append(i)
+            out.append("")
     return out
 
 

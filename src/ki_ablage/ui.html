@@ -91,7 +91,7 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 </section>
 
 <section class="view fill" data-v="docs"><h1>Dokumente</h1>
-<div class="bar"><button id="undo" disabled>Rückgängig</button><button id="redo" disabled>Neu einsortieren</button><button id="isdoc" disabled>Ist ein Dokument</button><button id="redoall">Alle neu einsortieren</button>
+<div class="bar"><button id="undo" disabled>Rückgängig</button><button id="redo" disabled>Neu einsortieren</button><button id="isdoc" disabled>Ist ein Dokument</button><button id="allow" disabled hidden>Trotzdem an Haiku senden</button><button id="redoall">Alle neu einsortieren</button>
 <input type="search" id="q" placeholder="Liste durchsuchen" title="Sucht in Name, Ordner und Hinweis" aria-label="Liste durchsuchen, nach Name, Ordner oder Hinweis"><select id="fst" aria-label="Nach Status filtern"></select></div>
 <div class="tbl"><table id="docs"><thead><tr><th><input type="checkbox" id="selall" aria-label="Alle angezeigten auswählen"></th><th>Name</th><th>Status</th><th class="hide">Ordner</th><th class="hide">Hinweis</th><th class="hide">Zeit</th></tr></thead><tbody id="files"></tbody></table></div>
 <div class="more"><span class="soft" id="shown"></span><button id="more" hidden>Mehr anzeigen</button></div>
@@ -118,6 +118,7 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 <label class="c"><input type="checkbox" id="photos"><span>Abfotografierte Dokumente erkennen und als PDF ablegen. Klar normale Fotos bleiben liegen und verlassen die NAS nicht.</span></label>
 <label class="c"><input type="checkbox" id="crop"><span>Ränder abschneiden und das Blatt gerade ziehen</span></label>
 <label class="c"><input type="checkbox" id="merge"><span>Kurz nacheinander fotografierte Seiten zu einer PDF verbinden</span></label>
+<label class="c"><input type="checkbox" id="guard"><span>Dokumente mit Passwörtern oder API-Keys nicht an Haiku senden. Geprüft wird auf der NAS, bei PDFs mit Text, Office- und Textdateien, nicht bei Fotos und Scans.</span></label>
 <label class="c"><input type="checkbox" id="text"><span>Scans durchsuchbar machen, Original kommt nach _Backup</span></label></div></div>
 </div></section>
 </form>
@@ -173,7 +174,7 @@ const svg=d=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg
 const NAV=[['start','Übersicht','M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],['docs','Dokumente','M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6'],['roots','Root-Ordner','M3 6h6l2 2h10v11H3z'],['set','Einstellungen','M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4'],['konto','DSM-Konto','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4-5 8-5s7 1 8 5'],['log','Protokoll','M5 6h14M5 10h14M5 14h14M5 18h9'],['test','Selbsttest','M4 12l5 5L20 6'],['acc','Berechtigungen','M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z']];
 for(const[v,t,d]of NAV){const b=el('button');b.type='button';b.id='n-'+v;b.append(svg(d),el('span',t));b.hidden=v=='acc';b.onclick=()=>show(v);$('nav').append(b)}
 $('nav').append(el('div',null));$('nav').lastChild.id='who';
-function show(v){if(!NAV.some(n=>n[0]==v)||$('n-'+v).hidden)v='start';view=v;for(const s of document.querySelectorAll('.view'))s.hidden=s.dataset.v!=v;
+function show(v){if(!NAV.some(n=>n[0]==v)||$('n-'+v).hidden)v='start';view=v;for(const s of document.querySelectorAll('.view'))s.hidden=s.dataset.v!=v;if(filled)look();
  for(const[n]of NAV)n==v?$('n-'+n).setAttribute('aria-current','page'):$('n-'+n).removeAttribute('aria-current');$('foot').hidden=v!='roots'&&v!='set';history.replaceState(null,'','#'+v)}
 async function drawPeople(a){const r=await api('people').catch(()=>({people:[],groups:[]})),low=x=>x.toLowerCase(),on=a.users.map(low),known=r.people.map(p=>low(p.name));
  $('every').checked=a.everyone;$('group').value=a.group;$('groups').replaceChildren(...r.groups.map(g=>{const o=el('option');o.value=g;return o}));
@@ -214,10 +215,10 @@ async function browse(p){const r=await api('browse',{path:p});path=p;$('where').
  $('folders').replaceChildren(...(r.folders.length?r.folders.map(f=>{const n=f.split('/').pop(),b=el('button',n=='mydrive'?'Meine Ablage':n);b.type='button';b.onclick=()=>busy(b,()=>browse(f));return b}):[el('div','Keine Unterordner','empty')]));if(!$('pick').open)$('pick').showModal()}
 const COLOR={Einsortiert:'ok',Gelabelt:'ok','Von dir abgelegt':'ok',Inbox:'warn',Fehler:'bad'};
 const LABEL={Foto:'Foto, bleibt liegen'};const st=s=>el('td',LABEL[s]||s,'s '+(COLOR[s]||''));
-const CAN={undo:['Einsortiert','Inbox','Gelabelt'],redo:['Einsortiert','Inbox','Rückgängig'],isdoc:['Foto']};
-const chosen=c=>files.filter(f=>sel.has(f.id)&&CAN[c].includes(f.status));
+const CAN={undo:['Einsortiert','Inbox','Gelabelt'],redo:['Einsortiert','Inbox','Rückgängig'],isdoc:['Foto'],allow:['Inbox','Gelabelt','Übersprungen']};
+const chosen=c=>files.filter(f=>sel.has(f.id)&&CAN[c].includes(f.status)&&(c!='allow'||(f.note||'').startsWith('Enthält vermutlich ')));
 function mark(){for(const r of $('files').rows)if(r.dataset.id){const on=sel.has(r.dataset.id);r.className=on?'on':'';r.querySelector('input').checked=on}
- for(const c in CAN)$(c).disabled=!chosen(c).length;$('selall').checked=!!files.length&&files.every(f=>sel.has(f.id))}
+ for(const c in CAN)$(c).disabled=!chosen(c).length;$('allow').hidden=$('allow').disabled;$('selall').checked=!!files.length&&files.every(f=>sel.has(f.id))}
 function drawFiles(){$('files').replaceChildren(...(files.length?files.map(f=>{const r=el('tr'),k=el('td',null,'k'),i=el('input');r.dataset.id=f.id;i.type='checkbox';i.setAttribute('aria-label',f.name+' auswählen');k.append(i);
  i.onchange=()=>{i.checked?sel.add(f.id):sel.delete(f.id);mark()};
  r.onclick=e=>{if(e.target==i||String(getSelection()))return;if(e.ctrlKey||e.metaKey)sel.has(f.id)?sel.delete(f.id):sel.add(f.id);else sel=new Set([f.id]);mark()};
@@ -226,7 +227,7 @@ const place=(p,t,c)=>{const e=el(t,null,c);p.replace(/^\/mydrive/,'Meine Ablage'
 function changed(k,v){v=JSON.stringify(v);if(last[k]===v)return false;last[k]=v;return true}
 const logText=l=>`${new Date(l.ts*1000).toLocaleString('de')} ${l.level} ${l.text}`;
 async function load(){const n=++seq,s=await api('state',{q:$('q').value,status:$('fst').value=='*'?'':$('fst').value,all:$('fst').value=='*',limit,log_q:$('lq').value,level:$('lvl').value,log_limit:llimit});if(n!=seq)return;const c=s.config,N=s.counts;gate('');
- if(!filled){filled=true;roots=c.roots;kept=new Set(roots.map(r=>r.path));drawRoots();if(s.admin){$('n-acc').hidden=false;drawPeople(s.admin)}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('photos').checked=c.photos;$('dbb').checked=c.db_backup;$('crop').checked=c.crop;$('merge').checked=c.merge;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
+ if(!filled){filled=true;roots=c.roots;kept=new Set(roots.map(r=>r.path));drawRoots();if(s.admin){$('n-acc').hidden=false;drawPeople(s.admin)}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('photos').checked=c.photos;$('dbb').checked=c.db_backup;$('crop').checked=c.crop;$('merge').checked=c.merge;$('guard').checked=c.guard;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
   $('key').value='';$('key').placeholder=c.has_key?'ist gespeichert':'sk-ant-…';setDirty(false)}
  $('who').textContent='Angemeldet als '+s.user;$('passinfo').textContent=c.has_password?'Dein Passwort ist gespeichert.':'Noch kein Passwort gespeichert.';$('passinfo').className=c.has_password?'ok':'bad';hasPw=c.has_password;pwView();
  const kind=/^Bereit/.test(s.state)?'ok':/^Arbeitet/.test(s.state)?'run':/^(Pausiert|Noch nicht)/.test(s.state)?'':'bad';
@@ -242,13 +243,15 @@ async function load(){const n=++seq,s=await api('state',{q:$('q').value,status:$
  $('shown').textContent=`${files.length} von ${s.total} Dokumenten`+(sel.size?`, ${sel.size} ausgewählt`:'');$('more').hidden=files.length>=s.total;
  if(changed('log',s.log)||!$('log').rows.length)$('log').replaceChildren(...(s.log.length?s.log.map(l=>{const r=el('tr');r.append(el('td',new Date(l.ts*1000).toLocaleString('de'),'t'),el('td',{info:'Info',warnung:'Warnung',fehler:'Fehler',debug:'Details'}[l.level]||l.level,'s '+({warnung:'warn',fehler:'bad'}[l.level]||'soft')),el('td',l.text));return r}):[blank(3,'Keine Einträge.')]));
  $('lshown').textContent=`${s.log.length} von ${s.log_total} Einträgen. Behalten werden die letzten 2.000.`;$('lmore').hidden=s.log.length>=s.log_total;logs=s.log;
- clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)load().catch(()=>{})},10000)}
+ clearInterval(timer);timer=setInterval(()=>{if(!document.hidden){load().catch(()=>{});look()}},10000)}
+let looking=false;async function look(){if(looking||!hasPw||!['docs','start'].includes(view))return;looking=true;try{if((await api('look')).changed)for(const t of[0,2500,6000])setTimeout(()=>load().catch(()=>{}),t)}catch(e){}looking=false}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&filled){load().catch(()=>{});look()}});
 let logs=[],wait;const fresh=()=>{limit=100;llimit=200;clearTimeout(wait);wait=setTimeout(()=>load().catch(e=>msg(e.message)),250)};
 for(const i of['q','fst','lq','lvl'])$(i).oninput=fresh;
 $('more').onclick=e=>busy(e.target,async()=>{limit+=400;await load()});$('lmore').onclick=e=>busy(e.target,async()=>{llimit+=600;await load()});
 $('all').onclick=()=>{$('q').value=$('fst').value='';fresh();show('docs')};
 $('selall').onchange=e=>{sel=new Set(e.target.checked?files.map(f=>f.id):[]);mark()};
-for(const c in CAN)$(c).onclick=async e=>{const l=chosen(c);if(l.length>1&&c!='isdoc'&&!await ask(`${e.target.textContent}: ${l.length} Dokumente. Fortfahren?`))return;
+for(const c in CAN)$(c).onclick=async e=>{const l=chosen(c);if(c=='allow'){if(!await ask('In '+(l.length==1?'„'+l[0].name+'“':l.length+' Dokumenten')+' stehen vermutlich Passwörter oder Schlüssel. Der Inhalt wird vollständig an Haiku bei Anthropic gesendet. Fortfahren?'))return}else if(l.length>1&&c!='isdoc'&&!await ask(`${e.target.textContent}: ${l.length} Dokumente. Fortfahren?`))return;
  e.target.disabled=true;let bad='';for(const f of l){try{await api(c,{id:f.id})}catch(x){bad=f.name+': '+x.message}}sel.clear();try{await load()}catch(x){bad=bad||x.message}msg(bad||(l.length>1?l.length+' Dokumente: ':l[0].name+': ')+e.target.textContent)};
 function pwView(){$('pwbox').style.display=!hasPw||pwEdit?'':'none';$('pwsaved').style.display=hasPw&&!pwEdit?'':'none';$('pwcancel').style.display=hasPw?'':'none'}
 $('pwedit').onclick=()=>{pwEdit=true;pwView();$('pw').focus()};
@@ -257,7 +260,7 @@ $('pass').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('
 $('forget').onclick=async e=>{if(await ask('Ohne Passwort kann die App nicht arbeiten und wird ausgeschaltet. Fortfahren?'))busy(e.target,async()=>{await api('forget');filled=false;await load();msg('Passwort gelöscht, die App ist ausgeschaltet')})};
 $('every').onchange=()=>$('allowed').hidden=$('extra').hidden=$('every').checked;$('acc').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('access',{everyone:$('every').checked,group:$('group').value,users:[...$('people').querySelectorAll('input:checked:not(:disabled)')].map(i=>i.value).concat($('users').value.split('\n'))});msg('Berechtigungen gespeichert')})};
 $('cfg').oninput=()=>setDirty(true);
-$('cfg').onsubmit=async e=>{e.preventDefault();if(!dirty)return;setDirty(false);try{await api('save',{roots,exclude:$('ex').value.split('\n'),budget:$('budget').value,interval:$('interval').value,rename:$('rename').checked,text_layer:$('text').checked,photos:$('photos').checked,db_backup:$('dbb').checked,crop:$('crop').checked,merge:$('merge').checked,active:$('active').checked,api_key:$('key').value})}catch(x){setDirty(true);return msg(x.message)}
+$('cfg').onsubmit=async e=>{e.preventDefault();if(!dirty)return;setDirty(false);try{await api('save',{roots,exclude:$('ex').value.split('\n'),budget:$('budget').value,interval:$('interval').value,rename:$('rename').checked,text_layer:$('text').checked,photos:$('photos').checked,db_backup:$('dbb').checked,crop:$('crop').checked,merge:$('merge').checked,guard:$('guard').checked,active:$('active').checked,api_key:$('key').value})}catch(x){setDirty(true);return msg(x.message)}
  filled=false;try{await load();msg('Gespeichert')}catch(x){msg(x.message)}};
 $('reset').onclick=()=>{filled=false;load().catch(e=>msg(e.message))};
 $('scan').onclick=e=>busy(e.target,async()=>{const o=(await api('scan')).older;msg('Prüfung gestartet, das Ergebnis steht gleich im Protokoll.'+(o?' '+o+(o==1?' ältere Datei':' ältere Dateien')+' in Unterordnern bleiben liegen. Einsortieren kannst du sie unter „Root-Ordner“.':''));setTimeout(()=>load().catch(()=>{}),1500)});

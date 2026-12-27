@@ -54,7 +54,7 @@ class App:
         counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM files WHERE root IN (%s) GROUP BY status" % known, *paths)}
         admin = is_admin(user)
         return dict(config=dict(roots=[dict(r, layout="jahr" if by_year(r) else "frei") for r in c["roots"]], exclude=c["exclude"], budget=c["budget"], rename=c["rename"],
-                                text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"], crop=c["crop"], merge=c["merge"],
+                                text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"], crop=c["crop"], merge=c["merge"], guard=c["guard"],
                                 has_password=bool(c["password"]), has_key=bool(c["api_key"])),
                     user=user, admin=dict(everyone=g["everyone"], users=g["users"], group=g["group"]) if admin else None,
                     state=e.state, watch=e.watch_ok, cost=s.cost(), files=files, total=total, recent=recent, counts=counts,
@@ -116,7 +116,7 @@ class App:
         interval = int(b.get("interval", 5))
         if interval not in (5, 15, 60, 360, 1440):
             raise ValueError("Ungültiger Prüfabstand.")
-        new = dict(interval=interval, photos=bool(b.get("photos", True)), crop=bool(b.get("crop", True)), merge=bool(b.get("merge", True)), roots=roots, exclude=[str(x).strip() for x in b["exclude"] if str(x).strip()], budget=budget,
+        new = dict(interval=interval, photos=bool(b.get("photos", True)), crop=bool(b.get("crop", True)), merge=bool(b.get("merge", True)), guard=bool(b.get("guard", True)), roots=roots, exclude=[str(x).strip() for x in b["exclude"] if str(x).strip()], budget=budget,
                    rename=bool(b["rename"]), text_layer=bool(b["text_layer"]), db_backup=bool(b["db_backup"]),
                    active=bool(b["active"]))
         if b.get("api_key"):
@@ -162,6 +162,11 @@ class App:
         e.rescan()
         return {}
 
+    def allow(self, e, user, b):
+        e.allow(str(b["id"]))
+        e.rescan()
+        return {}
+
     def redoall(self, e, user, b):
         threading.Thread(target=e.redo_all, daemon=True).start()
         return {}
@@ -174,6 +179,9 @@ class App:
     def scan(self, e, user, b):
         e.rescan(tell=True)
         return dict(older=sum(len(e.older(r["path"])) for r in e.cfg["roots"]))
+
+    def look(self, e, user, b):
+        return dict(changed=e.look())
 
     def adopt(self, e, user, b):
         """Mit "count" nur zaehlen, damit die Seite vorher fragen kann."""
@@ -188,8 +196,8 @@ class App:
         return {}
 
 
-COMMANDS = {"state", "access", "people", "password", "forget", "save", "testkey", "browse", "undo", "redo", "isdoc",
-            "redoall", "selftest", "scan", "adopt", "restore"}
+COMMANDS = {"state", "access", "people", "password", "forget", "save", "testkey", "browse", "undo", "redo", "isdoc", "allow",
+            "redoall", "selftest", "scan", "adopt", "look", "restore"}
 
 
 def answer(app, msg):

@@ -412,6 +412,36 @@ class T(unittest.TestCase):
         ask, pick = [h["messages"][0]["content"][-1]["text"] for h in self.w.haiku[-2:]]; self.assertIn("context", self.w.haiku[-2]["output_config"]["format"]["schema"]["required"])
         self.assertIn(why, pick); self.assertIn("Behörden = nur Schreiben von oder an staatliche Stellen", pick)
 
+    def test_moved_out_leaves_list(self):
+        old = engine.GONE; self.addCleanup(setattr, engine, "GONE", old); self.w.add("/mydrive/Woanders"); self.w.add(R + "/Haus"); names = ("innen", "raus", "weg", "bleibt")
+        ids = {n: self.w.add(R + "/%s.txt" % n, doc(provider="unklar " + n, subject="Labor")) for n in names}; self.e.sweep(); st = lambda n: (self.st.get(ids[n]) or {}).get("status")
+        self.assertEqual([st(n) for n in names], ["Inbox"] * 4); self.assertFalse(self.e.look()); self.e.looked = 0
+        self.w.items[ids["innen"]]["parent"] = self.w.find(R + "/Haus"); self.w.items[ids["raus"]]["parent"] = self.w.find("/mydrive/Woanders"); del self.w.items[ids["weg"]]
+        self.assertTrue(self.e.look()); self.assertEqual(self.st.get(ids["raus"])["note"], engine.MOVED); self.assertNotEqual(self.st.get(ids["bleibt"])["note"], engine.MOVED); self.assertFalse(self.e.look()); self.e.looked = 0; self.assertFalse(self.e.look())
+        self.assertTrue(self.e.sweep()); self.assertEqual([st(n) for n in names], ["Von dir abgelegt", "Inbox", "Inbox", "Inbox"]); self.assertEqual(self.st.get(ids["innen"])["note"], "")
+        engine.GONE = 0; n = len(self.w.haiku); self.e.sweep(); self.assertEqual([st(n) for n in names], ["Von dir abgelegt", None, None, "Inbox"]); self.assertEqual(n, len(self.w.haiku))
+        for i in range(30): self.st.put("x%d" % i, root=R, parent=R + "/Haus", name="x", status="Bestand")  # Drive liefert zu wenig
+        self.e.sweep(); self.e.sweep(); self.assertEqual(len(self.st.q("SELECT 1 FROM files WHERE status='Bestand'")), 30)
+
+    def test_guard_patterns(self):
+        from ki_ablage import guard; g = guard.in_text
+        for t in ("-----BEGIN RSA " + "PRIVATE KEY-----", "key sk-" + "ant-abc123def456ghi789jkl", "AK" + "IA" + "ABCDEFGH12345678", "Token: gh" + "p_" + "a1B2" * 9, "Passwort: Sommer2024!", "Ihr WLAN-Passwort: abcdEFGH", "WLAN-Schlüssel: 12345678901234567890",
+                  "Kennwort:\nxY7#kk", "Passwort\nxY7#kk\n", "password=hunter2", "Passwort: sommerwind\nMit Gruß", "PIN: 4711", "PUK1: 12345678", "SIM-PIN = 0815", "API-Key: 9f8e7d6c5b", "-".join(["123456"] * 8), "Passwo\u0308rter: a1b2c3" if False else "Passwort:\xa0a1b2c3"): self.assertTrue(g(t), t)
+        for t in ("Ihr Passwort erhalten Sie mit getrennter Post.", "Passwort: siehe separates Schreiben", "Passwort vergessen? Kundennummer: 123456", "Passwort: ********", "Bitte ändern Sie Ihr Passwort: Das geht online.", "Rechnung 2026-05-04, IBAN DE00 1234 5678 9012 3456 00, 120,50 EUR", "PIN: wird separat verschickt", "Die Spinne: 4711", "Kundennummer: 0815", "Schlüsselübergabe: 2 Schlüssel am 04.05.2026",
+                  "Hausschlüssel: 3 Stück", "PIN: 12.05.2026", "Passwort: https://beispiel.test/neu", "Token Ring: 1234"): self.assertIsNone(g(t), t)
+        self.assertTrue(g("Dienst\nBenutzer\nPasswort\nanna", "xlsx")); self.assertTrue(g("Dienst;Login;Passwort\nx;y;z", "csv")); self.assertIsNone(g("Datum;Betrag\n1;2", "csv"))
+        self.assertTrue(guard.in_name("Passwo\u0308rter.xlsx")); self.assertTrue(guard.in_name("Meine Zugangsdaten.pdf")); self.assertIsNone(guard.in_name("Reisepass.pdf")); self.assertIsNone(guard.in_name("Rechnung Schlüsseldienst.pdf"))
+
+    def test_guard_keeps_from_haiku(self):
+        pw = "Geheim" + "Wort99"; mk = lambda **k: self.w.add(R + "/" + k.pop("n"), json.dumps(dict(provider="Muster", subject="Strom", **k), indent=1).encode())
+        a = mk(n="a.txt", title="Login", note="Passwort: " + pw); b = mk(n="Zugangsdaten.txt", title="Zugang"); mk(n="c.txt", title="Rechnung"); self.w.add(R + "/U"); 
+        w = PdfWriter(); w.add_blank_page(595, 842); buf = io.BytesIO(); w.write(buf); self.w.add(R + "/d.pdf", engine.doctext.add_text_layer(buf.getvalue(), {0: "Willkommen beim Musterdienst\nPasswort: " + pw}))
+        self.e.sweep(); p = self.paths(); self.assertEqual({x for x in p if x.startswith("_Inbox/")}, {"_Inbox/a.txt", "_Inbox/Zugangsdaten.txt", "_Inbox/d.pdf"}, p)
+        sent = json.dumps(self.w.haiku); self.assertNotIn(pw, sent); self.assertNotIn("Zugang", sent); self.assertEqual(len(self.w.haiku), 2); logs = json.dumps([dict(r) for r in self.st.q("SELECT * FROM log")] + [dict(r) for r in self.st.q("SELECT * FROM files")]); self.assertNotIn(pw, logs)
+        self.assertTrue(self.st.get(a)["note"].startswith("Enthält vermutlich ein Passwort")); self.e.redo(a); self.e.sweep(); self.assertNotIn(pw, json.dumps(self.w.haiku)); self.assertEqual(self.st.get(a)["status"], "Inbox")
+        self.e.allow(a); self.e.sweep(); self.assertIn(pw, json.dumps(self.w.haiku)); self.assertEqual(self.st.get(a)["status"], "Einsortiert"); self.assertRaises(engine.DriveError, self.e.allow, a)
+        self.cfg.update(guard=False); self.e.redo(b); self.e.sweep(); self.assertEqual(self.st.get(b)["status"], "Einsortiert")
+
     def test_tax_needs_reason_and_new_rules_reread(self):
         self.cfg.update(roots=[dict(path=R, new_folders=True)]); d = dict(provider="Kasse", subject="Strom", title="Bescheinigung", tax_category="Versicherung")
         i = self.w.add(R + "/a.txt", json.dumps(d).encode()); self.w.add(R + "/b.txt", json.dumps(dict(d, title="Dach", tax_category="Handwerker", tax_reason="Lohnanteil")).encode()); self.e.sweep()

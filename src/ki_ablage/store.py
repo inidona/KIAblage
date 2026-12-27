@@ -11,7 +11,7 @@ from . import vault
 SECRET = ("api_key", "password", "device_id")  # stehen nur verschluesselt in der Datei, dort als {"sealed": ...}
 DEFAULTS = {"api_key": "", "user": "", "password": "", "device_id": "", "roots": [],
             "exclude": ["Privat"], "budget": 5.0, "rename": True, "text_layer": True, "active": False,
-            "db_backup": True, "interval": 5, "photos": True, "crop": True, "merge": True}
+            "db_backup": True, "interval": 5, "photos": True, "crop": True, "merge": True, "guard": True}
 
 TABLES = {"files": "id,root,parent,name,status,note,data,tries,retry,updated",
           "examples": "file_id,root,folder,source,facts,updated", "roots": "path,since", "cost": "month,usd"}

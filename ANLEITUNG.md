@@ -1,9 +1,9 @@
-# KI-Ablage 0.6.13 – Installation und Probe
+# KI-Ablage 0.6.14 – Installation und Probe
 
 Voraussetzung: DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.13-0027.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.14-0028.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator unter „Berechtigungen“ die Benutzer anhaken, die die App benutzen dürfen, und speichern. Administratoren dürfen immer. Wer eine DSM-Gruppe oder Domänenbenutzer hat, trägt sie dort unter „Domänenbenutzer oder DSM-Gruppe“ ein.
 
@@ -47,7 +47,11 @@ Ränder um das Blatt schneidet die App weg und zieht es gerade. Erkennt sie das 
 
 **Ausnahmen:** Pro Root-Ordner kannst du Unterordner ausnehmen, dazu gibt es Ausnahmen für alle Ordner. Aus beiden geht nichts an Haiku.
 
+**Passwörter und API-Keys:** Vor dem Senden sucht die App auf der NAS nach Passwörtern, PINs, API-Keys und privaten Schlüsseln. Treffer gehen nicht an Haiku, sondern mit Hinweis nach `_Inbox`. Bei einem Fehlalarm das Dokument markieren und „Trotzdem an Haiku senden“ wählen. Geprüft werden PDFs mit Text, Office- und Textdateien, nicht Fotos und Scans. Feste Muster finden nicht alles: Wirklich Geheimes gehört in einen ausgenommenen Ordner. Abschaltbar unter „Einstellungen“.
+
 **Es passiert nichts?** „Jetzt prüfen“ klicken und ins Protokoll schauen. Dort steht pro Root-Ordner, wie viele Dateien gefunden wurden, wie viele neu sind und warum der Rest liegen bleibt.
+
+**Aus der `_Inbox` verschieben:** Ist die Seite offen, sieht die App etwa alle 20 bis 30 Sekunden nach und aktualisiert die Liste. Was du ganz aus dem Root-Ordner nimmst oder löschst, verschwindet nach etwa zwei Minuten aus „Dokumente“.
 
 **Root-Ordner entfernen:** Seine Einträge verschwinden aus „Dokumente“, die Dateien bleiben in Drive. Fügst du ihn später wieder hinzu, gilt der Inhalt seiner Unterordner als älter.
 

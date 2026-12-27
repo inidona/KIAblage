@@ -5,7 +5,7 @@ Natives Synology-Paket (DSM 7, `noarch`, ohne Docker), das Dokumente in Synology
 ## Arbeitsweise
 - Antworten, Oberfläche, Protokolltexte und Commits auf Deutsch.
 - Direkt auf `main` arbeiten ist erlaubt. Vor jedem Push müssen die Tests durchlaufen.
-- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.6.13-0027` → `0.6.14-0028`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
+- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.6.14-0028` → `0.6.15-0029`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
 - Keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten ins Repo. In Tests nur Erfundenes.
 - Klar sagen, was nur im Nachbau und was auf einer echten NAS geprüft ist.
 
@@ -36,7 +36,7 @@ Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpfleg
 - `index.cgi` antwortet immer mit HTTP 200, weil DSM Fehlerantworten durch eigene Seiten ersetzt. Den Benutzer bestimmt nur `authenticate.cgi`, nie der Browser.
 - Das SynoToken holt der Browser über `/webman/login.cgi`, der Paketbenutzer darf diese Datei nicht ausführen.
 - Labels gehören zum Drive-Konto. Darum meldet sich der Dienst mit dem einmal gespeicherten DSM-Passwort des Benutzers an.
-- Ausgenommene Ordner dürfen nie an Haiku gehen.
+- Ausgenommene Ordner dürfen nie an Haiku gehen. Text mit Passwörtern oder Schlüsseln hält `guard.py` zurück, außer der Benutzer gibt ihn frei. Funde nie protokollieren.
 - Gelernt wird nach Anbieter, Thema, Person und Kundennummer, nie nur nach Absender. Eine Abrechnungsstelle rechnet für viele Ärzte ab.
 
 ## Entscheidungen
