@@ -1,22 +1,45 @@
 """Sofortmeldungen des Linux-Kernels (inotify) fuer die Root-Ordner."""
 import ctypes
+import errno
 import glob
 import os
 import select
 import struct
 import threading
+import time
+import unicodedata
 
 MASK = 0x8 | 0x80 | 0x40 | 0x100 | 0x400  # CLOSE_WRITE, MOVED_TO, MOVED_FROM, CREATE, DELETE_SELF
 ISDIR, OVERFLOW = 0x40000000, 0x4000
 
 
-def locate(drive_path, user, base=""):
+def _names(names):
+    return {unicodedata.normalize("NFC", n) for n in names}
+
+
+def locate(drive_path, user, base="", mine=()):
     """Uebersetzt einen Drive-Pfad in den Ort auf der Festplatte.
 
+    "Meine Ablage" ist je nach NAS der Ordner Drive im Benutzerordner oder der Benutzerordner selbst. mine sind die
+    Namen, die Drive dort zeigt: Es gilt der Ordner, der besser dazu passt.
     Gibt (Pfad, None) zurueck oder (None, erster Ordner ohne Leserecht).
     """
     parts = drive_path.strip("/").split("/")
-    rest = ["homes", user, "Drive"] + parts[1:] if parts[0] == "mydrive" else parts[1:]
+    if parts[0] != "mydrive":
+        return _walk_down(parts[1:], base)
+    best = None
+    for home in (["homes", user, "Drive"], ["homes", user]):
+        path, _ = _walk_down(home, base)
+        try:
+            hits = len(_names(mine) & _names(os.listdir(path))) if path else 0
+        except OSError:
+            hits = 0
+        if best is None or hits > best[0]:
+            best = hits, home
+    return _walk_down(best[1] + parts[1:], base)
+
+
+def _walk_down(rest, base):
     hits = glob.glob(base + "/volume*/" + glob.escape(rest[0]))
     if not hits:
         return None, "/volume1/" + rest[0]
@@ -29,12 +52,23 @@ def locate(drive_path, user, base=""):
     return path, None
 
 
+def unreadable(path):
+    """Erster Unterordner ohne Leserecht, sonst None."""
+    bad = []
+    for base, sub, _ in os.walk(path, onerror=lambda e: bad.append(e.filename)):
+        if bad:
+            break
+        sub[:] = [d for d in sub if not d.startswith(("@", "#", "."))]
+    return bad[0] if bad else None
+
+
 class Watcher(threading.Thread):
     """Ruft on_change(Ordner) bei jeder Aenderung auf, on_change(None), wenn Meldungen verloren gingen. ok ist False, wenn etwas nicht ueberwacht werden kann."""
 
     def __init__(self, folders, on_change):
         super().__init__(daemon=True)
         self.on_change, self.ok, self._stop_flag = on_change, True, False
+        self.why, self.began = "", time.time()
         self.libc = ctypes.CDLL(None, use_errno=True)
         self.fd = self.libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
         self.dirs = {}
@@ -47,13 +81,16 @@ class Watcher(threading.Thread):
                 self.ok = False
 
     def _add(self, path, new=False):
-        def failed(_):
+        def failed(e):
             self.ok = False
+            self.why = self.why or "Leserecht fehlt auf %s" % e.filename
         for base, sub, _ in os.walk(path, onerror=failed):
             sub[:] = [d for d in sub if not d.startswith(("@", "#", "."))]
             wd = self.libc.inotify_add_watch(self.fd, os.fsencode(base), MASK)
             if wd < 0:  # meist: Grenze max_user_watches erreicht
                 self.ok = False
+                self.why = self.why or ("zu viele Ordner, die Grenze des Systems ist erreicht"
+                                        if ctypes.get_errno() == errno.ENOSPC else "Ordner nicht überwachbar: %s" % base)
                 return
             self.dirs[wd] = base
             if new:  # vor der Ueberwachung koennen schon Dateien angekommen sein

@@ -163,6 +163,7 @@ class Engine:
         self.state, self.pause_until, self.watch_ok = "Noch nicht eingerichtet", 0.0, False
         self._drive = self._watcher = None
         self._watch_key, self.tree = None, Tree()
+        self._mine, self.watch_text = None, ""
         self.copy_retry = {}
         self.walk_time, self.state_error = 0.0, None
         self.again = []
@@ -266,20 +267,37 @@ class Engine:
                 self.store.log(self.state, "fehler")
                 next_at = self.pause_until = time.time() + 600
 
+    def on_disk(self, root):
+        mine = ()
+        if root.startswith("/mydrive"):
+            if self._mine is None:
+                self._mine = [i.get("name") or "" for i in self.drive().list("/mydrive")]
+            mine = self._mine
+        return watch.locate(root, self.cfg["user"], mine=mine)
+
     def watch_folders(self):
         # Der Ort gehoert zum Schluessel: Kommt ein Leserecht dazu, startet die Ueberwachung neu.
-        key = tuple((r["path"], watch.locate(r["path"], self.cfg["user"])[0]) for r in self.cfg["roots"])
-        if key == self._watch_key and self._watcher and self._watcher.is_alive():
-            self.watch_ok = self._watcher.ok
+        asked = not self.tree.complete_at  # Neustart oder "Jetzt pruefen"
+        if asked:
+            self._mine = None
+        found = {r["path"]: self.on_disk(r["path"]) for r in self.cfg["roots"]}
+        key = tuple((path, local) for path, (local, _) in found.items())
+        w = self._watcher
+        if key == self._watch_key and w and w.is_alive() and (w.ok or not asked and time.time() - w.began < 3600):
+            self.watch_ok = w.ok
             return
-        if self._watcher:
-            self._watcher.stop()
+        if w:
+            w.stop()
         self._watch_key, self.tree.complete_at = key, 0
-        self._watcher = watch.Watcher([local for _, local in key], self.changed_on_disk)
-        self._watcher.start()
-        self.watch_ok = self._watcher.ok
-        self.store.log("Sofortmeldung aktiv" if self.watch_ok else
-                       "Keine Sofortmeldung möglich (Leserecht fehlt), prüfe die Root-Ordner alle %d Minuten" % self.cfg["interval"])
+        self._watcher = w = watch.Watcher([local for _, local in key], self.changed_on_disk)
+        w.start()
+        self.watch_ok = w.ok
+        why = next(("Leserecht fehlt auf %s" % blocked for _, blocked in found.values() if blocked), w.why)
+        text = "Sofortmeldung aktiv" if w.ok else "Keine Sofortmeldung möglich (%s), prüfe die Root-Ordner alle %d Minuten" % (
+            why or "das System unterstützt sie nicht", self.cfg["interval"])
+        if text != self.watch_text:
+            self.store.log(text)
+            self.watch_text = text
 
     # -- Durchlauf ---------------------------------------------------------
     def walk(self, root):
@@ -1143,9 +1161,12 @@ class Engine:
                 step("Verschieben", lambda: d.move(fid, box + "/Selbsttest"))
             except Exception:
                 pass
-        loc, blocked = watch.locate(root, self.cfg["user"])
+        self._mine = None
+        loc, blocked = self.on_disk(root)
+        blocked = blocked or watch.unreadable(loc)
+        limit = "" if blocked or self.watch_ok or not self._watcher else self._watcher.why
         problem = photo.check()
         steps.append(dict(title="Fotoerkennung", ok=not problem, optional=True, info=problem))
-        steps.append(dict(title="Sofortmeldung bei neuen Dateien", ok=bool(loc), optional=True,
-                          info="" if loc else "Dem Paketbenutzer KIAblage fehlt das Leserecht auf %s. Die App prüft die Root-Ordner im eingestellten Abstand." % blocked))
+        steps.append(dict(title="Sofortmeldung bei neuen Dateien", ok=not blocked and not limit, optional=True,
+                          info=limit if not blocked else "Dem Paketbenutzer KIAblage fehlt das Leserecht auf %s. Die App prüft die Root-Ordner im eingestellten Abstand." % blocked))
         return steps

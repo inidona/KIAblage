@@ -395,6 +395,25 @@ class T(unittest.TestCase):
         self.assertEqual(f("/mydrive/A"), (self.dir + "/volume1/homes/u/Drive/A", None))
         self.assertEqual(f("/mydrive/B"), (None, self.dir + "/volume1/homes/u/Drive/B")); self.assertEqual(f("/team-folders/X/y"), (None, "/volume1/X"))
 
+    def test_locate_my_drive_is_home(self):
+        for p in ("Drive/Ablage", "Fotos", "Dokumente"): os.makedirs(self.dir + "/volume1/homes/u/" + p)
+        f = lambda p, mine: watch.locate(p, "u", self.dir, mine); h = self.dir + "/volume1/homes/u"
+        self.assertEqual(f("/mydrive/Drive", ["Drive", "Fotos", "Dokumente"]), (h + "/Drive", None)); self.assertEqual(f("/mydrive/Drive/Ablage", ["Drive", "Fotos"]), (h + "/Drive/Ablage", None))
+        self.assertEqual(f("/mydrive/Ablage", ["Ablage"]), (h + "/Drive/Ablage", None)); self.assertEqual(f("/mydrive/Weg", ["Fotos"]), (None, h + "/Weg"))
+        os.makedirs(h + "/Drive/Drive"); self.assertEqual(f("/mydrive/Drive", ["Drive", "Ablage"]), (h + "/Drive/Drive", None))
+
+    def test_watching_recovers_when_right_is_granted(self):
+        import functools as ft
+        os.makedirs(self.dir + "/volume1/homes/u/KI/sub"); old = watch.locate; watch.locate = ft.partial(old, base=self.dir); self.addCleanup(setattr, watch, "locate", old)
+        self.cfg.update(user="u", roots=[dict(path="/mydrive/KI")]); self.w.add("/mydrive/KI"); self.w.add("/mydrive/Bilder"); os.makedirs(self.dir + "/volume1/homes/u/Drive")
+        walk = os.walk
+        def denied(p, onerror=None):
+            if onerror: onerror(PermissionError(13, "x", p + "/sub"))
+            return iter([(p, [], [])])
+        e = self.e; watch.os.walk = denied; self.addCleanup(setattr, os, "walk", walk); e.watch_folders(); e.tree.reset(); e.watch_folders(); self.assertFalse(e.watch_ok)
+        logs = [l["text"] for l in self.st.q("SELECT * FROM log")]; self.assertEqual(len([l for l in logs if "KI/sub" in l]), 1, logs)
+        os.walk = walk; e.watch_folders(); self.assertFalse(e.watch_ok); e.rescan(); e.watch_folders(); self.assertTrue(e.watch_ok); e._watcher.stop()
+
     def test_watcher(self):
         hits = []; w = watch.Watcher([self.dir], hits.append); w.start(); time.sleep(.2)
         os.mkdir(self.dir + "/neu"); time.sleep(.3); n = len(hits); open(self.dir + "/neu/a", "w").close(); time.sleep(.3)
