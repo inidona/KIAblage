@@ -14,6 +14,7 @@ permissions:
 jobs:
   cleanup-builds:
     name: Delete Old, Skipped and Cancelled Builds
+    if: github.repository == 'inidona/KIAblage' # nie in Forks
     runs-on: ubuntu
 
     steps:
