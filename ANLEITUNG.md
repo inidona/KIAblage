@@ -1,9 +1,9 @@
-# KI-Ablage 0.6.1 – Installation und Probe
+# KI-Ablage 0.6.4 – Installation und Probe
 
 Voraussetzung: DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.2-0016.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.4-0018.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator ganz unten festlegen, wer die App außer den Administratoren benutzen darf.
 
@@ -16,7 +16,7 @@ Voraussetzung: DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst.
 ## Sofortmeldung statt regelmäßiger Prüfung
 Der Paketbenutzer `KIAblage` braucht Leserecht auf den Ordner. Der Selbsttest nennt den ersten Ordner, an dem es fehlt.
 - **Teamordner:** Systemsteuerung → Freigegebener Ordner → Bearbeiten → Berechtigungen → „Interner Systembenutzer“ → `KIAblage` auf „Nur Lesen“.
-- **Meine Ablage:** Das Recht ist auf `homes`, den Benutzerordner und `Drive` nötig. Ob DSM das zulässt, ist noch nicht erprobt.
+- **Meine Ablage:** `KIAblage` unter Freigegebener Ordner → `homes` ebenso auf „Nur Lesen“ setzen. Die Ordner darunter erben das Recht normalerweise. Damit kann die App alle Benutzerordner lesen.
 
 Danach „Jetzt prüfen“ klicken. Ohne das Recht gilt der Abstand aus den Einstellungen. Dann muss die App jedes Mal alle Unterordner durchsehen. Mit dem Recht liest sie nur Ordner neu, in denen sich etwas geändert hat, und einmal am Tag zur Sicherheit alle. Gerade beim Fotoordner lohnt sich das.
 
