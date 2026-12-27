@@ -11,6 +11,7 @@ import threading
 from .drive import Drive, DriveError, find_dsm, is_dir
 from .engine import by_year
 from .haiku import Haiku, HaikuBad, HaikuPause
+from . import privtest
 from .hub import is_admin
 
 
@@ -160,6 +161,9 @@ class App:
             raise ValueError("Bitte den Root-Ordner zuerst speichern.")
         return dict(steps=e.selftest(b["root"]))
 
+    def privtest(self, e, user, b):
+        return dict(report=privtest.report(e.drive()))
+
     def scan(self, e, user, b):
         e.rescan()
         return {}
@@ -171,7 +175,7 @@ class App:
 
 
 COMMANDS = {"state", "access", "password", "forget", "save", "testkey", "browse", "undo", "redo", "isdoc",
-            "redoall", "selftest", "scan", "restore"}
+            "redoall", "selftest", "privtest", "scan", "restore"}
 
 
 def answer(app, msg):

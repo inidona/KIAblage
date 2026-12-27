@@ -337,6 +337,14 @@ class T(unittest.TestCase):
         os.rename(k + "2", k); c = Config(p); self.assertEqual((c["api_key"], c["budget"]), ("sk-abc", 9)); c.update(password=""); self.assertEqual((Config(p)["password"], Config(p)["api_key"]), ("", "sk-abc"))
         d = json.loads(raw()); d["password"] = d["api_key"]; Path(p).write_text(json.dumps(d), encoding="utf-8"); self.assertEqual(Config(p)["password"], "")
 
+    def test_privilege_report(self):
+        from ki_ablage import privtest
+        os.makedirs(self.dir + "/p"); Path(self.dir + "/p/config").write_text(json.dumps({"a.js": {"SYNO.X": {"grantPrivilege": "local", "title": "t"}, "Fremd.App": {"grantPrivilege": "geheim"}}}))
+        n = len(self.w.calls); r = privtest.report(self.e.drive(), (self.dir + "/p/config",))
+        for x in ('grantPrivilege = "local" (1x, z. B. SYNO.X)', "AppPrivilege: KIAblage.PrivTest = true", "AppPrivilege: KIAblage.AppInstance = fehlt", "SYNO.Core.AppPriv.App v1-2", "nicht möglich: DSM-Fehler 103"): self.assertIn(x, r)
+        for x in ("geheim", "SYNO.Fremd"): self.assertNotIn(x, r)
+        self.assertFalse([m for _, m in self.w.calls[n:] if m not in ("query", "login", "get", "list")])
+
     def test_drive_outage(self):
         from ki_ablage import drive
         old = drive.RETRY; drive.RETRY = (0, 0); self.addCleanup(setattr, drive, "RETRY", old)

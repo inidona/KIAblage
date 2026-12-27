@@ -134,7 +134,10 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 <section class="view" data-v="test"><h1>Selbsttest</h1>
 <div class="bar"><button id="self" class="p">Selbsttest starten</button><button id="restore">Datenbank aus Sicherung einlesen</button></div>
 <p class="soft">Spielt mit einer kleinen Testdatei alle Drive-Schritte durch. Haiku wird nicht benutzt.</p>
-<div class="tbl gap" id="stepbox" hidden><table><thead><tr><th>Schritt</th><th>Ergebnis</th></tr></thead><tbody id="steps" aria-live="polite"></tbody></table></div></section>
+<div class="tbl gap" id="stepbox" hidden><table><thead><tr><th>Schritt</th><th>Ergebnis</th></tr></thead><tbody id="steps" aria-live="polite"></tbody></table></div>
+<div class="card gap"><h2>Rechtetest (nur Testversion)</h2><div class="body"><p class="soft">Prüft, ob DSM regeln kann, wer die KI-Ablage benutzen darf. Liest nur und ändert nichts. Der Bericht enthält keine Benutzernamen.</p>
+<div class="bar"><button type="button" id="priv">Rechtetest starten</button><button type="button" id="privcopy" hidden>Bericht kopieren</button></div>
+<label for="privout" class="soft" id="privl" hidden>Bericht</label><textarea id="privout" rows="16" readonly hidden></textarea></div></div></section>
 
 <section class="view" data-v="acc"><h1>Berechtigungen</h1><form id="acc" class="card"><h2>Wer darf die KI-Ablage benutzen?</h2><div class="body">
 <p class="soft">Nur für Administratoren sichtbar. Administratoren dürfen die App immer benutzen.</p>
@@ -236,7 +239,9 @@ $('take').onclick=()=>{if(!roots.some(r=>r.path==path)){roots.push({path,target:
 $('self').onclick=e=>busy(e.target,async()=>{const s=await api('state');if(!s.config.roots.length)throw Error('Bitte zuerst einen Root-Ordner speichern.');$('stepbox').hidden=false;$('steps').replaceChildren(blank(2,'Läuft …'));
  try{const r=await api('selftest',{root:s.config.roots[0].path});$('steps').replaceChildren(...r.steps.map(x=>{const i=el('tr'),l=el('td',x.title);if(x.info)l.append(el('div',x.info,'soft'));i.append(l,el('td',x.ok?'In Ordnung':x.optional?'Nicht aktiv':'Fehlgeschlagen','s '+(x.ok?'ok':x.optional?'soft':'bad')));return i}))}catch(x){$('stepbox').hidden=true;throw x}});
 $('restore').onclick=async e=>{if(await ask('Die aktuelle Datenbank wird durch die Sicherung ersetzt. Fortfahren?'))busy(e.target,async()=>{await api('restore');await load();msg('Sicherung eingelesen')})};
-$('copy').onclick=async()=>{const t=logs.map(logText).join('\n');try{await navigator.clipboard.writeText(t);return msg('Kopiert')}catch(e){}
+$('priv').onclick=e=>busy(e.target,async()=>{$('privout').value=(await api('privtest')).report;$('privout').hidden=$('privcopy').hidden=$('privl').hidden=false});$('privcopy').onclick=()=>copyText($('privout').value);
+$('copy').onclick=()=>copyText(logs.map(logText).join('\n'));
+async function copyText(t){try{await navigator.clipboard.writeText(t);return msg('Kopiert')}catch(e){}
  const a=el('textarea',t);a.style.position='fixed';a.style.opacity=0;document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();msg(ok?'Kopiert':'Kopieren nicht möglich, bitte von Hand markieren')};
 const first=location.hash.slice(1);show('start');load().then(()=>show(first||'start')).catch(e=>gate(e.message));
 </script></body></html>

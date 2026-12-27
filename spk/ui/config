@@ -8,12 +8,31 @@
       "allUsers": true,
       "allowMultiInstance": false,
       "appWindow": "KIAblage.AppWindow",
-      "depend": ["KIAblage.AppWindow"]
+      "depend": [
+        "KIAblage.AppWindow"
+      ]
     },
     "KIAblage.AppWindow": {
       "type": "lib",
       "title": "KI-Ablage",
       "icon": "images/icon_{0}.png"
+    }
+  },
+  "privtest.js": {
+    "KIAblage.PrivTest": {
+      "type": "app",
+      "title": "KI-Ablage Rechtetest",
+      "desc": "Nur zum Testen der DSM-Berechtigungen",
+      "icon": "images/icon_{0}.png",
+      "allUsers": true,
+      "allowMultiInstance": false,
+      "configablePrivilege": true,
+      "grantPrivilege": "all",
+      "advanceGrantPrivilege": true,
+      "appWindow": "KIAblage.AppWindow",
+      "depend": [
+        "KIAblage.AppWindow"
+      ]
     }
   }
 }

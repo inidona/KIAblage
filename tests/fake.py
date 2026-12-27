@@ -59,7 +59,7 @@ def drive_api(w, p, fname, up):
     api, m = p["api"], p["method"]
     w.calls.append((api, m))
     if api == "SYNO.API.Info":
-        return {"SYNO.API.Auth": {}}
+        return {"SYNO.API.Auth": {}, "SYNO.Core.AppPriv.App": dict(minVersion=1, maxVersion=2)}
     if api == "SYNO.API.Auth":
         if m == "logout":
             return {}
@@ -70,6 +70,10 @@ def drive_api(w, p, fname, up):
         return {"sid": s}
     if p.get("_sid") not in w.sids:
         raise Err(119)
+    if api == "SYNO.Core.Desktop.Initdata":
+        return {"AppPrivilege": {"KIAblage.PrivTest": True, "SYNO.Fremd": True}, "Session": {"user": "geheimer-name"}}
+    if api == "SYNO.Core.AppPriv.App":
+        raise Err(105 if not w.admin else 103)
     if w.down.get(m, 0) > 0:
         w.down[m] -= 1
         raise Err(102)
