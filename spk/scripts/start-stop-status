@@ -1,6 +1,7 @@
 #!/bin/sh
 VAR="${SYNOPKG_PKGVAR:-/var/packages/KIAblage/var}"
 DEST="${SYNOPKG_PKGDEST:-/var/packages/KIAblage/target}"
+HOME_DIR="${SYNOPKG_PKGHOME:-/var/packages/KIAblage/home}"
 PID="$VAR/daemon.pid"
 LOG="$VAR/daemon.log"
 
@@ -15,6 +16,13 @@ case "$1" in
         [ -f "$LOG" ] && tail -n 2000 "$LOG" > "$LOG.old" && rm -f "$LOG"
         cd "$DEST" || exit 1
         umask 077
+        # Der Schluessel fuer die Zugangsdaten liegt getrennt von den Einstellungen.
+        if [ -f "$VAR/secret.key" ] || [ ! -d "$HOME_DIR" ] || [ ! -w "$HOME_DIR" ]; then
+            KI_ABLAGE_KEY="$VAR/secret.key"
+        else
+            KI_ABLAGE_KEY="$HOME_DIR/secret.key"
+        fi
+        export KI_ABLAGE_KEY
         PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$DEST/lib" nohup python3 -m ki_ablage "$VAR" >> "$LOG" 2>&1 < /dev/null &
         echo $! > "$PID"
         sleep 2

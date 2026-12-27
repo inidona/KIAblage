@@ -37,14 +37,18 @@ Liegt ein Bild direkt im Root-Ordner, prüft die App auf der NAS, ob es ein Doku
 - **Nicht eindeutig:** geht ebenfalls an Haiku. Sagt Haiku „kein Dokument“, bleibt das Foto unverändert liegen.
 - **Normales Foto:** bleibt liegen und verlässt die NAS nicht. Soll es doch einsortiert werden: unter „Dokumente“ auswählen und „Ist ein Dokument“ klicken. Das geht auch mit mehreren auf einmal.
 
-Ein Foto wird eine PDF. Mehrere Seiten werden nicht zusammengefügt.
+Fotografierst du mehrere Seiten kurz nacheinander, verbindet die App sie zu einer PDF. Im Zweifel bleiben sie getrennt. Neue Fotos kommen erst nach 90 Sekunden dran, damit alle Seiten da sind.
+
+Ränder um das Blatt schneidet die App weg und zieht es gerade. Erkennt sie das Blatt nicht sicher, bleibt das Bild, wie es ist.
+
+**Eigener Fotoordner:** Trage unter „Root-Ordner“ den Fotoordner und den Dokumentenordner ein und wähle beim Fotoordner unter „Dokumente kommen nach“ den Dokumentenordner. Dann wandern nur Dokumente hinüber, auch aus neuen Unterordnern. Das Originalfoto liegt danach in `_Backup` im Fotoordner. Ein gemeinsamer Ordner ist nur auswählbar, wenn er in der Drive-Adminkonsole als Teamordner aktiviert ist.
 
 ## Steuerordner
-Bei der Struktur „Jahr / Dokumentart / Thema“ kommt von jedem steuerlich relevanten Dokument eine Kopie nach `JJJJ/Steuer`, sortiert nach Steuerjahr. Das Original bleibt am normalen Platz. Kopien passen sich nicht an, wenn du das Original später bearbeitest. Nicht mehr passende Kopien liegen in `_Backup/Alte Steuerkopien`.
+Bei der Struktur „Jahr / Dokumentart / Thema“ kommt von jedem steuerlich relevanten Dokument eine Kopie nach `JJJJ/Steuer`, sortiert nach Steuerjahr. Das Original bleibt am normalen Platz. Als Steuerbeleg zählen z. B. Handwerkerrechnungen, Spenden und Lohnsteuerbescheinigungen, nicht aber Arztrechnungen. Früher falsch markierte Dokumente korrigiert „Neu einsortieren“ (liest sie neu aus, kostet etwas). Kopien passen sich nicht an, wenn du das Original später bearbeitest. Nicht mehr passende Kopien liegen in `_Backup/Alte Steuerkopien`.
 
 ## Gut zu wissen
 - Ein eigener DSM-Port wird meist erkannt. Sonst als `"dsm_port": 1234` in `/var/packages/KIAblage/var/global.json` eintragen und das Paket neu starten.
-- DSM-Passwort und API-Key jedes Benutzers liegen unverschlüsselt auf der NAS. Lesen können sie nur die App und root. Beim Deinstallieren werden sie gelöscht.
+- DSM-Passwort und API-Key jedes Benutzers liegen verschlüsselt auf der NAS, der Schlüssel in einem anderen Verzeichnis. Eine kopierte Einstellungsdatei allein verrät also nichts. Wer Root-Zugriff auf die NAS hat, kommt aber an beides, weil die App ohne dich arbeiten muss. Beim Deinstallieren wird beides gelöscht. Ältere Sicherungen oder Snapshots der NAS können Passwort und Key noch im Klartext enthalten.
 - Einen Teamordner kann nur ein Benutzer verwalten, und nur er sieht dort die Labels.
 - Bei langen PDFs liest Haiku zum Einordnen die ersten 15 Seiten, bei Textdateien die ersten 60.000 Zeichen. Durchsuchbar werden bis zu 60 Scan-Seiten.
 - Verarbeitete Dokumente bleiben dauerhaft in der Liste, das Protokoll behält die letzten 2.000 Einträge. Beides lässt sich durchsuchen und filtern.

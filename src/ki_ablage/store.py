@@ -6,9 +6,12 @@ import tempfile
 import threading
 import time
 
+from . import vault
+
+SECRET = ("api_key", "password", "device_id")  # stehen nur verschluesselt in der Datei, dort als {"sealed": ...}
 DEFAULTS = {"api_key": "", "user": "", "password": "", "device_id": "", "roots": [],
             "exclude": ["Privat"], "budget": 5.0, "rename": True, "text_layer": True, "active": False,
-            "db_backup": True, "interval": 5, "photos": True}
+            "db_backup": True, "interval": 5, "photos": True, "crop": True, "merge": True}
 
 TABLES = {"files": "id,root,parent,name,status,note,data,tries,retry,updated",
           "examples": "file_id,root,folder,source,facts,updated", "roots": "path,since", "cost": "month,usd"}
@@ -21,10 +24,20 @@ class Config:
     def __init__(self, path, defaults=DEFAULTS):
         self.path = path
         self.lock = threading.Lock()
-        self.data = dict(defaults)
+        self.data, self.unread = dict(defaults), {}
+        self.key_file = os.environ.get("KI_ABLAGE_KEY") or os.path.join(os.path.dirname(path), "secret.key")
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
                 self.data.update(json.load(f))
+            plain = [k for k in SECRET if self.data.get(k) and isinstance(self.data[k], str)]
+            for k in SECRET:
+                v = self.data.get(k)
+                if isinstance(v, dict):
+                    self.data[k] = vault.unseal(vault.load_key(self.key_file), k, v["sealed"])
+                    if self.data[k] is None:  # Schluessel fehlt: Wert aufheben, bis ein neuer gespeichert wird
+                        self.data[k], self.unread[k] = "", v
+            if plain:  # aus einer Version vor 0.6.0
+                self.update()
 
     def __getitem__(self, k):
         return self.data[k]
@@ -32,12 +45,19 @@ class Config:
     def update(self, **kw):
         with self.lock:
             new = dict(self.data, **kw)
+            unread = {k: v for k, v in self.unread.items() if k not in kw}
+            disk = dict(new, **unread)
+            for k in SECRET:
+                if new.get(k):
+                    disk[k] = {"sealed": vault.seal(vault.load_key(self.key_file, create=True), k, new[k])}
             tmp = self.path + ".tmp"
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(new, f, ensure_ascii=False, indent=1)
+                json.dump(disk, f, ensure_ascii=False, indent=1)
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(tmp, self.path)
-            self.data = new
+            self.data, self.unread = new, unread
 
 
 class Store:

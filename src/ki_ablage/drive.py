@@ -16,6 +16,8 @@ import uuid
 
 LABEL_COLORS = {"rot": "#FA8282", "gruen": "#94BF13", "blau": "#499DF2", "grau": "#A0A5AA"}
 SESSION_CODES = {105, 106, 107, 119}
+MISSING_API = {102}  # so antwortet DSM, solange das Paket Drive angehalten ist
+RETRY = (2, 5)  # Sekunden vor dem zweiten und dritten Versuch, nur bei lesenden Aufrufen
 LOGIN_ERRORS = {
     400: "Benutzername oder Passwort ist falsch.",
     401: "Das Konto ist deaktiviert.",
@@ -31,9 +33,11 @@ LOGIN_ERRORS = {
 
 
 class DriveError(Exception):
-    def __init__(self, message, code=None):
+    """login: Anmeldung abgelehnt. down: Drive oder DSM antwortet gerade nicht. Sonst liegt es am einzelnen Aufruf."""
+
+    def __init__(self, message, code=None, login=False, down=False):
         super().__init__(message)
-        self.code = code
+        self.code, self.login, self.down = code, login, down
 
 
 def _local_ssl():
@@ -77,7 +81,7 @@ def find_dsm(extra=None):
         except (OSError, ValueError):
             continue
     raise DriveError("DSM antwortet auf dieser NAS nicht. Nutzt du einen eigenen DSM-Port? "
-                     "Dann trage ihn als \"dsm_port\" in die Datei config.json ein.")
+                     "Dann trage ihn als \"dsm_port\" in die Datei global.json ein.", down=True)
 
 
 def is_dir(item):
@@ -131,9 +135,9 @@ class Drive:
             with _opener.open(req, timeout=timeout) as r:
                 content, rtype = r.read(), r.headers.get("Content-Type", "")
         except urllib.error.HTTPError as e:
-            raise DriveError("DSM antwortet mit HTTP-Fehler %d." % e.code, e.code)
+            raise DriveError("DSM antwortet mit HTTP-Fehler %d." % e.code, e.code, down=e.code >= 500)
         except (OSError, socket.timeout) as e:
-            raise DriveError("DSM ist nicht erreichbar: %s" % e)
+            raise DriveError("DSM ist nicht erreichbar: %s" % e, down=True)
         if raw and "json" not in rtype:
             return content
         try:
@@ -147,7 +151,7 @@ class Drive:
         if not res.get("success"):
             err = res.get("error") or {}
             raise DriveError("DSM-Fehler %s: %s" % (err.get("code"), json.dumps(err, ensure_ascii=False)[:300]),
-                             err.get("code"))
+                             err.get("code"), down=err.get("code") in MISSING_API)
         return res.get("data") or {}
 
     def login(self):
@@ -161,7 +165,7 @@ class Drive:
             data = self._http("POST", "entry.cgi", form=form, timeout=30)
         except DriveError as e:
             if e.code in LOGIN_ERRORS:
-                raise DriveError(LOGIN_ERRORS[e.code], e.code)
+                raise DriveError(LOGIN_ERRORS[e.code], e.code, login=True)
             raise
         self.sid = data.get("sid")
         self.device_id = data.get("did") or data.get("device_id") or self.device_id
@@ -180,6 +184,19 @@ class Drive:
             self.sid = None
 
     def call(self, verb, params, endpoint="entry.cgi", **kw):
+        """Lesende Aufrufe wiederholt die App bei einem kurzen Ausfall selbst.
+
+        Aenderungen nie blind: Sie koennten angekommen sein. Das klaert der naechste Durchlauf anhand des Stands.
+        """
+        for wait in (RETRY if verb == "GET" else ()) + (None,):
+            try:
+                return self._call(verb, params, endpoint, **kw)
+            except DriveError as e:
+                if not e.down or wait is None:
+                    raise
+            time.sleep(wait)
+
+    def _call(self, verb, params, endpoint, **kw):
         with self._lock:
             for attempt in (0, 1):
                 if not self.sid:

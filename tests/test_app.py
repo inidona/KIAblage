@@ -1,11 +1,12 @@
-import io, json, os, shutil, sys, tempfile, time, unittest
+import functools, io, json, os, shutil, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.dirname(__file__))
 import fake
-from ki_ablage import haiku, doctext, hub, watch, web
+from ki_ablage import engine, haiku, doctext, hub, watch, web
 from ki_ablage.drive import DriveError
 from ki_ablage.engine import Engine, tax_labels
 from ki_ablage.store import Config, Store
 from ki_ablage.haiku import HaikuPause
+from pathlib import Path
 from pypdf import PdfReader, PdfWriter
 
 R = "/mydrive/KI-Test"
@@ -24,7 +25,7 @@ class T(unittest.TestCase):
     def setUp(self):
         self.w = fake.World(); self.port = fake.start(self.w); self.dir = tempfile.mkdtemp()
         haiku.BASE = "http://127.0.0.1:%d" % self.port
-        self.w.add(R); self.new()
+        engine.PHOTO_WAIT = 0; self.w.add(R); self.new()
         self.cfg.update(api_key="sk-gut", user="u", password="geheim", active=True,
                         roots=[dict(path=R, new_folders=True, layout="frei")])
 
@@ -33,7 +34,7 @@ class T(unittest.TestCase):
 
     def tearDown(self): shutil.rmtree(self.dir)
 
-    def paths(self): return {k[len(R) + 1:]: v for k, v in self.w.tree().items()}
+    def paths(self): return {k[len(R) + 1:]: v for k, v in self.w.tree().items() if k.startswith(R + "/")}
 
     def test_sort_tax_and_same_sweep_folder(self):
         self.w.add(R + "/a.txt", doc(sender="PVS", provider="Dr. Müller", sender_is_intermediary=True, subject="Zahnbehandlung", tax_category="Gesundheit", tags=["Arzt"]))
@@ -202,7 +203,9 @@ class T(unittest.TestCase):
         self.e.sweep(); self.assertEqual(self.st.get(i)["status"], "Von dir abgelegt"); self.assertEqual(len(self.paths()), 1)
         self.e.copy_retry.clear(); self.e.sweep(); self.assertEqual(set(self.paths()), {"2025/Bescheide/Haus/u.txt", "2025/Steuer/u.txt"})
 
-    def picture(self, kind, fmt="JPEG"):
+    @staticmethod
+    @functools.lru_cache(None)
+    def picture(kind, fmt="JPEG"):
         from PIL import Image, ImageDraw, ImageFilter
         import io, random
         r = random.Random(3)
@@ -289,6 +292,85 @@ class T(unittest.TestCase):
             late = [x for x in seen if x > 180]
             self.assertTrue(late and late[0] < 600, (ok, seen))
             if ok: self.assertLess(len(seen), 6)  # und danach ist Ruhe
+
+    def pages(self, n=3):
+        return [self.w.add(R + "/IMG_%d.jpg" % i, self.picture("beleg") + b"\0" * i) for i in range(n)]
+
+    def test_photos_of_one_document(self):
+        from pypdf import PdfReader
+        import io
+        self.cfg.update(roots=[dict(path=R, new_folders=True)]); self.w.groups = [[1, 0], [2]]; ids = self.pages(); self.w.add(R + "/IMG_9.jpg", self.picture("foto"))
+        self.e.sweep(); self.e.sweep(); p = self.paths(); docs = sorted(x for x in p if x.startswith("2026/Rechnungen/"))
+        n = [len(PdfReader(io.BytesIO(self.w.items[self.w.find(R + "/" + x)]["data"])).pages) for x in docs]
+        self.assertEqual(sorted(n), [1, 2]); self.assertEqual(len([x for x in p if x.startswith("_Backup/")]), 3); self.assertIn("IMG_9.jpg", p)
+        self.assertEqual([len([c for c in b["messages"][0]["content"] if c["type"] == "image"]) for b in self.w.haiku if "is_document" in b["output_config"]["format"]["schema"]["properties"]], [2, 1])
+        self.assertEqual([self.st.get(i) for i in ids], [None] * 3); k = len(self.w.haiku); self.e.sweep(); self.assertEqual((len(self.w.haiku), self.paths()), (k, p))
+        self.cfg.update(merge=False); self.w.groups = [[0, 1, 2]]; self.pages(); self.e.sweep(); self.assertEqual(len([x for x in self.paths() if x.startswith("2026/Rechnungen/")]), 5)
+
+    def test_crop(self):
+        from ki_ablage import photo
+        from PIL import Image
+        im = photo.load(self.picture("beleg")); out = photo.crop(im)  # Blatt von 70,60 bis 830,1140 auf braunem Tisch
+        self.assertLess(abs(out.width - 760), 40); self.assertLess(abs(out.height - 1080), 40)
+        edge = [out.getpixel((x, y))[2] for x in (12, out.width - 12) for y in range(20, out.height - 20, 50)]; self.assertGreater(sorted(edge)[len(edge) // 10], 180)
+        for same in (photo.load(self.picture("foto")), Image.new("RGB", (900, 1200), "white")): self.assertEqual(photo.crop(same).size, same.size)
+
+    def test_photo_pages_interrupted_anywhere(self):
+        for call in ("move", "upload", "download", "create"):
+            for n in range(1, 5):
+                self.setUp(); self.cfg.update(roots=[dict(path=R, new_folders=True)]); self.w.groups = [[0, 1, 2]]; self.pages(); self.w.fail_at = {call: n}
+                for _ in range(6): self.e.sweep(); self.st.q("UPDATE files SET retry=0"); self.new()
+                p = self.paths(); self.assertEqual(len([x for x in p if x.startswith("2026/Rechnungen/")]), 1, (call, n, p)); self.assertEqual(len([x for x in p if x.startswith("_Backup/")]), 3, (call, n, p)); self.assertFalse([x for x in p if "/" not in x], (call, n, p))
+
+    def test_photos_wait_for_the_rest(self):
+        self.cfg.update(roots=[dict(path=R, new_folders=True)]); engine.PHOTO_WAIT = 90; self.pages(1); due = self.e.sweep()
+        self.assertTrue(80 < due - time.time() <= 90); self.assertEqual(len(self.w.haiku), 0)
+
+    def test_secrets_are_encrypted(self):
+        p, k = self.dir + "/c/config.json", self.dir + "/k/secret.key"; os.makedirs(self.dir + "/c"); os.makedirs(self.dir + "/k"); raw = lambda: Path(p).read_text(encoding="utf-8")
+        os.environ["KI_ABLAGE_KEY"] = k; self.addCleanup(os.environ.pop, "KI_ABLAGE_KEY", None); val = dict(password="geheim-ä€" * 9, api_key="sk-abc", device_id="did-1")
+        with open(p, "w", encoding="utf-8") as f: json.dump(dict(val, user="chef", budget=7), f)
+        c = Config(p); self.assertEqual({x: c[x] for x in val}, val); self.assertFalse([v for v in val.values() if v in raw()]); self.assertIn("chef", raw())
+        self.assertEqual((os.stat(k).st_mode & 0o777, os.stat(p).st_mode & 0o777), (0o600, 0o600)); c.update(budget=8); self.assertEqual({x: Config(p)[x] for x in val}, val)
+        c.update(password="v1:sieht so aus"); self.assertEqual(Config(p)["password"], "v1:sieht so aus")
+        os.rename(k, k + "2"); c = Config(p); self.assertEqual((c["password"], c["api_key"], c["budget"]), ("", "", 8)); c.update(budget=9); self.assertFalse(os.path.exists(k))
+        os.rename(k + "2", k); c = Config(p); self.assertEqual((c["api_key"], c["budget"]), ("sk-abc", 9)); c.update(password=""); self.assertEqual((Config(p)["password"], Config(p)["api_key"]), ("", "sk-abc"))
+        d = json.loads(raw()); d["password"] = d["api_key"]; Path(p).write_text(json.dumps(d), encoding="utf-8"); self.assertEqual(Config(p)["password"], "")
+
+    def test_drive_outage(self):
+        from ki_ablage import drive
+        old = drive.RETRY; drive.RETRY = (0, 0); self.addCleanup(setattr, drive, "RETRY", old)
+        i = self.w.add(R + "/a.txt", doc(provider="Muster", subject="Strom")); self.w.add(R + "/b.txt", doc(provider="Beispiel", subject="Strom"))
+        self.w.down = {"download": 2}; self.e.sweep(); self.assertEqual(len(self.paths()), 2); self.assertFalse([x for x in self.paths() if "/" not in x])  # kurzer Ausfall faellt nicht auf
+        c = self.w.add(R + "/c.txt", doc(provider="Dritte", subject="Strom")); self.w.down = {"download": 99}
+        for _ in range(7):
+            with self.assertRaises(DriveError) as x: self.e.sweep()
+            self.assertTrue(x.exception.down)
+        self.assertEqual((self.st.get(c)["status"], self.st.get(c)["tries"]), ("Offen", 0)); self.w.down = {}; self.e.sweep(); self.assertEqual(self.st.get(c)["status"], "Einsortiert")
+
+    def test_single_bad_file_does_not_stop_the_rest(self):
+        a = self.w.add(R + "/a.txt", doc(provider="Muster", subject="Strom")); b = self.w.add(R + "/b.txt", doc(provider="Beispiel", subject="Strom")); self.w.bad = {a}
+        for _ in range(6): self.e.sweep(); self.st.q("UPDATE files SET retry=0")
+        self.assertEqual((self.st.get(a)["status"], self.st.get(b)["status"]), ("Fehler", "Einsortiert"))
+        self.w.bad = set(); self.e.sweep(); self.assertEqual(self.st.get(a)["status"], "Fehler")
+        self.st.q("UPDATE files SET updated=? WHERE id=?", time.time() - 90000, a); self.e.sweep(); self.assertEqual(self.st.get(a)["status"], "Einsortiert")
+
+    def test_other_target(self):
+        F, i = "/mydrive/Fotos", dict(provider="Muster", subject="Strom", title="Rechnung"); self.w.add(F + "/2025/alt.jpg", self.picture("beleg"))
+        self.cfg.update(roots=[dict(path=R, new_folders=True), dict(path=F, target=R)]); self.w.groups = [[0, 1]]; self.e.sweep()
+        for n in "ab": self.w.add(F + "/Handy/%s.jpg" % n, self.picture("beleg"))
+        self.w.add(F + "/urlaub.jpg", self.picture("foto")); self.w.add(F + "/film.mp4", b"x"); self.w.add(F + "/r.txt", json.dumps(i).encode()); self.w.add(F + "/notiz.txt", json.dumps(dict(i, is_document=False)).encode())
+        self.e.sweep(); self.e.sweep(); p, q = self.paths(), {k[len(F) + 1:]: 1 for k in self.w.tree() if k.startswith(F + "/")}
+        m = time.strftime("_Backup/%Y-%m/"); self.assertEqual({x for x in q if "." in x}, {"2025/alt.jpg", "urlaub.jpg", "film.mp4", "notiz.txt", m + "a.jpg", m + "b.jpg", m + "r.txt"})
+        self.assertEqual(sorted(x for x in p if x.startswith("2026/Rechnungen/")), ["2026/Rechnungen/Haus/Strom/Muster Rechnung 2026-05-04.txt", "2026/Rechnungen/Haus/Strom/Stadtwerke Stromrechnung 2026-12-20.pdf"])
+        n = len(self.w.haiku); self.e.sweep(); self.assertEqual((n, p), (len(self.w.haiku), self.paths()))
+
+    def test_tax_needs_reason_and_new_rules_reread(self):
+        self.cfg.update(roots=[dict(path=R, new_folders=True)]); d = dict(provider="Kasse", subject="Strom", title="Bescheinigung", tax_category="Versicherung")
+        i = self.w.add(R + "/a.txt", json.dumps(d).encode()); self.w.add(R + "/b.txt", json.dumps(dict(d, title="Dach", tax_category="Handwerker", tax_reason="Lohnanteil")).encode()); self.e.sweep()
+        steuer = lambda: sorted(x for x in self.paths() if "/Steuer/" in x); self.assertEqual(len(steuer()), 2)
+        self.w.items[i]["data"] = json.dumps(dict(d, tax_reason="")).encode(); data = self.st.get(i)["data"]; data["rules"] = 1; self.st.put(i, data=data)
+        self.e.redo(i); self.e.sweep(); self.assertEqual(steuer(), ["2026/Steuer/Kasse Dach 2026-05-04.txt"]); self.assertFalse([l for l in self.paths()[[x for x in self.paths() if x.startswith("2026/R") and "Beschein" in x][0]] if "Steuer" in l])
 
     def test_photo_interrupted(self):
         self.cfg.update(roots=[dict(path=R, new_folders=True)])

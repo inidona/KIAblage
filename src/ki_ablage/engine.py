@@ -8,7 +8,7 @@ import time
 
 from . import doctext, photo, watch
 from .drive import Drive, DriveError, find_dsm, is_dir, item_id, item_mtime
-from .haiku import Haiku, HaikuBad, HaikuPause
+from .haiku import RULES_VERSION, Haiku, HaikuBad, HaikuPause
 
 INBOX, BACKUP = "_Inbox", "_Backup"
 CHECK, TAXCHECK = "Prüfen", "Steuerjahr prüfen"
@@ -21,6 +21,7 @@ JUNK = re.compile(r"^(~\$|\.|desktop\.ini$|thumbs\.db$)|\.(tmp|part|crdownload|l
 YEAR = re.compile(r"^(19|20)\d\d$")
 CLASSIFY_PAGES, OCR_PAGES, OCR_CHUNK, MAX_LABELS = 15, 60, 6, 60
 FAST, NIGHTLY = 60, 86400
+PHOTO_WAIT, BURST, PAGES = 90, 300, 12  # auf weitere Fotos warten, groesster Abstand und Seitenzahl eines Dokuments
 AGAIN = (60, 180, 600, 3600)  # Drive kennt neue Dateien oft erst nach der Sofortmeldung: noch einmal nachsehen
 
 
@@ -147,6 +148,10 @@ def similar(facts, examples, limit=12):
     return sorted(examples, key=score, reverse=True)[:limit]
 
 
+def is_image(f):
+    return f["name"].rsplit(".", 1)[-1].lower() in photo.IMAGES
+
+
 class Engine:
     def __init__(self, cfg, store, var, port=lambda: None, allowed=lambda: True):
         self.port, self.allowed = port, allowed
@@ -159,8 +164,10 @@ class Engine:
         self._watch_key = None
         self._logged_fields = False
         self.copy_retry = {}
-        self.walk_time = 0.0
+        self.walk_time, self.state_error = 0.0, None
         self.again = []
+        self.first_seen, self.arrival, self.sorted_images = {}, {}, {}
+        self.gone, self.plain_photos = set(), 0
         self.epoch = 0  # zaehlt Eingriffe aus der Oberflaeche, die eine laufende Dateiliste veralten lassen
 
     # -- Verbindungen ------------------------------------------------------
@@ -218,6 +225,9 @@ class Engine:
                 # Viele Ordner: seltener pruefen, um die NAS zu schonen. Die Arbeit an Dokumenten zaehlt nicht mit.
                 gap = NIGHTLY if self.watch_ok else max(60 * self.cfg["interval"], 20 * self.walk_time)
                 self.backup_db()
+                if self.state_error:
+                    self.store.log("Drive ist wieder erreichbar, es geht weiter")
+                    self.state_error = None
                 self.again = [t for t in self.again if t > time.time()]
                 next_at = min([time.time() + gap, soon or 9e18] + self.again)
                 self.state = "Bereit, nächste Prüfung um " + time.strftime("%H:%M", time.localtime(next_at))
@@ -226,10 +236,11 @@ class Engine:
                 self.store.log(str(e), "warnung")
                 next_at = self.pause_until = time.time() + e.wait
             except DriveError as e:
-                self.state = str(e)
-                self.store.log(str(e), "fehler")
+                if self.state_error != str(e):  # denselben Ausfall nur einmal melden
+                    self.store.log(str(e) + (" Neuer Versuch alle 2 Minuten." if e.down else ""), "warnung" if e.down else "fehler")
+                self.state = self.state_error = str(e)
                 # Falsche Zugangsdaten nicht staendig wiederholen, sonst sperrt DSM das Konto.
-                next_at = self.pause_until = time.time() + (6 * 3600 if e.code and 400 <= e.code <= 410 else 600)
+                next_at = self.pause_until = time.time() + (6 * 3600 if e.login else 600)
             except Exception as e:
                 self.state = "Interner Fehler: %r" % e
                 self.store.log(self.state, "fehler")
@@ -274,8 +285,12 @@ class Engine:
     def sweep(self):
         """Prueft alle Root-Ordner. Gibt zurueck, wann der naechste Blick noetig ist."""
         soon = None
-        for conf in list(self.cfg["roots"]):
-            root = conf["path"]
+        self.gone = set()
+        # Endgueltig Gescheitertes bekommt einmal am Tag eine neue Chance.
+        self.store.q("UPDATE files SET status='Offen', tries=4, retry=0 WHERE status='Fehler' AND updated<?", time.time() - NIGHTLY)
+        # Zuerst die Ordner, die nur Dokumente an einen anderen Root-Ordner abgeben.
+        for conf in sorted(self.cfg["roots"], key=lambda r: not self.target(r)):
+            root, source, began = conf["path"], self.target(conf), time.time()
             if excluded(root, self.cfg["exclude"]):
                 self.store.log("Root-Ordner ist zugleich ausgenommen: " + root, "warnung")
                 continue
@@ -292,7 +307,11 @@ class Engine:
                 for r in self.store.q("SELECT id FROM files WHERE root=? AND status='Offen'", root):
                     if r["id"] not in there:
                         self.store.q("DELETE FROM files WHERE id=?", r["id"])
+                self.note_arrivals(root, files)
             for f in files:
+                if source and time.time() - began > 300:  # grosser Fotoordner: zwischendurch Dokumente einsortieren
+                    soon = time.time() + 1
+                    break
                 with self.lock:
                     if not self.cfg["active"] or not self.allowed():
                         return None
@@ -301,10 +320,37 @@ class Engine:
                     due = self.handle(conf, f, files, dirs)
                 if due:
                     soon = min(soon or due, due)
+            if self.plain_photos:
+                self.store.log("%d normale Fotos in %s geprüft, sie bleiben liegen" % (self.plain_photos, root))
+                self.plain_photos = 0
         return soon
 
+    def target(self, conf):
+        """Root-Ordner, in den die Dokumente aus diesem Ordner wandern, oder None fuer den gleichen Ordner."""
+        for r in self.cfg["roots"]:
+            if r["path"] == conf.get("target") and r["path"] != conf["path"] and not r.get("target"):
+                return r["path"]
+        return None
+
+    def note_arrivals(self, root, files):
+        """Merkt sich, wann neue Bilder zuerst da waren. Zusammengehoerige Seiten kommen selten auf einen Schlag an."""
+        known = {r["id"] for r in self.store.q("SELECT id FROM files WHERE root=?", root)}
+        new = [f for f in files if is_image(f) and f["id"] not in known]
+        old, now = self.first_seen.get(root, {}), time.time()
+        self.first_seen[root] = {f["id"]: old.get(f["id"], now) for f in new}
+        self.sorted_images = {}
+        self.arrival = {}
+        for f in new:
+            self.arrival[f["parent"]] = max(self.arrival.get(f["parent"], 0), self.first_seen[root][f["id"]])
+
     def handle(self, conf, f, files, dirs):
-        root, rec = conf["path"], self.store.get(f["id"])
+        root, rec, source = conf["path"], self.store.get(f["id"]), self.target(conf)
+        if f["id"] in self.gone:  # Folgeseite eines Fotos, liegt schon im Backup
+            return None
+        if source and rec and rec["status"] != "Offen":
+            if (rec["parent"], rec["name"]) != (f["parent"], f["name"]):
+                self.store.put(f["id"], parent=f["parent"], name=f["name"])
+            return None
         if rec and rec["status"] == COPY and f["parent"] != root:  # Kopien werden nie ausgelesen oder einsortiert
             if (rec["parent"], rec["name"]) != (f["parent"], f["name"]):
                 self.store.put(f["id"], parent=f["parent"], name=f["name"])
@@ -330,7 +376,7 @@ class Engine:
             return None
         elif f["parent"] == root and self.pending_pdf(root, f):
             return None
-        elif f["parent"] == root + "/" + INBOX:
+        elif f["parent"] == root + "/" + INBOX and not source:
             self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Inbox",
                            note="Von dir hineingelegt")
             return None
@@ -339,13 +385,16 @@ class Engine:
             quiet = f["mtime"] + (600 if ext in OFFICE else FAST)
             if f["mtime"] <= time.time() < quiet:
                 return quiet
+            wait = self.arrival.get(f["parent"], 0) + PHOTO_WAIT
+            if is_image(f) and (source or f["parent"] == root) and time.time() < wait:
+                return wait
             rec = dict(data={}, tries=0)
             self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Offen", data={})
         self.state = "Arbeitet an " + f["name"]
         try:
             self.process(conf, f, rec["data"], files, dirs)
         except DriveError as e:
-            if e.code and 400 <= e.code <= 410:
+            if e.login or e.down:  # liegt nicht an dieser Datei
                 raise
             tries = rec["tries"] + 1
             self.store.log("%s: %s" % (f["name"], e), "fehler")
@@ -355,13 +404,14 @@ class Engine:
             retry = time.time() + 300 * tries
             self.store.put(f["id"], tries=tries, retry=retry, note=str(e))
             return retry
-        return None
+        rec = self.store.get(f["id"])
+        return rec["retry"] if rec and rec["status"] == "Offen" and rec["retry"] > time.time() else None
 
     def back_to_root(self, root, rec, f):
         """Zurueck im Root-Ordner heisst: bitte neu einsortieren. Bereits Ausgelesenes wird weiterverwendet."""
         have = self.drive().labels()
         self.drive().set_labels(f["id"], [have[l] for l in rec["data"].get("labels", []) if l in have], "delete")
-        data = {k: v for k, v in rec["data"].items() if k not in ("plan", "labels", "problem")}
+        data = self.fresh(rec["data"])
         data["from"] = {"parent": root, "name": f["name"]}
         self.store.forget(f["id"])
         self.store.put(f["id"], root=root, parent=root, name=f["name"], status="Offen", data=data, tries=0, retry=0,
@@ -395,7 +445,8 @@ class Engine:
 
         def save(**kw):
             self.store.put(fid, data=data, **kw)
-        content = None
+        content, source = None, self.target(conf)
+        moves = source or f["parent"] == root
         ext = f["name"].rsplit(".", 1)[-1].lower() if "." in f["name"] else ""
         if not ext and not data.get("ext") and "facts" not in data and "problem" not in data:
             content = self.drive().download(fid, f["name"])
@@ -403,28 +454,35 @@ class Engine:
                 data["ext"] = ".pdf"
         ext = ext or data.get("ext", "")[1:]
         if ext in photo.IMAGES and "facts" not in data and "problem" not in data:
-            content = content or self.drive().download(fid, f["name"])
-            image, why = self.look_at_photo(f, content, data)
-            if not image:
-                save(status=PHOTO, note=why, tries=0)
-                self.store.log("%s: %s" % (f["name"], why))
+            if moves:
+                images = self.photo_pages(conf, f, data, files, save)
+            else:
+                content = content or self.drive().download(fid, f["name"])
+                image, why = self.look_at_photo(f, content, data)
+                images = [image] if image else self.leave_photo(conf, f, data, why)
+            if not images:
                 return
         if ext not in READABLE and "problem" not in data:  # gar nicht erst herunterladen
             data["problem"] = "Dieses Dateiformat kann die App nicht lesen."
         if "facts" not in data and "problem" not in data:
             if self.store.cost() >= self.cfg["budget"]:
                 raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.cfg["budget"], 3600)
-            content = content or self.drive().download(fid, f["name"])
+            if ext not in photo.IMAGES:
+                content = content or self.drive().download(fid, f["name"])
             try:
                 if ext in photo.IMAGES:
-                    block, data["scan"] = Haiku.block("jpg", photo.to_jpeg(image)), False
+                    block, data["scan"] = [Haiku.block("jpg", photo.to_jpeg(i)) for i in images], False
                 else:
                     block, data["scan"] = self.prepare(f["name"] + data.get("ext", ""), content)
                 own = {CHECK, TAXCHECK}
                 tags = [l for l in self.drive().labels() if l not in own and not l.startswith("Steuer ")]
-                data["facts"] = self.haiku().extract(block, f["name"], tags[:MAX_LABELS])
+                data["facts"], data["rules"] = self.haiku().extract(block, f["name"], tags[:MAX_LABELS]), RULES_VERSION
+                if not data["facts"].get("tax_reason", "?").strip():  # ohne Begruendung kein Steuerbeleg
+                    data["facts"]["tax_category"] = "keine"
                 if not data["facts"]["is_document"] and ext in photo.IMAGES and not data.get("force"):
                     data.pop("facts")
+                    for page in data.pop("group", [])[1:]:
+                        self.store.put(page, status=PHOTO, note="Laut Haiku kein Dokument, bleibt liegen", data={})
                     save(status=PHOTO, note="Laut Haiku kein Dokument, bleibt liegen", tries=0)
                     self.store.log("%s: laut Haiku kein Dokument, bleibt liegen" % f["name"])
                     return
@@ -434,9 +492,12 @@ class Engine:
                 data["problem"] = str(e)
             save()
         facts = data.get("facts")
-        if ext in photo.IMAGES and facts and "problem" not in data and f["parent"] == root:
-            if not self.photo_to_pdf(root, f, data, save):
-                return
+        if source and "problem" in data:  # nur klare Dokumente wandern weiter
+            save(status="Übersprungen", note=data["problem"], tries=0)
+            return
+        if facts and "problem" not in data and (source or ext in photo.IMAGES and f["parent"] == root):
+            if not self.bring_over(root, source or root, f, data, save, files) or source:
+                return  # im Ziel geht es als eigenes Dokument weiter
             fid, content = f["id"], None
         if data.get("scan") and self.cfg["text_layer"] and "problem" not in data and "ocr" not in data:
             content = content or self.drive().download(fid, f["name"])
@@ -501,38 +562,147 @@ class Engine:
         self.store.q("UPDATE files SET status='Offen', tries=0, retry=0 WHERE status=? AND note NOT LIKE 'Normales Foto%' "
                      "AND note NOT LIKE 'Laut Haiku%'", PHOTO)
 
+    def leave_photo(self, conf, f, data, why):
+        """Kein Dokument: Das Bild bleibt, wo es ist."""
+        data = {k: v for k, v in data.items() if k != "group"}
+        self.store.put(f["id"], root=conf["path"], parent=f["parent"], name=f["name"], status=PHOTO, note=why, data=data, tries=0)
+        if self.target(conf) and why.startswith("Normales Foto"):  # ein Fotoordner wuerde das Protokoll fluten
+            self.plain_photos += 1
+        else:
+            self.store.log("%s: %s" % (f["name"], why))
+        return []
+
+    def photo_pages(self, conf, f, data, files, save):
+        """Alle Bilder des Dokuments, zu dem f gehoert, in Lesereihenfolge. Leer, wenn f gerade nicht dran ist."""
+        fid, here = f["id"], {x["id"]: x for x in files if x["parent"] == f["parent"]}
+        if "group" not in data and not self.find_pages(conf, f, data, files):
+            return []
+        lead = data["group"][0]
+        if lead != fid:
+            first = self.store.get(lead)
+            if first and first["status"] == "Offen" and lead in here:
+                return []  # die erste Seite nimmt diese hier mit
+            data["group"] = [fid]
+        data["group"] = [i for i in data["group"] if i in here]
+        save()
+        return [photo.load(self.drive().download(i, here[i]["name"])) for i in data["group"]]
+
+    def find_pages(self, conf, f, data, files):
+        """Sucht kurz nacheinander aufgenommene Dokumentfotos und laesst Haiku entscheiden, was zusammengehoert."""
+        root, parent = conf["path"], f["parent"]
+        if parent not in self.sorted_images:
+            self.sorted_images[parent] = sorted((x for x in files if x["parent"] == parent and is_image(x)),
+                                                key=lambda x: (x["mtime"], x["name"]))
+        row = self.sorted_images[parent]
+        at = first = last = next(i for i, x in enumerate(row) if x["id"] == f["id"])
+        if self.cfg["merge"]:
+            while last + 1 < len(row) and last - at < PAGES - 1 and row[last + 1]["mtime"] - row[last]["mtime"] <= BURST:
+                last += 1
+            while first and at - first < PAGES - 1 and row[first]["mtime"] - row[first - 1]["mtime"] <= BURST:
+                first -= 1
+        found = []
+        for x in row[first:last + 1]:
+            rec = self.store.get(x["id"])
+            info = data if x is f or x["id"] == f["id"] else rec["data"] if rec else {}
+            if x["id"] in self.gone or rec and (rec["status"] != "Offen" or {"facts", "problem", "group"} & set(rec["data"])):
+                continue
+            try:
+                if "taken" not in info:
+                    content = self.drive().download(x["id"], x["name"])
+                    image, why = self.look_at_photo(x, content, info)
+                    if not image:
+                        self.leave_photo(conf, x, info, why)
+                        if x["id"] == f["id"]:
+                            return False
+                        continue
+                    info["taken"] = photo.taken(content) or x["mtime"]
+                    info.setdefault("from", {"parent": parent, "name": x["name"]})
+                    self.store.put(x["id"], root=root, parent=parent, name=x["name"], status="Offen", data=info)
+            except DriveError as e:
+                if x["id"] == f["id"] or e.login or e.down:
+                    raise
+                # Ohne diese Seite waere das Dokument unvollstaendig: gemeinsam spaeter noch einmal.
+                tries = (rec["tries"] if rec else 0) + 1
+                self.store.log("%s: %s" % (x["name"], e), "fehler")
+                self.store.put(x["id"], root=root, parent=parent, name=x["name"], data=info, note=str(e), tries=tries,
+                               retry=time.time() + 300 * tries, status="Fehler" if tries >= 5 else "Offen")
+                if tries >= 5:
+                    continue
+                self.store.put(f["id"], data=data, retry=time.time() + 300 * tries)
+                return False
+            found.append((info["taken"], x["name"], x["id"], info))
+        found.sort(key=lambda x: x[:3])
+        burst = []
+        for x in found:
+            if burst and (x[0] - burst[-1][0] > BURST or len(burst) == PAGES):
+                if any(y[2] == f["id"] for y in burst):
+                    break
+                burst = []
+            burst.append(x)
+        groups = [[n] for n in range(len(burst))]
+        if len(burst) > 1:
+            if self.store.cost() >= self.cfg["budget"]:
+                raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.cfg["budget"], 3600)
+            try:
+                groups = self.haiku().group([(name, taken, photo.to_jpeg(photo.load(self.drive().download(i, name)), 1100))
+                                             for taken, name, i, _ in burst])
+            except HaikuBad as e:
+                self.store.log("Zusammengehörige Fotos nicht erkannt: %s" % e, "warnung")
+        for g in groups:
+            for n in g:
+                burst[n][3]["group"] = [burst[k][2] for k in g]
+                self.store.put(burst[n][2], data=burst[n][3])
+            if len(g) > 1:
+                self.store.log("%s: ein Dokument mit %d Seiten" % (", ".join(burst[n][1] for n in g), len(g)))
+        return True
+
     def pending_pdf(self, root, f):
-        """Gerade aus einem Foto erzeugt, aber wegen einer Unterbrechung noch nicht vermerkt?"""
-        for r in self.store.q("SELECT data FROM files WHERE root=? AND data LIKE '%\"pdf\"%'", root):
-            if json.loads(r["data"]).get("pdf") == f["name"]:
+        """Gerade hierher gebracht, aber wegen einer Unterbrechung noch nicht vermerkt?"""
+        for r in self.store.q("SELECT data FROM files WHERE data LIKE '%\"pdf\"%'"):
+            data = json.loads(r["data"])
+            if (data.get("pdf"), data.get("pdf_root")) == (f["name"], root):
                 return True
         return False
 
-    def photo_to_pdf(self, root, f, data, save):
-        """Legt neben dem Foto eine PDF an und das Foto ins Backup. f und data stehen danach fuer die PDF."""
-        d, old = self.drive(), f["id"]
+    def bring_over(self, root, target, f, data, save, files):
+        """Legt das Dokument in den Ziel-Root-Ordner, Fotos als PDF, und das Original ins Backup.
+
+        f und data stehen danach fuer das neue Dokument.
+        """
+        d, old, here = self.drive(), f["id"], {x["id"]: x for x in files if x["parent"] == f["parent"]}
+        pages = [here[i] for i in data.get("group", []) if i in here and i != old]
         done = self.store.q("SELECT id FROM files WHERE data LIKE ?", '%"photo_id": ' + json.dumps(old) + "%")
         if not done:
-            item = d.find(root, data["pdf"]) if data.get("pdf") else None
+            item = d.find(target, data["pdf"]) if data.get("pdf") else None
             if not item:
-                pdf = photo.to_pdf(photo.load(d.download(old, f["name"])))
-                name = self.free_name(root, os.path.splitext(f["name"])[0] + ".pdf")
-                data["pdf"] = name
+                stem, ext = os.path.splitext(f["name"])
+                content = d.download(old, f["name"])
+                if is_image(f):
+                    sheets = [photo.load(content)] + [photo.load(d.download(x["id"], x["name"])) for x in pages]
+                    content, ext = photo.to_pdf([photo.crop(i) for i in sheets] if self.cfg["crop"] else sheets), ".pdf"
+                name = self.free_name(target, stem + (ext or data.get("ext", "")))
+                data.update(pdf=name, pdf_root=target)
                 save()
-                d.upload(root, name, pdf, "autorename")
-                item = d.find(root, name)
-                if not item or d.download(item_id(item), name) != pdf:
-                    raise DriveError("Die PDF aus dem Foto ist nicht richtig angekommen, das Foto bleibt liegen.")
+                d.upload(target, name, content, "autorename")
+                item = d.find(target, name)
+                if not item or d.download(item_id(item), name) != content:
+                    raise DriveError("Das Dokument ist im Ziel nicht richtig angekommen, das Original bleibt liegen.")
             name = item["name"]
-            new = dict(facts=data["facts"], scan=True, photo=f["name"], photo_id=old, taken=f["mtime"])
-            new["from"] = {"parent": root, "name": name}
-            self.store.put(item_id(item), root=root, parent=root, name=name, status="Offen", data=new, tries=0, retry=0)
-        d.move(old, d.ensure_folder(root, BACKUP + "/" + time.strftime("%Y-%m")))
-        self.store.q("DELETE FROM files WHERE id=?", old)
-        if done:  # nach einer Unterbrechung: die PDF ist laengst eigenstaendig
+            new = dict(facts=data["facts"], rules=data.get("rules", 1), force=data.get("force", False), scan=is_image(f) or data.get("scan", False), photo=f["name"], photo_id=old,
+                       taken=data.get("taken") or f["mtime"])
+            new["from"] = {"parent": target, "name": name}
+            self.store.put(item_id(item), root=target, parent=target, name=name, status="Offen", data=new, tries=0, retry=0)
+        box = d.ensure_folder(root, BACKUP + "/" + time.strftime("%Y-%m"))
+        for x in pages + [f]:  # die erste Seite zuletzt: Sie weiss nach einem Abbruch, was noch fehlt
+            d.move(x["id"], box)
+            self.store.q("DELETE FROM files WHERE id=?", x["id"])
+            self.gone.add(x["id"])
+        if done:  # nach einer Unterbrechung: das Dokument ist laengst eigenstaendig
             return False
-        self.store.log("%s: Dokument erkannt und in eine PDF umgewandelt, Foto liegt im Backup" % f["name"])
-        f.update(id=item_id(item), name=name, mtime=item_mtime(item))
+        self.store.log("%s: %s%s, Original liegt im Backup" % (
+            f["name"], "Dokument erkannt und in eine PDF umgewandelt" if is_image(f) else "Dokument erkannt",
+            ", kommt nach " + target if target != root else ""))
+        f.update(id=item_id(item), name=name, mtime=item_mtime(item), parent=target)
         data.clear()
         data.update(new)
         return True
@@ -823,7 +993,7 @@ class Engine:
     # -- Sicherung der Datenbank -------------------------------------------
     def backup_db(self):
         """Einmal am Tag, nur in den eigenen Drive-Bereich: In Teamordnern koennten andere mitlesen."""
-        own = [r["path"] for r in self.cfg["roots"] if r["path"].split("/")[1] == "mydrive"]
+        own = [r["path"] for r in self.cfg["roots"] if r["path"].split("/")[1] == "mydrive" and not self.target(r)]
         stamp, today = os.path.join(self.var, "last_backup"), time.strftime("%Y-%m-%d")
         try:
             with open(stamp) as f:
@@ -853,13 +1023,19 @@ class Engine:
             raise DriveError("In den Root-Ordnern liegt keine Sicherung.")
 
     # -- Aktionen aus der Oberflaeche --------------------------------------
+    @staticmethod
+    def fresh(data):
+        """Was beim neuen Einsortieren weitergilt. Nach geaenderten Regeln wird auch neu ausgelesen."""
+        drop = {"plan", "labels", "problem"} | ({"facts"} if data.get("rules", 1) < RULES_VERSION else set())
+        return {k: v for k, v in data.items() if k not in drop}
+
     def redo(self, fid):
-        """Legt ein Dokument zurueck und entscheidet neu. Das Auslesen wird nicht noch einmal bezahlt."""
+        """Legt ein Dokument zurueck und entscheidet neu. Bezahltes Auslesen gilt weiter, solange die Regeln gleich sind."""
         with self.lock:
             if (self.store.get(fid) or {}).get("status") != "Rückgängig":
                 self.undo(fid, keep_copy=True)  # passt die Steuerkopie danach noch, bleibt sie liegen
             rec = self.store.get(fid)
-            data = {k: v for k, v in rec["data"].items() if k not in ("plan", "labels", "problem")}
+            data = self.fresh(rec["data"])
             data["from"] = {"parent": rec["parent"], "name": rec["name"]}
             self.store.put(fid, status="Offen", data=data, tries=0, retry=0, note="Wird neu einsortiert")
             self.epoch += 1

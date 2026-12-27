@@ -38,9 +38,11 @@ class App:
         where, args = like(b.get("q"), "name", "parent", "note")
         if b.get("status"):
             where, args = where + " AND status=?", args + [str(b["status"])]
+        elif not b.get("all"):  # ein Fotoordner wuerde die Liste mit normalen Fotos fuellen
+            where += " AND status NOT IN ('Foto','Übersprungen')"
         files = [dict(r) for r in s.q(cols + shown + where + " ORDER BY updated DESC LIMIT ?", *args, count(b, "limit", 200))]
         total = s.q("SELECT COUNT(*) n" + shown + where, *args)[0]["n"]
-        recent = [dict(r) for r in s.q(cols + shown + " ORDER BY updated DESC LIMIT 8")]
+        recent = [dict(r) for r in s.q(cols + shown + " AND status NOT IN ('Foto','Übersprungen') ORDER BY updated DESC LIMIT 8")]
         lwhere, largs = like(b.get("log_q"), "text")
         if b.get("level"):
             lwhere, largs = lwhere + " AND level=?", largs + [str(b["level"])]
@@ -49,7 +51,7 @@ class App:
         counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM files GROUP BY status")}
         admin = is_admin(user)
         return dict(config=dict(roots=[dict(r, layout="jahr" if by_year(r) else "frei") for r in c["roots"]], exclude=c["exclude"], budget=c["budget"], rename=c["rename"],
-                                text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"],
+                                text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"], crop=c["crop"], merge=c["merge"],
                                 has_password=bool(c["password"]), has_key=bool(c["api_key"])),
                     user=user, admin=dict(everyone=g["everyone"], users=g["users"]) if admin else None,
                     state=e.state, watch=e.watch_ok, cost=s.cost(), files=files, total=total, recent=recent, counts=counts,
@@ -87,18 +89,21 @@ class App:
             if ".." in parts or not (parts[0] == "mydrive" or parts[0] == "team-folders" and len(parts) > 1):
                 raise ValueError("Ungültiger Ordner: " + p)
             roots.append(dict(path=p, new_folders=bool(r.get("new_folders")),
-                              layout="frei" if r.get("layout") == "frei" else "jahr"))
+                              layout="frei" if r.get("layout") == "frei" else "jahr", target=str(r.get("target") or "")))
         for a in roots:
             for o in roots:
                 if a is not o and (o["path"] + "/").startswith(a["path"] + "/"):
                     raise ValueError("Root-Ordner dürfen nicht ineinander liegen: %s und %s" % (a["path"], o["path"]))
+        for a in roots:
+            if a["target"] and not any(o is not a and o["path"] == a["target"] and not o["target"] for o in roots):
+                raise ValueError("Das Ziel von %s muss ein anderer Root-Ordner sein, der selbst kein anderes Ziel hat." % a["path"])
         budget = float(b["budget"])
         if not 0 < budget <= 1000:
             raise ValueError("Das Monatsbudget muss zwischen 0 und 1000 $ liegen.")
         interval = int(b.get("interval", 5))
         if interval not in (5, 15, 60, 360, 1440):
             raise ValueError("Ungültiger Prüfabstand.")
-        new = dict(interval=interval, photos=bool(b.get("photos", True)), roots=roots, exclude=[str(x).strip() for x in b["exclude"] if str(x).strip()], budget=budget,
+        new = dict(interval=interval, photos=bool(b.get("photos", True)), crop=bool(b.get("crop", True)), merge=bool(b.get("merge", True)), roots=roots, exclude=[str(x).strip() for x in b["exclude"] if str(x).strip()], budget=budget,
                    rename=bool(b["rename"]), text_layer=bool(b["text_layer"]), db_backup=bool(b["db_backup"]),
                    active=bool(b["active"]))
         if b.get("api_key"):

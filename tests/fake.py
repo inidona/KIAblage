@@ -9,6 +9,8 @@ class World:
         self.items = {"1": dict(name="mydrive", dir=True, parent=None)}
         self.labels, self.on, self.n = {}, {}, 1
         self.sids, self.calls, self.haiku, self.fail = set(), [], [], {}
+        self.down, self.bad = {}, set()  # Drive angehalten / einzelne Dateien nicht lesbar
+        self.fail_at = {}  # der wievielte Aufruf scheitert
         self.admin, self.credit = True, True
         self.new_id_on_version = False
 
@@ -68,6 +70,15 @@ def drive_api(w, p, fname, up):
         return {"sid": s}
     if p.get("_sid") not in w.sids:
         raise Err(119)
+    if w.down.get(m, 0) > 0:
+        w.down[m] -= 1
+        raise Err(102)
+    if m == "download" and json.loads(p["files"])[0][3:] in w.bad:
+        raise Err(408)
+    if m in w.fail_at:
+        w.fail_at[m] -= 1
+        if w.fail_at[m] == 0:
+            raise Err(1099)
     if w.fail.get(m, 0) > 0:
         w.fail[m] -= 1
         raise Err(1000)
@@ -149,6 +160,9 @@ def haiku_api(w, b):
     w.haiku.append(b)
     props = b["output_config"]["format"]["schema"]["properties"]
     c = b["messages"][0]["content"]
+    if "documents" in props:
+        n = sum(x["type"] == "image" for x in c)
+        return {"documents": [dict(photos=[i + 1 for i in g]) for g in (getattr(w, "groups", None) or [[i] for i in range(n)])]}
     if "pages" in props:
         n = len(PdfReader(io.BytesIO(base64.b64decode(c[0]["source"]["data"]))).pages)
         return {"pages": [dict(page=i + 1, text="Größe Straße (Zählerstand) %d\nzweite Zeile" % (i + 1)) for i in range(n)]}

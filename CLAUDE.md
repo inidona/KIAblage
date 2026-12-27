@@ -22,7 +22,7 @@ Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpfleg
 
 - `src/ki_ablage/engine.py`: Ablauf pro Dokument, Ordnerwahl, Lernen, Rückgängig, Steuerkopien
 - `drive.py`: inoffizielle Web-API von Drive · `haiku.py`: Anfragen an Haiku · `doctext.py`: PDF, Office, Textebene · `photo.py`: Foto oder Dokument
-- `store.py`: Einstellungen und SQLite · `watch.py`: inotify · `hub.py`: ein getrennter Bereich pro Benutzer
+- `store.py`: Einstellungen und SQLite · `vault.py`: verschlüsselte Zugangsdaten · `watch.py`: inotify · `hub.py`: ein getrennter Bereich pro Benutzer
 - `web.py`: Befehle der Oberfläche über den Unix-Socket `var/app.sock` · `ui.html`: die Seite
 - `spk/ui/index.cgi`: Brücke zwischen DSM und Socket · `spk/ui/kiablage.js` und `config`: DSM-Fenster
 
@@ -41,6 +41,7 @@ Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpfleg
 
 ## Entscheidungen
 - Ablage: `Jahr/Dokumentart/Thema`, Ärzte je ein eigener Ordner. Dateiname: Anbieter, Titel, Datum am Ende.
-- Steuerkopie nach `JJJJ/Steuer`, JJJJ ist das Steuerjahr.
+- Steuerkopie nach `JJJJ/Steuer`, JJJJ ist das Steuerjahr. Handwerkerrechnungen zählen, Arztrechnungen nicht. Wer die Regeln zum Auslesen ändert, erhöht `RULES_VERSION`.
+- Ein Root-Ordner kann sein Ziel in einem anderen Root-Ordner haben (gemeinsamer Fotoordner). Dann wandern nur klare Dokumente, alles andere bleibt unangetastet.
 - Zurück in den Root-Ordner heißt neu einsortieren, außer nach „Rückgängig“. In einen anderen Ordner heißt lernen.
 - Für später: Ordner aus Synology Photos, Fragen an die Dokumente im Chat mit Vektorsuche.

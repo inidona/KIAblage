@@ -62,7 +62,7 @@ flowchart TB
 
 ### 6.1 Wo eine Datei am Ende liegt
 
-Gilt für die Struktur „Jahr / Dokumentart / Thema“. `Root` ist der konfigurierte Ordner.
+Gilt für die Struktur „Jahr / Dokumentart / Thema“. `Root` ist der konfigurierte Ordner. Hat er ein anderes Ziel, gilt zusätzlich [Abschnitt 6.5](#65-eigener-ordner-für-fotos).
 
 ```mermaid
 flowchart TD
@@ -145,6 +145,7 @@ sequenceDiagram
         opt Haiku sagt: kein Dokument
             A->>A: Foto bleibt liegen, Ende
         end
+        A->>A: Ränder abschneiden, gerade ziehen
         A->>D: PDF anlegen und prüfen
         A->>D: Foto nach _Backup verschieben
         A->>H: Text der Seite abschreiben
@@ -161,6 +162,8 @@ sequenceDiagram
     end
 ```
 
+Mehrere Fotos, zwischen denen höchstens 5 Minuten liegen, zeigt die App Haiku gemeinsam und fragt, welche zum selben Dokument gehören. Zusammengehörige Seiten werden eine PDF mit bis zu 12 Seiten, im Zweifel bleiben sie getrennt. Damit keine Seite fehlt, wartet die App 90 Sekunden nach dem letzten neuen Bild.
+
 ### 6.4 Status einer Datei
 
 ```mermaid
@@ -173,7 +176,7 @@ stateDiagram-v2
     Offen --> Inbox: unsicher
     Offen --> Foto: kein Dokument
     Offen --> Fehler: nach 5 Versuchen
-    Fehler --> Offen: Neustart
+    Fehler --> Offen: täglich oder nach Neustart
     Foto --> Offen: Ist ein Dokument
     Inbox --> VonDirAbgelegt: in Themenordner gezogen
     Einsortiert --> VonDirAbgelegt: in Themenordner gezogen
@@ -185,6 +188,27 @@ stateDiagram-v2
     Inbox --> Offen: zurück in den Root
     VonDirAbgelegt: Von dir abgelegt
 ```
+
+### 6.5 Eigener Ordner für Fotos
+
+Ein Root-Ordner kann einen anderen Root-Ordner als Ziel haben. Dann ist er nur Eingang, und es wandern nur klare Dokumente weiter.
+
+```mermaid
+flowchart LR
+    subgraph Q["Fotos (Ziel: Dokumente)"]
+        A[Neue Datei] --> B{"Dokument?"}
+        B -->|nein| C["bleibt liegen"]
+        B -->|ja| D["Original: Fotos/_Backup/JJJJ-MM"]
+    end
+    B -->|"ja, Fotos als PDF"| E
+    subgraph Z["Dokumente"]
+        E["liegt kurz direkt im Ordner"] --> F["2026/Rechnungen/Haus/Garten"]
+        E --> G["_Inbox, wenn der Ordner unklar ist"]
+        F --> H["Kopie in 2026/Steuer, falls relevant"]
+    end
+```
+
+Anders als sonst gilt das auch für neue Dateien in Unterordnern. Was beim Hinzufügen schon in Unterordnern lag, bleibt unberührt. „Rückgängig“ legt das Dokument in den Zielordner, nicht zurück zu den Fotos.
 
 ## 7. Verteilung
 
@@ -204,13 +228,15 @@ flowchart LR
 
 ## 8. Übergreifende Konzepte
 
-- **Anmeldung:** Wer die Seite öffnet, bestimmt allein DSM. Für die Arbeit im Hintergrund speichert jeder Benutzer einmal sein DSM-Passwort. Passwort und API-Key liegen unverschlüsselt auf der NAS, lesbar nur für die App und Root.
+- **Anmeldung:** Wer die Seite öffnet, bestimmt allein DSM. Für die Arbeit im Hintergrund speichert jeder Benutzer einmal sein DSM-Passwort. Passwort, API-Key und Gerätekennung liegen verschlüsselt in `config.json`, der Schlüssel getrennt davon im Home-Verzeichnis des Pakets (`secret.key`). Das schützt eine einzeln kopierte Einstellungsdatei, nicht vor Root. Einen dokumentierten Passwortspeicher für fremde Pakete haben wir bei DSM nicht gefunden.
 - **Mehrere Benutzer:** Jeder hat eigene Datenbank, eigenen API-Key und eigenes Budget. Einen Teamordner verwaltet nur ein Benutzer.
 - **Lernen:** Verglichen werden Anbieter, Thema, Person und Kundennummer, nie nur der Absender. Eine Abrechnungsstelle rechnet für viele Ärzte ab.
 - **Erkennen neuer Dateien:** Mit Leserecht auf den Ordner sofort, sonst im eingestellten Abstand. Weil Drive neue Dateien oft verzögert kennt, sieht die App nach einer Meldung bis zu einer Stunde lang noch viermal nach.
 - **Abbruch und Neustart:** Jeder Schritt lässt sich wiederholen, ohne doppelt zu zahlen oder Dateien doppelt anzulegen.
 
 - **Foto oder Dokument:** `photo.onnx` ist ein MobileNetV2 (Apache-2.0), dessen letzte Schicht neu trainiert ist: mit Alltagsfotos (COCO, Imagenette), Kassenbelegen (CORD), Scans (SROIE) und selbst erzeugten Briefen und Rechnungen auf Fotohintergründen. Ab 30 % geht ein Bild an Haiku.
+
+- **Zuschneiden:** `sheet.onnx` ist ein kleines, selbst trainiertes Netz (0,7 MB), das die Fläche des Blatts im Foto findet. Daraus entstehen vier Ecken, und die App zieht das Blatt gerade. Zur Gegenprobe rechnet das Netz auch das gespiegelte Bild. Widerspricht es sich oder passt die Fläche nicht zu einem Viereck, bleibt das Bild unverändert. Haiku liest immer das unbeschnittene Bild. Gemessen an 1.000 frisch erzeugten Bildern: 742 beschnitten, bei einem ging mehr als 2 % der Blattfläche verloren (10 %). Von 200 echten Kassenbons wurden 44 beschnitten, die übrigen blieben unverändert, oft weil sie zerknittert sind oder das Bild schon füllen. Trainiert ist es nur mit künstlich erzeugten Dokumentfotos.
 
 ## 9. Entscheidungen
 
@@ -221,6 +247,7 @@ flowchart LR
 | Fotos lokal prüfen | Private Bilder sollen die NAS nicht verlassen |
 | Bei unsicheren Fotos entscheidet Haiku | Kein Dokument soll liegen bleiben. Die große Masse der Fotos bleibt trotzdem auf der NAS. |
 | Datum am Ende des Namens | Dokumente eines Anbieters stehen beieinander |
+| Steuerkopie nur mit Begründung | Haiku muss nennen, wofür der Beleg in der Steuererklärung gebraucht wird. Handwerkerrechnungen zählen, Arztrechnungen und Bescheinigungen der Krankenkasse für den Arbeitgeber nicht. |
 | Steuerordner nach Steuerjahr | Passt zum Label `Steuer JJJJ` |
 
 ## 10. Qualität
@@ -229,6 +256,8 @@ flowchart LR
 |---|---|
 | Stromausfall mitten im Verschieben | Beim nächsten Start geht es am letzten Schritt weiter |
 | Drive ändert einen Dateinamen | Die App bemerkt es, stellt den Namen wieder her und schreibt es ins Protokoll |
+| Drive ist kurz weg, z. B. bei einem Update | Lesen wird sofort bis zu dreimal versucht, danach alle 2 Minuten. Keine Datei gilt deshalb als fehlerhaft. |
+| Eine einzelne Datei scheitert | Fünf Versuche mit wachsendem Abstand, danach einmal täglich. Die anderen laufen weiter. |
 | Budget erreicht | Die App pausiert, neue Dateien bleiben im Root |
 | Haiku ist unsicher | `_Inbox` statt falscher Ordner |
 
@@ -250,7 +279,7 @@ Die Tests laufen gegen einen Nachbau von Drive und Haiku, siehe `tests/`.
 - Was steuerlich zählt, schätzt Haiku. Eine Kontrolle vor der Steuererklärung bleibt nötig.
 - Steuerkopien ändern sich nicht mit, wenn das Original später bearbeitet wird.
 - Die Fotoprüfung kann sich irren. Fälschlich erkannte Fotos gehen an Haiku, bleiben danach aber liegen.
-- Mehrere Fotos eines Dokuments werden zu mehreren PDFs.
+- Fotos werden nur zusammengefasst, wenn sie kurz nacheinander entstanden sind. Eine später fotografierte Seite wird eine eigene PDF.
 
 ## 12. Begriffe
 
