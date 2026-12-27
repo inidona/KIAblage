@@ -5,7 +5,7 @@ Natives Synology-Paket (DSM 7, `x86_64`, ohne Docker), das Dokumente in Synology
 ## Arbeitsweise
 - Antworten, Oberfläche, Protokolltexte und Commits auf Deutsch.
 - Direkt auf `main` arbeiten ist erlaubt. Vor jedem Push müssen die Tests durchlaufen.
-- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.0-0031` → `0.7.1-0032`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
+- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.1-0032` → `0.7.2-0033`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
 - Keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten ins Repo. In Tests nur Erfundenes.
 - Klar sagen, was nur im Nachbau und was auf einer echten NAS geprüft ist.
 
@@ -21,7 +21,7 @@ pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8
 Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpflegen.
 
 - `src/ki_ablage/engine.py`: Ablauf pro Dokument, Ordnerwahl, Lernen, Rückgängig, Steuerkopien
-- `drive.py`: Drive über die offizielle API (`/api/SynologyDrive/default/v3`), ersatzweise interne Aufrufe; `official()` übersetzt, die Tests laufen mit beiden · `haiku.py`: Anfragen an Haiku · `doctext.py`: PDF, Office, Textebene · `photo.py`: Foto oder Dokument
+- `drive.py`: Drive über die offizielle API (`/api/SynologyDrive/default/v3` bis `v1`, eigener Login), ersatzweise interne Aufrufe; `official()` übersetzt, die Tests laufen mit beiden · `haiku.py`: Anfragen an Haiku · `doctext.py`: PDF, Office, Textebene · `photo.py`: Foto oder Dokument
 - `store.py`: Einstellungen und SQLite · `vault.py`: verschlüsselte Zugangsdaten · `watch.py`: inotify · `tree.py`: gemerkte Dateilisten · `hub.py`: ein getrennter Bereich pro Benutzer
 - `web.py`: Befehle der Oberfläche über den Unix-Socket `var/app.sock` · `ui.html`: die Seite
 - `spk/ui/index.cgi`: Brücke zwischen DSM und Socket · `spk/ui/kiablage.js` und `config`: DSM-Fenster

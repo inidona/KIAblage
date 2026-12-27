@@ -1,6 +1,6 @@
 """Zugriff auf Synology Drive ueber die Web-API der NAS.
 
-Es nutzt die offizielle Synology Office Suite API (/api/SynologyDrive/default/v3), wo Drive sie anbietet, sonst die
+Es nutzt die offizielle Synology Office Suite API (/api/SynologyDrive/default/v3 bis v1), wo Drive sie anbietet, sonst die
 internen Aufrufe SYNO.SynologyDrive.*, die Synology nicht oeffentlich dokumentiert. Der uebrige Code kennt nur die
 internen Aufrufe, official() uebersetzt sie. Nach Aenderungen prueft dieses Modul nach, ob sie angekommen sind.
 """
@@ -18,7 +18,9 @@ import uuid
 LABEL_COLORS = {"rot": "#FA8282", "gruen": "#94BF13", "blau": "#499DF2", "grau": "#A0A5AA"}
 SESSION_CODES = {105, 106, 107, 119}
 MISSING_API = {102}  # so antwortet DSM, solange das Paket Drive angehalten ist
-OFFICIAL = "/api/SynologyDrive/default/v3/"
+OFFICIAL = "/api/SynologyDrive/default/%s/"
+VERSIONS = ("v3", "v2", "v1")  # je nach Version von Drive
+OFFICIAL_SESSION = {105, 106, 107, 119, 401, 1002}
 RETRY = (2, 5)  # Sekunden vor dem zweiten und dritten Versuch, nur bei lesenden Aufrufen
 LOGIN_ERRORS = {
     400: "Benutzername oder Passwort ist falsch.",
@@ -167,13 +169,15 @@ class Drive:
         self.official = None  # None: noch nicht geprueft
         self.avoid = set()  # Aufrufe, die in dieser Sitzung nur intern klappen
         self._names, self._checked = {}, 0.0
+        self._api = None  # (Adresse, eigene Sitzung) der offiziellen API
+        self.why = ""  # warum es sie hier nicht gibt
 
     # -- Transport ---------------------------------------------------------
-    def _http(self, verb, endpoint, query=None, form=None, body=None, ctype=None, timeout=120, raw=False, cookie=None):
+    def _http(self, verb, endpoint, query=None, form=None, body=None, ctype=None, timeout=120, raw=False, cookie=None, base=None):
         def enc(d):
             return "&".join("%s=%s" % (k, urllib.parse.quote(v if isinstance(v, str) else json.dumps(v), safe=""))
                             for k, v in d.items())
-        url = self.base + (endpoint if endpoint[0] == "/" else "/webapi/" + endpoint)
+        url = (base or self.base) + (endpoint if endpoint[0] == "/" else "/webapi/" + endpoint)
         if query:
             url += "?" + enc(query)
         data = body
@@ -182,7 +186,7 @@ class Drive:
         req = urllib.request.Request(url, data=data, method=verb)
         if ctype:
             req.add_header("Content-Type", ctype)
-        if cookie:
+        if cookie is not None:
             req.add_header("Cookie", cookie)
             req.add_header("Accept", "application/octet-stream" if raw else "application/json")
         try:
@@ -190,7 +194,7 @@ class Drive:
                 content, rtype = r.read(), r.headers.get("Content-Type", "")
         except urllib.error.HTTPError as e:
             code = e.code
-            if cookie:  # die offizielle API nennt den Grund auch bei HTTP-Fehlern als JSON
+            if cookie is not None:  # die offizielle API nennt den Grund auch bei HTTP-Fehlern als JSON
                 try:
                     code = json.loads(e.read().decode("utf-8"))["error"]["code"]
                 except (OSError, ValueError, KeyError, TypeError):
@@ -230,8 +234,7 @@ class Drive:
             raise
         self.sid = data.get("sid")
         self.device_id = data.get("did") or data.get("device_id") or self.device_id
-        self.otp, self.official = None, None
-        self.avoid.clear()
+        self.otp = None
         if not self.sid:
             raise DriveError("DSM hat keine Sitzung geliefert.")
 
@@ -244,6 +247,7 @@ class Drive:
             except DriveError:
                 pass
             self.sid = None
+        self._leave_official()
 
     def call(self, verb, params, endpoint="entry.cgi", **kw):
         """Lesende Aufrufe wiederholt die App bei einem kurzen Ausfall selbst.
@@ -281,8 +285,6 @@ class Drive:
             if new[0] != "Herunterladen" or r[:4] != b"PK\x03\x04" or _zipped(endpoint):
                 return r
         except DriveError as e:
-            if e.code in SESSION_CODES:
-                raise
             if verb != "GET" and not e.refused:  # vielleicht doch ausgefuehrt: jetzt nichts wiederholen
                 self.avoid.add(new[0])
                 raise
@@ -305,20 +307,70 @@ class Drive:
             kw["body"], kw["ctype"] = multipart(form, *fields)
         elif content is not None:
             kw["body"], kw["ctype"] = json.dumps(content).encode(), "application/json"
-        return self._http(verb, OFFICIAL + path, query=query, cookie="id=" + self.sid, **kw)
+        for again in (False, True):
+            base, prefix, sid = self._api
+            try:
+                return self._http(verb, prefix + path, query=query, cookie="id=" + sid, base=base, **kw)
+            except DriveError as e:  # abgelaufene Sitzung: der Aufruf wurde nicht ausgefuehrt
+                if again or e.down or e.code not in OFFICIAL_SESSION:
+                    raise
+                self._api = (base, prefix, self._official_login(base, prefix))
 
     def _has_official(self, params):
-        """Fragt einmal je Sitzung nach, bei Nein stuendlich erneut: Drive kann inzwischen aktualisiert sein."""
+        """Sucht die offizielle API einmal, bei Nein taeglich erneut: Drive kann inzwischen aktualisiert sein."""
         if not params.get("api", "").startswith("SYNO.SynologyDrive."):
             return False
-        if self.official is None or not self.official and time.time() - self._checked > 3600:
+        if self.official is None or not self.official and time.time() - self._checked > 86400:
             self._checked = time.time()
-            try:
-                d = self._http("GET", OFFICIAL + "labels", cookie="id=" + self.sid, timeout=30)
-                self.official = isinstance(d.get("items"), list)
-            except (DriveError, AttributeError):
-                self.official = False
+            self._api = self._find_official()
+            self.official = bool(self._api)
+            self.avoid.clear()
         return self.official
+
+    def _find_official(self):
+        why = []
+        for base in [self.base] + ["https://127.0.0.1:%d" % p for p in (5001, 443) if not self.base.endswith(":%d" % p)]:
+            for v in VERSIONS:
+                prefix, sid, step = OFFICIAL % v, None, "Anmeldung"
+                try:
+                    sid = self._official_login(base, prefix)
+                    step = "Labels lesen"
+                    if isinstance(self._http("GET", prefix + "labels", cookie="id=" + sid, base=base, timeout=15).get("items"), list):
+                        self.why = ""
+                        return base, prefix, sid
+                    reason = "unerwartete Antwort"
+                except (DriveError, AttributeError) as e:
+                    reason = str(e)
+                    if sid is None and getattr(e, "down", False):  # hier antwortet niemand
+                        why.append("Port %s: %s" % (base.rsplit(":", 1)[1], reason))
+                        break
+                if sid:
+                    self._official_logout(base, prefix, sid)
+                why.append("Port %s, %s, %s: %s" % (base.rsplit(":", 1)[1], v, step, reason))
+        self.why = " · ".join(why)
+        return None
+
+    def _official_login(self, base, prefix):
+        body = {"format": "sid", "account": self.user, "passwd": self.password}
+        if self.device_id:
+            body.update(device_id=self.device_id, device_name="KI-Ablage")
+        d = self._http("POST", prefix + "login", body=json.dumps(body).encode(), ctype="application/json", cookie="",
+                       base=base, timeout=15)
+        if not isinstance(d, dict) or not d.get("sid"):
+            raise DriveError("keine Sitzung erhalten", refused=True)
+        return str(d["sid"])
+
+    def _official_logout(self, base, prefix, sid):
+        try:
+            self._http("POST", prefix + "logout", body=json.dumps({"_sid": sid}).encode(), ctype="application/json",
+                       cookie="id=" + sid, base=base, timeout=10)
+        except DriveError:
+            pass
+
+    def _leave_official(self):
+        if self._api:
+            self._official_logout(*self._api)
+        self._api, self.official = None, None
 
     def _label_name(self, label_id):
         if label_id not in self._names:
@@ -330,10 +382,15 @@ class Drive:
         if self.official:
             self.avoid.add(name)
 
+    def recheck(self):
+        """Im Selbsttest neu suchen, wenn es bisher nicht oder nur teilweise klappt."""
+        if not self.official or self.avoid:
+            self._leave_official()
+
     def interface(self):
         if not self.official:
             return "interne Aufrufe"
-        return "offizielle Synology-API" + (", intern nur: " + ", ".join(sorted(self.avoid)) if self.avoid else "")
+        return "offizielle Synology-API " + self._api[1].split("/")[-2] + (", intern nur: " + ", ".join(sorted(self.avoid)) if self.avoid else "")
 
     def is_admin(self):
         d = self.call("GET", {"api": "SYNO.FileStation.Info", "version": "2", "method": "get"})

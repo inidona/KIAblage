@@ -1325,6 +1325,7 @@ class Engine:
             if not cond:
                 raise DriveError(msg)
         with self.lock:
+            d.recheck()
             try:
                 step("Ordner lesen", lambda: d.list(root))
                 step("Ordner anlegen", lambda: d.ensure_folder(root, BACKUP + "/Selbsttest"))
@@ -1345,7 +1346,7 @@ class Engine:
                 step("Verschieben", lambda: d.move(fid, box + "/Selbsttest"))
             except Exception:
                 pass
-        steps.append(dict(title="Zugriff auf Drive: " + d.interface(), ok=True, optional=True, info=""))
+        steps.append(dict(title="Zugriff auf Drive: " + d.interface(), ok=True, optional=True, info=d.why and "Offizielle Synology-API nicht nutzbar. " + d.why))
         self._mine = None
         loc, blocked = self.on_disk(root)
         blocked = blocked or watch.unreadable(loc)

@@ -18,7 +18,7 @@ Die KI-Ablage sortiert Dokumente in Synology Drive ohne Handarbeit. Man legt ein
 - DSM 7 auf x86-64, Zielgerät DS923+. Das Paket trägt `arch="x86_64"`, weil Fotoerkennung und PDF-Umwandlung Binärteile für Intel und AMD mitbringen; andere Modelle lehnt DSM ab. Installation über das Paketzentrum, kein Docker.
 - Python 3.8 aus DSM, dazu nur mitgelieferte Bibliotheken: `pypdf`, `typing_extensions`, `pillow`, `pillow-heif`, `numpy`, `onnxruntime`.
 - Der Dienst läuft als eingeschränkter Paketbenutzer ohne Root-Rechte.
-- Die App nutzt die offizielle Synology Office Suite API (`/api/SynologyDrive/default/v3`) mit der DSM-Sitzung als Cookie. Bietet Drive sie nicht an oder lehnt sie einen Aufruf ab, nimmt sie dafür die internen Aufrufe `SYNO.SynologyDrive.*`.
+- Die App nutzt die offizielle Synology Office Suite API (`/api/SynologyDrive/default/v3`, ersatzweise `v2` und `v1`). Sie hat einen eigenen Login-Aufruf mit demselben DSM-Konto, die Sitzung geht als Cookie mit. Bietet Drive sie nicht an oder lehnt sie einen Aufruf ab, nimmt sie dafür die internen Aufrufe `SYNO.SynologyDrive.*`.
 
 ## 3. Kontext
 

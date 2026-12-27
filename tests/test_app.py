@@ -425,14 +425,19 @@ class T(unittest.TestCase):
         self.e.sweep(); self.e.sweep(); self.assertEqual(len(self.st.q("SELECT 1 FROM files WHERE status='Bestand'")), 30)
 
     def test_official_and_internal_api(self):
-        d = self.e.drive; ops = {"files", "files/list", "files/upload", "files/download", "files/move", "files/label", "labels"}
-        ok = lambda: self.assertEqual([s for s in self.e.selftest(R) if not s["ok"] and not s.get("optional")], [])
-        self.w.official = True; ok(); self.assertEqual({p for _, p in self.w.v3}, ops); self.assertEqual(d().interface(), "offizielle Synology-API"); d().team_folders()
+        d = self.e.drive; ops = {"files", "files/list", "files/upload", "files/download", "files/move", "files/label", "labels"}; line = lambda s: [x for x in s if x["title"].startswith("Zugriff")][0]
+        def ok():
+            s = self.e.selftest(R); self.assertEqual([x for x in s if not x["ok"] and not x.get("optional")], []); return line(s)
+        self.w.official = True; self.assertEqual(ok(), dict(title="Zugriff auf Drive: offizielle Synology-API v3", ok=True, optional=True, info="")); self.assertEqual({p for _, p in self.w.v3}, ops); d().team_folders()
         for op in sorted(ops - {"labels"}):  # einzeln abgelehnt: intern weiter, und nur einmal angefragt
-            self.w.refuse = {op}; self.w.v3 = []; d().sid = None; ok(); self.assertIn("intern nur", d().interface()); self.assertIn(sum(p == op for _, p in self.w.v3), (1, 2), op)
-        self.w.refuse = set(); self.w.official = False; d().sid = None; self.w.v3 = []; ok(); self.assertEqual((self.w.v3, d().interface()), ([], "interne Aufrufe"))
-        self.w.official = True; ok(); self.assertEqual(self.w.v3, []); d()._checked = 0; ok(); self.assertTrue(self.w.v3)  # nach dem Drive-Update
-        self.w.sids.clear(); d().list(R); self.assertTrue(d().official)  # Sitzung abgelaufen
+            self.w.refuse = {op}; self.w.v3 = []; d().recheck(); self.assertIn("intern nur", ok()["title"]); self.assertIn(sum(p == op for _, p in self.w.v3), (1, 2), op)
+        self.w.refuse = set(); self.w.official = False; self.w.v3 = []; r = ok(); self.assertEqual((self.w.v3, d().interface()), ([], "interne Aufrufe"))
+        for x in ("v3, Anmeldung: DSM antwortet mit HTTP-Fehler 404", "v1, Anmeldung", "Port 5001", "Port 443"): self.assertIn(x, r["info"])
+        self.assertNotIn("geheim", json.dumps(r)); n = getattr(self.w, "logins", 0)
+        self.w.official = True; d().list(R); self.assertEqual((self.w.v3, self.w.logins), ([], n)); d()._checked = 0; d().list(R); self.assertTrue(self.w.v3)  # erst am naechsten Tag wieder
+        for v in ("v2", "v1"): self.w.versions = {v}; d()._leave_official(); self.assertEqual(ok()["title"], "Zugriff auf Drive: offizielle Synology-API " + v)
+        n = self.w.logins; self.w.osids = {"weg"}; d().list(R); self.assertEqual(self.w.logins, n + 1); self.assertFalse(d().avoid)  # Sitzung abgelaufen
+        self.w.osids.clear(); i = self.w.add(R + "/m.txt", b"x"); self.w.add(R + "/Ziel"); d().move(i, R + "/Ziel"); self.assertEqual((self.w.path(i), self.w.logins, d().avoid), (R + "/Ziel/m.txt", n + 2, set()))
         d().upload(R, "2025-01-02 ä \"x\".txt", b"--a\r\n\r\nb\r\n", "autorename"); i = self.w.find(R + '/2025-01-02 ä "x".txt'); self.assertEqual(d().download(i, "x.txt"), b"--a\r\n\r\nb\r\n")
         d().rename(R, i, "2026"); self.assertEqual(self.w.items[i]["name"], "2026"); self.w.fail = {"move": 1}; self.assertRaises(DriveError, d().move, i, R + "/_Backup"); self.assertFalse(d().avoid)
 

@@ -14,6 +14,7 @@ class World:
         self.admin, self.credit = True, True
         self.new_id_on_version = False
         self.official = os.environ.get("KI_TEST_API") != "intern"
+        self.versions, self.osids = {"v3"}, set()
         self.again, self.refuse, self.ignore, self.v3 = {}, set(), set(), []  # derselbe Fehler auch intern / offiziell abgelehnt / Aufrufe
 
     def nid(self):
@@ -76,13 +77,22 @@ V3 = {("GET", "labels"): ("Labels", "list"), ("POST", "labels"): ("Labels", "cre
       ("POST", "files/label"): ("Files", "label"), ("POST", "files/download"): ("Files", "download")}
 
 
-def official_api(w, verb, path, query, headers, raw):
+def official_api(w, version, verb, path, query, headers, raw):
     """Offizielle API nach Synologys Beschreibung. None: gibt es hier nicht."""
     hit = V3.get((verb, path))
-    if not w.official or not hit:
+    if not w.official or version not in w.versions:
         return None
-    if (headers["Cookie"] or "")[3:] not in w.sids:
-        raise Err(119)
+    if (verb, path) == ("POST", "login"):
+        b = json.loads(raw.decode())
+        if b["passwd"] != "geheim" or b["format"] != "sid": raise Err(400)
+        w.osids.add("o%d" % (len(w.osids) + 1)); w.logins = getattr(w, "logins", 0) + 1
+        return {"sid": "o%d" % len(w.osids), "did": "d"}
+    if (verb, path) == ("POST", "logout"):
+        return {}
+    if not hit:
+        return None
+    if (headers["Cookie"] or "")[3:] not in w.osids:  # die Sitzung von SYNO.API.Auth gilt hier nicht
+        raise Err(1002)
     w.v3.append((verb, path)); ct = headers["Content-Type"] or ""
     if path in w.refuse:
         raise Err(120)
@@ -100,7 +110,7 @@ def official_api(w, verb, path, query, headers, raw):
     if "labels" in body:
         ids = {n: i for i, n in w.labels.items()}; body["labels"] = [dict(label_id=ids[l["name"]], action=l["action"]) for l in body["labels"]]
     p.update({k: v if k in ("to_parent_folder", "conflict_action", "color") else json.dumps(v) for k, v in body.items()})
-    p.update(api="SYNO.SynologyDrive." + hit[0], method=hit[1], _sid=headers["Cookie"][3:])
+    p.update(api="SYNO.SynologyDrive." + hit[0], method=hit[1], _sid=next(iter(w.sids)))
     if path == "files/list": p = dict(dict(offset="0", limit="100000"), **p)
     r = drive_api(w, p, path, up, v3=True)
     return {"async_task_id": "task-1"} if path == "files/move" else r
@@ -257,11 +267,11 @@ def start(w):
                 return self.out(200, json.dumps(dict(stop_reason="end_turn", usage=dict(input_tokens=1000, output_tokens=100),
                     content=[dict(type="thinking", thinking="", signature="x"), dict(type="text", text=json.dumps(r))])).encode())
             p = dict(urllib.parse.parse_qsl(u.query))
-            if u.path.startswith("/api/SynologyDrive/default/v3/"):
+            if u.path.startswith("/api/SynologyDrive/default/v"):
                 try:
-                    r = official_api(w, self.command, u.path[30:], p, self.headers, raw)
+                    r = official_api(w, u.path[27:29], self.command, u.path[30:], p, self.headers, raw)
                 except Err as e:
-                    return self.out(200, json.dumps(dict(success=False, error=dict(code=e.args[0]))).encode())
+                    return self.out(401 if e.args[0] == 1002 else 200, json.dumps(dict(success=False, error=dict(code=e.args[0]))).encode())
                 if r is None: return self.out(404, b"<html>Not found</html>", "text/html")
                 return self.out(200, r, "application/octet-stream") if isinstance(r, bytes) else self.out(200, json.dumps(dict(success=True, data=r)).encode())
             up, ct = None, self.headers.get("Content-Type") or ""
