@@ -1337,13 +1337,15 @@ class Engine:
                     check(d.download(item_id(d.find(box, name)), name) == b"Test 2", "Inhalt weicht ab")))
                 fid = item_id(d.find(box, name))
                 label = step("Label anlegen", lambda: d.labels().get(CHECK) or d.create_label(CHECK, "rot"))
-                step("Label setzen", lambda: d.set_labels(fid, [label]))
-                step("Label entfernen", lambda: d.set_labels(fid, [label], "delete"))
+                has = lambda: [str(l.get("label_id")) for l in d.find(box, name)["labels"]] if "labels" in d.find(box, name) else None
+                step("Label setzen", lambda: (d.set_labels(fid, [label]), check(has() in (None, [label]), "Das Label fehlt an der Datei")))
+                step("Label entfernen", lambda: (d.set_labels(fid, [label], "delete"), check(not has(), "Das Label ist noch an der Datei")))
                 new = "KI-Selbsttest %s.txt" % time.strftime("%Y-%m-%d %H%M%S")
                 step("Umbenennen", lambda: d.rename(box, fid, new))
                 step("Verschieben", lambda: d.move(fid, box + "/Selbsttest"))
             except Exception:
                 pass
+        steps.append(dict(title="Zugriff auf Drive: " + d.interface(), ok=True, optional=True, info=""))
         self._mine = None
         loc, blocked = self.on_disk(root)
         blocked = blocked or watch.unreadable(loc)

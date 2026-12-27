@@ -28,4 +28,10 @@ assert apps[main]["appWindow"] in apps, "Fensterklasse fehlt"
 assert all(os.path.exists(ui + "images/icon_%d.png" % n) for n in (16, 24, 32, 48, 64, 72, 256))
 print("Oberflaeche in Ordnung:", main)
 P
-PYTHONPATH="$T/app/lib" "${PYTHON:-python3}" "$(dirname "$0")/test_app.py"
+# Alles einmal mit der offiziellen und einmal nur mit der internen Drive-API, gleichzeitig
+run() { KI_TEST_API=$1 PYTHONPATH="$T/app/lib" "${PYTHON:-python3}" "$(dirname "$0")/test_app.py" > "$T/$1.log" 2>&1; }
+run offiziell & A=$!
+run intern & B=$!
+R=0; wait $A || R=1; wait $B || R=1
+for m in offiziell intern; do echo "== Drive-API: $m"; cat "$T/$m.log"; done
+exit $R

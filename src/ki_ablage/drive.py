@@ -1,7 +1,8 @@
 """Zugriff auf Synology Drive ueber die Web-API der NAS.
 
-Die Aufrufe SYNO.SynologyDrive.* sind von Synology nicht oeffentlich dokumentiert.
-Darum prueft dieses Modul nach jeder Aenderung nach, ob sie wirklich angekommen ist.
+Es nutzt die offizielle Synology Office Suite API (/api/SynologyDrive/default/v3), wo Drive sie anbietet, sonst die
+internen Aufrufe SYNO.SynologyDrive.*, die Synology nicht oeffentlich dokumentiert. Der uebrige Code kennt nur die
+internen Aufrufe, official() uebersetzt sie. Nach Aenderungen prueft dieses Modul nach, ob sie angekommen sind.
 """
 import json
 import re
@@ -17,6 +18,7 @@ import uuid
 LABEL_COLORS = {"rot": "#FA8282", "gruen": "#94BF13", "blau": "#499DF2", "grau": "#A0A5AA"}
 SESSION_CODES = {105, 106, 107, 119}
 MISSING_API = {102}  # so antwortet DSM, solange das Paket Drive angehalten ist
+OFFICIAL = "/api/SynologyDrive/default/v3/"
 RETRY = (2, 5)  # Sekunden vor dem zweiten und dritten Versuch, nur bei lesenden Aufrufen
 LOGIN_ERRORS = {
     400: "Benutzername oder Passwort ist falsch.",
@@ -35,9 +37,10 @@ LOGIN_ERRORS = {
 class DriveError(Exception):
     """login: Anmeldung abgelehnt. down: Drive oder DSM antwortet gerade nicht. Sonst liegt es am einzelnen Aufruf."""
 
-    def __init__(self, message, code=None, login=False, down=False):
+    def __init__(self, message, code=None, login=False, down=False, refused=False):
         super().__init__(message)
         self.code, self.login, self.down = code, login, down
+        self.refused = refused  # sicher nicht ausgefuehrt, ein anderer Weg darf es also versuchen
 
 
 def _local_ssl():
@@ -110,6 +113,50 @@ def as_text(s):
     return s if s[:1].isalpha() and s not in ("true", "false", "null") else json.dumps(s, ensure_ascii=False)
 
 
+def multipart(form, name, content):
+    """Ein Formular mit Feldern und danach der Datei."""
+    b = uuid.uuid4().hex
+    safe = name.replace("\\", "_").replace('"', "_").replace("\r", "_").replace("\n", "_")
+    head = "".join('--%s\r\nContent-Disposition: form-data; name="%s"\r\n\r\n%s\r\n' % (b, k, v) for k, v in form.items())
+    head += ('--%s\r\nContent-Disposition: form-data; name="file"; filename="%s"\r\n'
+             "Content-Type: application/octet-stream\r\n\r\n" % (b, safe))
+    return head.encode() + content + ("\r\n--%s--\r\n" % b).encode(), "multipart/form-data; boundary=" + b
+
+
+def _zipped(endpoint):
+    return endpoint.lower().rsplit(".", 1)[-1] in ("zip", "docx", "xlsx", "pptx")
+
+
+def official(p, label_name):
+    """Uebersetzt einen internen Aufruf: (Name, Verb, Adresse, Query, JSON-Inhalt, Formularfelder) oder None."""
+    api, m = p.get("api"), p.get("method")
+    q = lambda *keys: {k: p[k] for k in keys if k in p}
+    if api == "SYNO.SynologyDrive.TeamFolders" and m == "list":
+        return "Team-Ordner", "GET", "team-folder", dict(q("offset", "limit", "sort_direction"), sort_by="name"), None, None
+    if api == "SYNO.SynologyDrive.Labels" and m == "list":
+        return "Labels lesen", "GET", "labels", {}, None, None
+    if api == "SYNO.SynologyDrive.Labels" and m == "create":
+        return "Labels anlegen", "POST", "labels", {}, q("name", "color"), None
+    if api != "SYNO.SynologyDrive.Files":
+        return None
+    if m == "list":
+        return "Ordner lesen", "POST", "files/list", q("path", "offset", "limit", "sort_by", "sort_direction"), {}, None
+    if m == "download":
+        return "Herunterladen", "POST", "files/download", {}, q("files"), None
+    if m == "upload":
+        return "Hochladen", "PUT", "files/upload", {}, None, q("path", "type", "conflict_action")
+    if m == "create":
+        return "Ordner anlegen", "POST", "files", q("path", "type", "conflict_action"), {}, None
+    if m == "update":
+        return "Umbenennen", "PUT", "files", q("path"), q("name"), None
+    if m == "move":
+        return "Verschieben", "POST", "files/move", {}, q("files", "to_parent_folder", "conflict_action"), None
+    if m == "label":
+        labels = [dict(name=label_name(l["label_id"]), action=l["action"]) for l in p["labels"]]
+        return "Labels setzen", "POST", "files/label", {}, dict(q("files"), labels=labels), None
+    return None
+
+
 class Drive:
     def __init__(self, base, user, password, device_id=None, otp=None):
         self.base, self.user, self.password = base, user, password
@@ -117,13 +164,16 @@ class Drive:
         self.sid = None
         self.on_change = lambda params: None  # vor jeder Aenderung an Dateien
         self._lock = threading.RLock()
+        self.official = None  # None: noch nicht geprueft
+        self.avoid = set()  # Aufrufe, die in dieser Sitzung nur intern klappen
+        self._names, self._checked = {}, 0.0
 
     # -- Transport ---------------------------------------------------------
-    def _http(self, verb, endpoint, query=None, form=None, body=None, ctype=None, timeout=120, raw=False):
+    def _http(self, verb, endpoint, query=None, form=None, body=None, ctype=None, timeout=120, raw=False, cookie=None):
         def enc(d):
             return "&".join("%s=%s" % (k, urllib.parse.quote(v if isinstance(v, str) else json.dumps(v), safe=""))
                             for k, v in d.items())
-        url = self.base + "/webapi/" + endpoint
+        url = self.base + (endpoint if endpoint[0] == "/" else "/webapi/" + endpoint)
         if query:
             url += "?" + enc(query)
         data = body
@@ -132,11 +182,21 @@ class Drive:
         req = urllib.request.Request(url, data=data, method=verb)
         if ctype:
             req.add_header("Content-Type", ctype)
+        if cookie:
+            req.add_header("Cookie", cookie)
+            req.add_header("Accept", "application/octet-stream" if raw else "application/json")
         try:
             with _opener.open(req, timeout=timeout) as r:
                 content, rtype = r.read(), r.headers.get("Content-Type", "")
         except urllib.error.HTTPError as e:
-            raise DriveError("DSM antwortet mit HTTP-Fehler %d." % e.code, e.code, down=e.code >= 500)
+            code = e.code
+            if cookie:  # die offizielle API nennt den Grund auch bei HTTP-Fehlern als JSON
+                try:
+                    code = json.loads(e.read().decode("utf-8"))["error"]["code"]
+                except (OSError, ValueError, KeyError, TypeError):
+                    pass
+            raise DriveError("DSM antwortet mit HTTP-Fehler %d." % e.code, code, down=e.code >= 500,
+                             refused=e.code < 500)
         except (OSError, socket.timeout) as e:
             raise DriveError("DSM ist nicht erreichbar: %s" % e, down=True)
         if raw and "json" not in rtype:
@@ -152,7 +212,7 @@ class Drive:
         if not res.get("success"):
             err = res.get("error") or {}
             raise DriveError("DSM-Fehler %s: %s" % (err.get("code"), json.dumps(err, ensure_ascii=False)[:300]),
-                             err.get("code"), down=err.get("code") in MISSING_API)
+                             err.get("code"), down=err.get("code") in MISSING_API, refused=True)
         return res.get("data") or {}
 
     def login(self):
@@ -170,7 +230,8 @@ class Drive:
             raise
         self.sid = data.get("sid")
         self.device_id = data.get("did") or data.get("device_id") or self.device_id
-        self.otp = None
+        self.otp, self.official = None, None
+        self.avoid.clear()
         if not self.sid:
             raise DriveError("DSM hat keine Sitzung geliefert.")
 
@@ -205,13 +266,74 @@ class Drive:
                 if not self.sid:
                     self.login()
                 try:
-                    if verb == "POST" and "body" not in kw:
-                        return self._http(verb, endpoint, query={"_sid": self.sid}, form=params, **kw)
-                    return self._http(verb, endpoint, query=dict(params, _sid=self.sid), **kw)
+                    return self._send(verb, params, endpoint, **kw)
                 except DriveError as e:
                     if attempt or e.code not in SESSION_CODES:
                         raise
                     self.sid = None
+
+    def _send(self, verb, params, endpoint, **kw):
+        new = official(params, self._label_name) if self._has_official(params) else None
+        if not new or new[0] in self.avoid:
+            return self._internal(verb, params, endpoint, **kw)
+        try:
+            r = self._official(new, **kw)
+            if new[0] != "Herunterladen" or r[:4] != b"PK\x03\x04" or _zipped(endpoint):
+                return r
+        except DriveError as e:
+            if e.code in SESSION_CODES:
+                raise
+            if verb != "GET" and not e.refused:  # vielleicht doch ausgefuehrt: jetzt nichts wiederholen
+                self.avoid.add(new[0])
+                raise
+        r = self._internal(verb, params, endpoint, **kw)
+        self.avoid.add(new[0])  # erst jetzt: Scheitert auch der interne Aufruf, lag es nicht an der Schnittstelle
+        return r
+
+    def _internal(self, verb, params, endpoint, fields=None, **kw):
+        if "name" in params:
+            params = dict(params, name=as_text(params["name"]))
+        if fields is not None:
+            kw["body"], kw["ctype"] = multipart({}, *fields)
+        if verb == "POST" and "body" not in kw:
+            return self._http(verb, endpoint, query={"_sid": self.sid}, form=params, **kw)
+        return self._http(verb, endpoint, query=dict(params, _sid=self.sid), **kw)
+
+    def _official(self, new, fields=None, **kw):
+        _, verb, path, query, content, form = new
+        if form is not None:
+            kw["body"], kw["ctype"] = multipart(form, *fields)
+        elif content is not None:
+            kw["body"], kw["ctype"] = json.dumps(content).encode(), "application/json"
+        return self._http(verb, OFFICIAL + path, query=query, cookie="id=" + self.sid, **kw)
+
+    def _has_official(self, params):
+        """Fragt einmal je Sitzung nach, bei Nein stuendlich erneut: Drive kann inzwischen aktualisiert sein."""
+        if not params.get("api", "").startswith("SYNO.SynologyDrive."):
+            return False
+        if self.official is None or not self.official and time.time() - self._checked > 3600:
+            self._checked = time.time()
+            try:
+                d = self._http("GET", OFFICIAL + "labels", cookie="id=" + self.sid, timeout=30)
+                self.official = isinstance(d.get("items"), list)
+            except (DriveError, AttributeError):
+                self.official = False
+        return self.official
+
+    def _label_name(self, label_id):
+        if label_id not in self._names:
+            self.labels()
+        return self._names[label_id]
+
+    def distrust(self, name):
+        """Die offizielle API meldete Erfolg, die Aenderung kam aber nicht an: naechstes Mal intern."""
+        if self.official:
+            self.avoid.add(name)
+
+    def interface(self):
+        if not self.official:
+            return "interne Aufrufe"
+        return "offizielle Synology-API" + (", intern nur: " + ", ".join(sorted(self.avoid)) if self.avoid else "")
 
     def is_admin(self):
         d = self.call("GET", {"api": "SYNO.FileStation.Info", "version": "2", "method": "get"})
@@ -265,14 +387,9 @@ class Drive:
 
     def upload(self, parent, name, content, conflict):
         """conflict: 'version' (neue Version derselben Datei) oder 'autorename'."""
-        b = uuid.uuid4().hex
-        safe = name.replace("\\", "_").replace('"', "_").replace("\r", "_").replace("\n", "_")
-        head = ('--%s\r\nContent-Disposition: form-data; name="file"; filename="%s"\r\n'
-                "Content-Type: application/octet-stream\r\n\r\n" % (b, safe)).encode()
-        body = head + content + ("\r\n--%s--\r\n" % b).encode()
         return self.call("POST", self._files("upload", path=parent + "/" + name, type="file",
                                              conflict_action=conflict),
-                         body=body, ctype="multipart/form-data; boundary=" + b, timeout=600)
+                         fields=(name, content), timeout=600)
 
     def ensure_folder(self, root, rel):
         """Legt fehlende Ebenen unter root an. Gibt den vollen Pfad zurueck."""
@@ -290,6 +407,7 @@ class Drive:
                     break
                 time.sleep(0.5)
             else:
+                self.distrust("Ordner anlegen")
                 raise DriveError("Ordner ließ sich nicht anlegen: %s/%s" % (path, part))
             path += "/" + part
         return path
@@ -297,13 +415,14 @@ class Drive:
     def rename(self, parent, fid, name):
         """Scheitert das Umbenennen, bekommt die Datei ihren alten Namen zurueck."""
         before = self._wait(parent, fid, timeout=0)
-        self.call("POST", self._files("update", path="id:" + fid, name=as_text(name)))
+        self.call("POST", self._files("update", path="id:" + fid, name=name))
         if self._wait(parent, fid, name):
             return
+        self.distrust("Umbenennen")
         now, old = self._wait(parent, fid, timeout=0), (before or {}).get("name")
         got = now.get("name") if now else "nicht mehr auffindbar"
         if now and old and got != old:
-            self.call("POST", self._files("update", path="id:" + fid, name=as_text(old)))
+            self.call("POST", self._files("update", path="id:" + fid, name=old))
             got += ", alter Name " + ("wiederhergestellt" if self._wait(parent, fid, old) else "NICHT wiederhergestellt")
         raise DriveError("Umbenennen kam in Drive nicht an: %s (Drive machte daraus: %s)" % (name, got))
 
@@ -312,17 +431,21 @@ class Drive:
                                       conflict_action="autorename"))
         item = self._wait(dest, fid)
         if not item:
+            self.distrust("Verschieben")
             raise DriveError("Verschieben kam in Drive nicht an: " + dest)
         return item
 
     # -- Labels ------------------------------------------------------------
     def labels(self):
         d = self.call("GET", {"api": "SYNO.SynologyDrive.Labels", "version": "1", "method": "list"})
-        return {i["name"]: str(i["label_id"]) for i in d.get("items") or []}
+        found = {i["name"]: str(i["label_id"]) for i in d.get("items") or []}
+        self._names = {i: n for n, i in found.items()}
+        return found
 
     def create_label(self, name, color):
         d = self.call("PUT", {"api": "SYNO.SynologyDrive.Labels", "version": "1", "method": "create",
-                              "name": as_text(name), "color": LABEL_COLORS[color]})
+                              "name": name, "color": LABEL_COLORS[color]})
+        self._names[str(d["label_id"])] = name
         return str(d["label_id"])
 
     def set_labels(self, fid, label_ids, action="add"):

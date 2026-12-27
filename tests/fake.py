@@ -1,5 +1,5 @@
 """Nachbau von DSM/Drive und Haiku fuer Tests. Bildet nur ab, was aus der inoffiziellen API-Beschreibung bekannt ist."""
-import re
+import os, re
 import email, http.server, json, threading, time, urllib.parse, base64, io
 from pypdf import PdfReader
 
@@ -13,6 +13,8 @@ class World:
         self.fail_at = {}  # der wievielte Aufruf scheitert
         self.admin, self.credit = True, True
         self.new_id_on_version = False
+        self.official = os.environ.get("KI_TEST_API") != "intern"
+        self.again, self.refuse, self.ignore, self.v3 = {}, set(), set(), []  # derselbe Fehler auch intern / offiziell abgelehnt / Aufrufe
 
     def nid(self):
         self.n += 1
@@ -55,7 +57,56 @@ class Err(Exception):
     pass
 
 
-def drive_api(w, p, fname, up):
+def drive_api(w, p, fname, up, v3=False):
+    """Scheitert ein offizieller Aufruf, scheitert auch der interne danach: Der Fehler liegt dann an Drive."""
+    if v3:
+        try:
+            return _drive_api(w, p, fname, up)
+        except Err as e:
+            w.again[p["method"]] = e.args[0]
+            raise
+    if p.get("method") in w.again:
+        raise Err(w.again.pop(p["method"]))
+    return _drive_api(w, p, fname, up)
+
+
+V3 = {("GET", "labels"): ("Labels", "list"), ("POST", "labels"): ("Labels", "create"), ("GET", "team-folder"): ("TeamFolders", "list"),
+      ("POST", "files/list"): ("Files", "list"), ("POST", "files"): ("Files", "create"), ("PUT", "files"): ("Files", "update"),
+      ("PUT", "files/upload"): ("Files", "upload"), ("POST", "files/move"): ("Files", "move"),
+      ("POST", "files/label"): ("Files", "label"), ("POST", "files/download"): ("Files", "download")}
+
+
+def official_api(w, verb, path, query, headers, raw):
+    """Offizielle API nach Synologys Beschreibung. None: gibt es hier nicht."""
+    hit = V3.get((verb, path))
+    if not w.official or not hit:
+        return None
+    if (headers["Cookie"] or "")[3:] not in w.sids:
+        raise Err(119)
+    w.v3.append((verb, path)); ct = headers["Content-Type"] or ""
+    if path in w.refuse:
+        raise Err(120)
+    if path in w.ignore:
+        return {}
+    p, up, body = dict(query), None, {}
+    if path == "files/upload":
+        for part in raw.split(b"--" + ct.split("boundary=")[1].encode())[1:-1]:
+            head, value = part[2:].split(b"\r\n\r\n", 1); name = re.search(rb'name="(\w+)"', head).group(1).decode()
+            if name == "file": up = value[:-2]
+            else: p[name] = value[:-2].decode()
+        assert up is not None and p["type"] == "file"
+    elif verb != "GET":
+        assert ct == "application/json"; body = json.loads(raw.decode())
+    if "labels" in body:
+        ids = {n: i for i, n in w.labels.items()}; body["labels"] = [dict(label_id=ids[l["name"]], action=l["action"]) for l in body["labels"]]
+    p.update({k: v if k in ("to_parent_folder", "conflict_action", "color") else json.dumps(v) for k, v in body.items()})
+    p.update(api="SYNO.SynologyDrive." + hit[0], method=hit[1], _sid=headers["Cookie"][3:])
+    if path == "files/list": p = dict(dict(offset="0", limit="100000"), **p)
+    r = drive_api(w, p, path, up, v3=True)
+    return {"async_task_id": "task-1"} if path == "files/move" else r
+
+
+def _drive_api(w, p, fname, up):
     api, m = p["api"], p["method"]
     w.calls.append((api, m))
     if api == "SYNO.API.Info":
@@ -98,7 +149,8 @@ def drive_api(w, p, fname, up):
         if not i:
             raise Err(1003)
         all_ = [dict(file_id=k, name=w.items[k]["name"], type="dir" if w.items[k]["dir"] else "file",
-                     modified_time=w.items[k].get("mtime", 0)) for k in w.kids(i)]
+                     modified_time=w.items[k].get("mtime", 0), **(dict(labels=[dict(label_id=l, name=n) for l, n in w.labels.items() if n in w.on.get(k, ())]) if w.official else {}))
+                for k in w.kids(i)]
         return {"items": all_[int(p["offset"]):][:int(p["limit"])], "total": len(all_)}
     if m == "create":
         par, name = p["path"].rsplit("/", 1)
@@ -205,6 +257,13 @@ def start(w):
                 return self.out(200, json.dumps(dict(stop_reason="end_turn", usage=dict(input_tokens=1000, output_tokens=100),
                     content=[dict(type="thinking", thinking="", signature="x"), dict(type="text", text=json.dumps(r))])).encode())
             p = dict(urllib.parse.parse_qsl(u.query))
+            if u.path.startswith("/api/SynologyDrive/default/v3/"):
+                try:
+                    r = official_api(w, self.command, u.path[30:], p, self.headers, raw)
+                except Err as e:
+                    return self.out(200, json.dumps(dict(success=False, error=dict(code=e.args[0]))).encode())
+                if r is None: return self.out(404, b"<html>Not found</html>", "text/html")
+                return self.out(200, r, "application/octet-stream") if isinstance(r, bytes) else self.out(200, json.dumps(dict(success=True, data=r)).encode())
             up, ct = None, self.headers.get("Content-Type") or ""
             if ct.startswith("multipart"):
                 b = ct.split("boundary=")[1].encode()

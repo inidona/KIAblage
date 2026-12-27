@@ -111,7 +111,7 @@ class T(unittest.TestCase):
         self.w.add(R + "/a.txt", doc(provider="Dr", subject="Zahn")); self.e.sweep(); self.e.backup_db()
         n = self.st.q("SELECT COUNT(*) c FROM examples")[0]["c"]; self.st.q("DELETE FROM examples"); self.e.restore_db()
         self.assertEqual(n, self.st.q("SELECT COUNT(*) c FROM examples")[0]["c"])
-        steps = self.e.selftest(R); self.assertTrue(all(s["ok"] or s.get("optional") for s in steps), steps); self.assertEqual(len(steps), 13)
+        steps = self.e.selftest(R); self.assertTrue(all(s["ok"] or s.get("optional") for s in steps), steps); self.assertEqual(len(steps), 14)
 
     def test_year_layout(self):
         i = self.w.add(R + "/v.txt", doc(provider="Gartenbedarf Muster", subject="Futterhaus", title="Futterhaus Modell A")); self.e.sweep()
@@ -156,6 +156,7 @@ class T(unittest.TestCase):
         self.assertEqual([as_text(x) for x in ("Ärzte", "2026", "true", '1"x')], ["Ärzte", '"2026"', '"true"', '"1\\"x"'])
 
     def test_failed_rename_restores_name(self):
+        self.w.official = False  # als Zahl gelesene Namen gibt es nur bei den internen Aufrufen
         from ki_ablage import drive
         i = self.w.add(R + "/Alt.txt", doc()); d = self.e.drive(); real, wait = drive.as_text, d._wait
         d._wait = lambda p, f, n=None, timeout=20: wait(p, f, n, min(timeout, 0.1)); drive.as_text = lambda s: s
@@ -422,6 +423,28 @@ class T(unittest.TestCase):
         engine.GONE = 0; n = len(self.w.haiku); self.e.sweep(); self.assertEqual([st(n) for n in names], ["Von dir abgelegt", None, None, "Inbox"]); self.assertEqual(n, len(self.w.haiku))
         for i in range(30): self.st.put("x%d" % i, root=R, parent=R + "/Haus", name="x", status="Bestand")  # Drive liefert zu wenig
         self.e.sweep(); self.e.sweep(); self.assertEqual(len(self.st.q("SELECT 1 FROM files WHERE status='Bestand'")), 30)
+
+    def test_official_and_internal_api(self):
+        d = self.e.drive; ops = {"files", "files/list", "files/upload", "files/download", "files/move", "files/label", "labels"}
+        ok = lambda: self.assertEqual([s for s in self.e.selftest(R) if not s["ok"] and not s.get("optional")], [])
+        self.w.official = True; ok(); self.assertEqual({p for _, p in self.w.v3}, ops); self.assertEqual(d().interface(), "offizielle Synology-API"); d().team_folders()
+        for op in sorted(ops - {"labels"}):  # einzeln abgelehnt: intern weiter, und nur einmal angefragt
+            self.w.refuse = {op}; self.w.v3 = []; d().sid = None; ok(); self.assertIn("intern nur", d().interface()); self.assertIn(sum(p == op for _, p in self.w.v3), (1, 2), op)
+        self.w.refuse = set(); self.w.official = False; d().sid = None; self.w.v3 = []; ok(); self.assertEqual((self.w.v3, d().interface()), ([], "interne Aufrufe"))
+        self.w.official = True; ok(); self.assertEqual(self.w.v3, []); d()._checked = 0; ok(); self.assertTrue(self.w.v3)  # nach dem Drive-Update
+        self.w.sids.clear(); d().list(R); self.assertTrue(d().official)  # Sitzung abgelaufen
+        d().upload(R, "2025-01-02 ä \"x\".txt", b"--a\r\n\r\nb\r\n", "autorename"); i = self.w.find(R + '/2025-01-02 ä "x".txt'); self.assertEqual(d().download(i, "x.txt"), b"--a\r\n\r\nb\r\n")
+        d().rename(R, i, "2026"); self.assertEqual(self.w.items[i]["name"], "2026"); self.w.fail = {"move": 1}; self.assertRaises(DriveError, d().move, i, R + "/_Backup"); self.assertFalse(d().avoid)
+
+    def test_official_api_does_nothing(self):
+        self.w.official = True; i = self.w.add(R + "/a.txt", b"x"); d = self.e.drive(); d.list(R); d._wait = functools.partial(d._wait, timeout=0)
+        self.w.ignore = {"files/move", "files"}
+        self.w.add(R + "/Z"); self.assertRaises(DriveError, d.move, i, R + "/Z"); self.assertEqual(d.avoid, {"Verschieben"})
+        d.move(i, R + "/Z"); self.assertEqual(self.w.path(i), R + "/Z/a.txt")
+        self.assertRaises(DriveError, d.rename, R + "/Z", i, "b.txt"); d.rename(R + "/Z", i, "b.txt"); self.assertEqual(self.w.path(i), R + "/Z/b.txt")
+        old = d._http; d._http = lambda v, e, **k: b"PK\x03\x04zip" if "download" in e and k.get("cookie") else old(v, e, **k)
+        self.assertEqual(d.download(i, "b.txt"), b"x")  # Archiv statt Datei
+        d.avoid.clear(); self.assertEqual(d.download(i, "b.docx"), b"PK\x03\x04zip")
 
     def test_guard_patterns(self):
         from ki_ablage import guard; g = guard.in_text

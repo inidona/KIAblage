@@ -18,7 +18,7 @@ Die KI-Ablage sortiert Dokumente in Synology Drive ohne Handarbeit. Man legt ein
 - DSM 7 auf x86-64, Zielgerät DS923+. Das Paket trägt `arch="x86_64"`, weil Fotoerkennung und PDF-Umwandlung Binärteile für Intel und AMD mitbringen; andere Modelle lehnt DSM ab. Installation über das Paketzentrum, kein Docker.
 - Python 3.8 aus DSM, dazu nur mitgelieferte Bibliotheken: `pypdf`, `typing_extensions`, `pillow`, `pillow-heif`, `numpy`, `onnxruntime`.
 - Der Dienst läuft als eingeschränkter Paketbenutzer ohne Root-Rechte.
-- Die App nutzt die interne Web-API von Drive (`SYNO.SynologyDrive.*`). Seit 2025 gibt es daneben die offizielle Synology Office Suite API (`/api/SynologyDrive/default/v3/…`), auch für Labels. Sie braucht neuere Versionen von DSM und Drive. Ein Umstieg ist noch nicht geprüft.
+- Die App nutzt die offizielle Synology Office Suite API (`/api/SynologyDrive/default/v3`) mit der DSM-Sitzung als Cookie. Bietet Drive sie nicht an oder lehnt sie einen Aufruf ab, nimmt sie dafür die internen Aufrufe `SYNO.SynologyDrive.*`.
 
 ## 3. Kontext
 
@@ -280,7 +280,7 @@ Die Tests laufen gegen einen Nachbau von Drive und Haiku, siehe `tests/`.
 
 ## 11. Risiken
 
-- Ein DSM-Update kann die inoffizielle Drive-API ändern. Der Selbsttest zeigt das sofort.
+- Die offizielle Drive-API ist nach Synologys Beschreibung eingebaut. Der Selbsttest nennt, welche Schnittstelle benutzt wird. Die internen Aufrufe als Ersatz kann ein DSM-Update ändern.
 - Was steuerlich zählt, schätzt Haiku. Eine Kontrolle vor der Steuererklärung bleibt nötig.
 - Steuerkopien ändern sich nicht mit, wenn das Original später bearbeitet wird.
 - Die Fotoprüfung kann sich irren. Fälschlich erkannte Fotos gehen an Haiku, bleiben danach aber liegen.

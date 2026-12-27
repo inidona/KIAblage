@@ -11,7 +11,7 @@ Natives Synology-Paket (DSM 7, ohne Docker), das Dokumente in Synology Drive mit
 
 Installation und Einrichtung: [ANLEITUNG.md](ANLEITUNG.md). Aufbau und Ablauf mit Diagrammen: [docs/arc42.md](docs/arc42.md). Das fertige Paket (`.spk`) steht unter „Releases“, Zwischenstände unter „Actions“ beim jeweiligen Lauf.
 
-> Die App nutzt die inoffizielle Web-API von Synology Drive. Ein DSM-Update kann sie stören. Erst mit Kopien testen.
+> Die App nutzt die offizielle API von Synology Drive (Office Suite API). Fehlt sie, etwa bei älteren Versionen, nutzt sie interne Aufrufe von Drive, die ein Update stören kann. Erst mit Kopien testen.
 
 ## Bauen und testen
 
