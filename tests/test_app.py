@@ -349,6 +349,14 @@ class HubTest(unittest.TestCase):
         self.call("chef", "access", everyone=False, users=[])
         a = self.app.hub.area("anna").cfg; self.assertEqual((a["password"], a["active"]), ("", False)); self.assertTrue(self.call("anna", "state")["denied"])
 
+    def test_lists_filter_and_limit(self):
+        self.app = web.App(hub.Hub(self.dir, start=False)); st = self.app.hub.area("chef").store
+        for i in range(250): st.put(str(i), root="/r", parent="/r/Haus", name="Rechnung_%d 100%%.pdf" % i, status="Inbox" if i % 5 == 0 else "Einsortiert"); st.log("Eintrag %d" % i, "fehler" if i % 5 == 0 else "info")
+        st.put("k", root="/r", parent="/r", name="Rechnung Kopie", status="Steuerkopie")
+        r = self.call("chef", "state"); self.assertEqual((len(r["files"]), r["total"], len(r["recent"]), len(r["log"]), r["log_total"]), (200, 250, 8, 200, 250))
+        r = self.call("chef", "state", q="rechnung_24", status="Inbox", limit=3, log_q="Eintrag 24", level="fehler"); self.assertEqual((r["total"], r["log_total"], len(r["recent"])), (2, 2, 8))  # 240, 245
+        self.assertEqual(self.call("chef", "state", q="0%.p")["total"], 250); self.assertEqual(self.call("chef", "state", q="R%1")["total"], 0); self.assertEqual(self.call("chef", "state", q="x' OR 1=1 --")["total"], 0)
+
     def test_migration(self):
         Config(self.dir + "/config.json").update(user="Chef", password="p", api_key="k", active=True, roots=[dict(path="/mydrive/A")], dsm_port=5)
         Store(self.dir + "/ki-ablage.db").log("alt")

@@ -13,8 +13,8 @@ Ext.define("KIAblage.AppWindow", {
     extend: "SYNO.SDS.AppWindow",
     constructor: function (config) {
         this.callParent([Ext.apply({
-            width: 940,
-            height: 720,
+            width: 1180,
+            height: 740,
             minWidth: 420,
             minHeight: 360,
             resizable: true,

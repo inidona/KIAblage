@@ -1,16 +1,16 @@
-# KI-Ablage 0.5.1 – Installation und Probe
+# KI-Ablage 0.6.0 – Installation und Probe
 
 Voraussetzung: DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.5.1-0013.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.0-0014.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator ganz unten festlegen, wer die App außer den Administratoren benutzen darf.
 
 ## Einrichten (jeder Benutzer für sich)
-1. Eigenes DSM-Passwort speichern, damit die App im Hintergrund arbeiten kann. Danach verschwindet das Eingabefeld. Nach einer Passwortänderung in DSM hier „Passwort ändern“ wählen.
-2. Eigenen API-Key und Root-Ordner eintragen, noch ohne „App einschalten“, und speichern.
-3. „Selbsttest starten“. Alle Zeilen außer der Sofortmeldung müssen „In Ordnung“ sein. Sonst Protokoll und fehlgeschlagene Zeile weitergeben.
+1. **DSM-Konto:** eigenes DSM-Passwort speichern, damit die App im Hintergrund arbeiten kann. Danach verschwindet das Eingabefeld. Nach einer Passwortänderung in DSM hier „Passwort ändern“ wählen.
+2. **Einstellungen** und **Root-Ordner:** eigenen API-Key und Ordner eintragen, noch ohne „App einschalten“, dann unten „Übernehmen“.
+3. **Selbsttest:** „Selbsttest starten“. Alle Zeilen außer der Sofortmeldung müssen „In Ordnung“ sein. Sonst Protokoll und fehlgeschlagene Zeile weitergeben.
 4. App einschalten und Dokumente direkt in den Root-Ordner legen, für die Probe nur Kopien.
 
 ## Sofortmeldung statt regelmäßiger Prüfung
@@ -35,7 +35,7 @@ Legst du eine Datei zurück direkt in den Root-Ordner, sortiert die App sie neu 
 Liegt ein Bild direkt im Root-Ordner, prüft die App auf der NAS, ob es ein Dokument zeigt (JPG, PNG, WEBP, HEIC vom iPhone).
 - **Dokument:** geht an Haiku, wird zur durchsuchbaren PDF und einsortiert. Das Foto liegt in `_Backup`.
 - **Nicht eindeutig:** geht ebenfalls an Haiku. Sagt Haiku „kein Dokument“, bleibt das Foto unverändert liegen.
-- **Normales Foto:** bleibt liegen und verlässt die NAS nicht. In der Liste gibt es dafür den Knopf „Ist ein Dokument“.
+- **Normales Foto:** bleibt liegen und verlässt die NAS nicht. Soll es doch einsortiert werden: unter „Dokumente“ auswählen und „Ist ein Dokument“ klicken. Das geht auch mit mehreren auf einmal.
 
 Ein Foto wird eine PDF. Mehrere Seiten werden nicht zusammengefügt.
 
@@ -47,7 +47,8 @@ Bei der Struktur „Jahr / Dokumentart / Thema“ kommt von jedem steuerlich rel
 - DSM-Passwort und API-Key jedes Benutzers liegen unverschlüsselt auf der NAS. Lesen können sie nur die App und root. Beim Deinstallieren werden sie gelöscht.
 - Einen Teamordner kann nur ein Benutzer verwalten, und nur er sieht dort die Labels.
 - Bei langen PDFs liest Haiku zum Einordnen die ersten 15 Seiten, bei Textdateien die ersten 60.000 Zeichen. Durchsuchbar werden bis zu 60 Scan-Seiten.
+- Verarbeitete Dokumente bleiben dauerhaft in der Liste, das Protokoll behält die letzten 2.000 Einträge. Beides lässt sich durchsuchen und filtern.
 - „Rückgängig“ stellt Ort, Name und Labels wieder her. Die Fassung ohne Textebene liegt in `_Backup`.
 
 ## Entwickeln
-`./build.sh <Ordner mit den Wheels von pypdf 5.9 und typing_extensions>` baut das Paket. Tests: `PYTHONPATH=src:<Wheels entpackt> python3 tests/test_app.py`
+Siehe [README.md](README.md).

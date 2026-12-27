@@ -490,7 +490,8 @@ class Engine:
             image = photo.load(content)
             score = 1.0 if data.get("force") else photo.judge(image)
         except Exception as e:  # Pillow wirft bei kaputten Bildern sehr verschiedene Fehler
-            return None, "Das Bild lässt sich nicht lesen (%s)" % (photo.ERROR or e)
+            self.store.log("%s: %s" % (f["name"], e), "debug")
+            return None, photo.ERROR or "Das Bild lässt sich nicht lesen, vielleicht ist es beschädigt."
         if score >= photo.DOCUMENT:
             return image, None
         return None, "Normales Foto, bleibt liegen (lokal geprüft, %d %% Dokument)" % round(score * 100)

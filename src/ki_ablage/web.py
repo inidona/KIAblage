@@ -14,22 +14,46 @@ from .haiku import Haiku, HaikuBad, HaikuPause
 from .hub import is_admin
 
 
+def like(text, *columns):
+    """Suchbedingung fuer SQL. Platzhalterzeichen im Suchtext zaehlen als normale Zeichen."""
+    text = str(text or "").strip()
+    if not text:
+        return "", []
+    for c in "\\%_":
+        text = text.replace(c, "\\" + c)
+    return " AND (" + " OR ".join(c + " LIKE ? ESCAPE '\\'" for c in columns) + ")", ["%" + text + "%"] * len(columns)
+
+
+def count(b, key, default):
+    return max(1, min(int(b.get(key) or default), 5000))
+
+
 class App:
     def __init__(self, hub):
         self.hub = hub
 
     def state(self, e, user, b):
         c, s, g = e.cfg, e.store, self.hub.glob
-        files = [dict(r) for r in s.q("SELECT id,parent,name,status,note,updated FROM files WHERE status NOT IN ('Bestand','Steuerkopie') "
-                                      "ORDER BY updated DESC LIMIT 200")]
+        cols, shown = "SELECT id,parent,name,status,note,updated", " FROM files WHERE status NOT IN ('Bestand','Steuerkopie')"
+        where, args = like(b.get("q"), "name", "parent", "note")
+        if b.get("status"):
+            where, args = where + " AND status=?", args + [str(b["status"])]
+        files = [dict(r) for r in s.q(cols + shown + where + " ORDER BY updated DESC LIMIT ?", *args, count(b, "limit", 200))]
+        total = s.q("SELECT COUNT(*) n" + shown + where, *args)[0]["n"]
+        recent = [dict(r) for r in s.q(cols + shown + " ORDER BY updated DESC LIMIT 8")]
+        lwhere, largs = like(b.get("log_q"), "text")
+        if b.get("level"):
+            lwhere, largs = lwhere + " AND level=?", largs + [str(b["level"])]
+        logs = [dict(r) for r in s.q("SELECT * FROM log WHERE 1" + lwhere + " ORDER BY rowid DESC LIMIT ?", *largs, count(b, "log_limit", 200))]
+        log_total = s.q("SELECT COUNT(*) n FROM log WHERE 1" + lwhere, *largs)[0]["n"]
         counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM files GROUP BY status")}
         admin = is_admin(user)
         return dict(config=dict(roots=[dict(r, layout="jahr" if by_year(r) else "frei") for r in c["roots"]], exclude=c["exclude"], budget=c["budget"], rename=c["rename"],
                                 text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"],
                                 has_password=bool(c["password"]), has_key=bool(c["api_key"])),
                     user=user, admin=dict(everyone=g["everyone"], users=g["users"]) if admin else None,
-                    state=e.state, watch=e.watch_ok, cost=s.cost(), files=files, counts=counts,
-                    log=[dict(r) for r in s.q("SELECT * FROM log ORDER BY rowid DESC LIMIT 200")])
+                    state=e.state, watch=e.watch_ok, cost=s.cost(), files=files, total=total, recent=recent, counts=counts,
+                    log=logs, log_total=log_total)
 
     def access(self, e, user, b):
         if not is_admin(user):
