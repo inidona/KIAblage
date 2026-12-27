@@ -69,7 +69,7 @@ flowchart TD
     A[Neue Datei] --> X{Ausgenommener Ordner?}
     X -->|ja| X1["bleibt liegen, wird nie gelesen"]
     X -->|nein| B{Wo liegt sie?}
-    B -->|"in einem Unterordner"| L["bleibt dort, bekommt nur Labels"]
+    B -->|"im Unterordner, „Unterordner einsortieren“ aus"| L["bleibt dort, bekommt nur Labels"]
     B -->|"direkt im Root"| C{Welche Art?}
     C -->|"Format nicht lesbar, z. B. ZIP"| I["Root/_Inbox<br/>Label Prüfen"]
     C -->|Bild| F{"Lokal geprüft:<br/>Dokument?"}
@@ -208,7 +208,7 @@ flowchart LR
     end
 ```
 
-Anders als sonst gilt das auch für neue Dateien in Unterordnern. Was beim Hinzufügen schon in Unterordnern lag, bleibt unberührt. „Rückgängig“ legt das Dokument in den Zielordner, nicht zurück zu den Fotos.
+Ob das auch für neue Dateien in Unterordnern gilt, regelt pro Root-Ordner der Schalter „Unterordner einsortieren“ (`recursive`). Wählt man ein anderes Ziel, geht er von selbst an, beim gleichen Ordner ist er aus. Ist er dort an, holt die App ein lesbares Dokument zuerst in den Root-Ordner und sortiert es dann normal ein. `_Inbox` und `JJJJ/Steuer` sind ausgenommen. Was beim Hinzufügen schon in Unterordnern lag, bleibt unberührt. „Rückgängig“ legt das Dokument in den Zielordner, nicht zurück zu den Fotos.
 
 ## 7. Verteilung
 

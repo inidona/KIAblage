@@ -96,9 +96,9 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 <form id="cfg" novalidate>
 <section class="view" data-v="roots"><h1>Root-Ordner</h1>
 <div class="bar"><button type="button" id="add">Ordner hinzufügen</button></div>
-<div class="tbl"><table><thead><tr><th>Ordner</th><th>Dokumente kommen nach</th><th>Struktur</th><th>Neue Themenordner</th><th></th></tr></thead><tbody id="roots"></tbody></table></div>
-<p class="soft gap">Nur diese Ordner werden überwacht. Mit einem anderen Ziel, z. B. für einen gemeinsamen Fotoordner, wandern erkannte Dokumente dorthin, auch aus neuen Unterordnern. Normale Fotos und alles andere bleiben liegen.</p>
-<p class="soft gap">Beim gleichen Ordner gilt: Dateien direkt darin werden einsortiert, Dateien in Unterordnern nur gelabelt. Was beim Hinzufügen schon in Unterordnern liegt, bleibt unberührt.</p>
+<div class="tbl"><table><thead><tr><th>Ordner</th><th>Dokumente kommen nach</th><th>Unterordner</th><th>Struktur</th><th>Neue Themenordner</th><th></th></tr></thead><tbody id="roots"></tbody></table></div>
+<p class="soft gap">Nur diese Ordner werden überwacht. Mit einem anderen Ziel, z. B. für einen gemeinsamen Fotoordner, wandern erkannte Dokumente dorthin. Normale Fotos und alles andere bleiben liegen.</p>
+<p class="soft gap"><b>Unterordner einsortieren:</b> An: Auch neue Dateien in Unterordnern werden einsortiert. Aus: Sie bleiben, wo sie sind, und bekommen beim gleichen Ordner nur Labels. Unberührt bleibt immer, was schon in Unterordnern lag, als du den Ordner hinzugefügt hast. In <code>_Inbox</code> und <code>JJJJ/Steuer</code> bleiben von dir abgelegte Dateien ebenfalls liegen.</p>
 <div class="card gap"><h2><label for="ex">Ausnahmen</label></h2><div class="body"><textarea id="ex" rows="5"></textarea><p class="soft">Ein Ordnername oder Pfad pro Zeile. Nichts daraus geht an Haiku.</p></div></div>
 </section>
 <section class="view" data-v="set"><h1>Einstellungen</h1><div class="cards">
@@ -171,11 +171,11 @@ function show(v){if(!NAV.some(n=>n[0]==v)||$('n-'+v).hidden)v='start';view=v;for
  for(const[n]of NAV)n==v?$('n-'+n).setAttribute('aria-current','page'):$('n-'+n).removeAttribute('aria-current');$('foot').hidden=v!='roots'&&v!='set';history.replaceState(null,'','#'+v)}
 function setDirty(d){dirty=d;$('apply').disabled=$('reset').disabled=!d;$('dirty').textContent=d?'Nicht gespeicherte Änderungen':''}
 function drawRoots(){$('roots').replaceChildren(...(roots.length?roots.map((r,n)=>{const t=el('tr'),q=el('select'),k=el('input'),c=el('label',null,'c'),x=el('button','Entfernen'),z=el('select');z.setAttribute('aria-label','Ziel für '+r.path);{const o=el('option','Gleicher Ordner');o.value='';z.append(o)}
- for(const t of roots)if(t!=r&&(!t.target||t.path==r.target)){const o=place(t.path,'option');o.value=t.path;z.append(o)}z.value=r.target||'';if(z.selectedIndex<0)z.value=r.target='';z.disabled=roots.some(t=>t!=r&&t.target==r.path);z.onchange=()=>{r.target=z.value;setDirty(true);drawRoots()};
- q.disabled=k.disabled=!!r.target;
- q.setAttribute('aria-label','Struktur für '+r.path);q.style.minWidth='230px';for(const[v,l]of[['jahr','Jahr / Dokumentart / Thema'],['frei','Meine vorhandenen Ordner']]){const o=el('option',l);o.value=v;q.append(o)}q.value=r.layout;q.onchange=()=>{r.layout=q.value;setDirty(true)};
+ for(const t of roots)if(t!=r&&(!t.target||t.path==r.target)){const o=place(t.path,'option');o.value=t.path;z.append(o)}z.value=r.target||'';if(z.selectedIndex<0)z.value=r.target='';z.disabled=roots.some(t=>t!=r&&t.target==r.path);z.onchange=()=>{r.target=z.value;r.recursive=!!r.target;setDirty(true);drawRoots()};
+ q.disabled=k.disabled=!!r.target;const g=el('input'),h=el('label',null,'c');g.type='checkbox';g.checked=r.recursive??!!r.target;g.onchange=()=>{r.recursive=g.checked;setDirty(true)};h.append(g,'einsortieren');
+ q.setAttribute('aria-label','Struktur für '+r.path);q.style.minWidth='215px';for(const[v,l]of[['jahr','Jahr / Dokumentart / Thema'],['frei','Meine vorhandenen Ordner']]){const o=el('option',l);o.value=v;q.append(o)}q.value=r.layout;q.onchange=()=>{r.layout=q.value;setDirty(true)};
  k.type='checkbox';k.checked=r.new_folders;k.onchange=()=>{r.new_folders=k.checked;setDirty(true)};c.append(k,'anlegen erlaubt');x.type='button';x.onclick=()=>{roots.splice(n,1);setDirty(true);drawRoots()};
- for(const e of[place(r.path,'span'),z,q,c,x]){const d=el('td');d.append(e);t.append(d)}return t}):[blank(5,'Noch kein Ordner ausgewählt.')]))}
+ for(const e of[place(r.path,'span'),z,h,q,c,x]){const d=el('td');d.append(e);t.append(d)}return t}):[blank(6,'Noch kein Ordner ausgewählt.')]))}
 function blank(n,t){const r=el('tr'),d=el('td',t,'empty');d.colSpan=n;r.append(d);return r}
 async function browse(p){const r=await api('browse',{path:p});path=p;$('where').replaceChildren(p?place(p,'span'):'Bereich wählen');$('take').disabled=!p;$('up').disabled=!p;
  $('folders').replaceChildren(...(r.folders.length?r.folders.map(f=>{const n=f.split('/').pop(),b=el('button',n=='mydrive'?'Meine Ablage':n);b.type='button';b.onclick=()=>busy(b,()=>browse(f));return b}):[el('div','Keine Unterordner','empty')]));if(!$('pick').open)$('pick').showModal()}
@@ -232,7 +232,7 @@ $('redoall').onclick=async e=>{if(await ask('Alle Dokumente, die die App einsort
 $('testkey').onclick=e=>busy(e.target,async()=>{await api('testkey',{api_key:$('key').value});msg('Der API-Key funktioniert')});
 $('add').onclick=e=>busy(e.target,()=>browse(''));$('close').onclick=()=>$('pick').close();
 $('up').onclick=async()=>{const p=path.split('/');p.pop();const u=p.join('/');try{await browse(u=='/team-folders'?'':u)}catch(e){msg(e.message)}};
-$('take').onclick=()=>{if(!roots.some(r=>r.path==path)){roots.push({path,target:'',new_folders:false,layout:'jahr'});setDirty(true)}drawRoots();$('pick').close()};
+$('take').onclick=()=>{if(!roots.some(r=>r.path==path)){roots.push({path,target:'',recursive:false,new_folders:false,layout:'jahr'});setDirty(true)}drawRoots();$('pick').close()};
 $('self').onclick=e=>busy(e.target,async()=>{const s=await api('state');if(!s.config.roots.length)throw Error('Bitte zuerst einen Root-Ordner speichern.');$('stepbox').hidden=false;$('steps').replaceChildren(blank(2,'Läuft …'));
  try{const r=await api('selftest',{root:s.config.roots[0].path});$('steps').replaceChildren(...r.steps.map(x=>{const i=el('tr'),l=el('td',x.title);if(x.info)l.append(el('div',x.info,'soft'));i.append(l,el('td',x.ok?'In Ordnung':x.optional?'Nicht aktiv':'Fehlgeschlagen','s '+(x.ok?'ok':x.optional?'soft':'bad')));return i}))}catch(x){$('stepbox').hidden=true;throw x}});
 $('restore').onclick=async e=>{if(await ask('Die aktuelle Datenbank wird durch die Sicherung ersetzt. Fortfahren?'))busy(e.target,async()=>{await api('restore');await load();msg('Sicherung eingelesen')})};

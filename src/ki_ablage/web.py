@@ -89,7 +89,8 @@ class App:
             if ".." in parts or not (parts[0] == "mydrive" or parts[0] == "team-folders" and len(parts) > 1):
                 raise ValueError("Ungültiger Ordner: " + p)
             roots.append(dict(path=p, new_folders=bool(r.get("new_folders")),
-                              layout="frei" if r.get("layout") == "frei" else "jahr", target=str(r.get("target") or "")))
+                              layout="frei" if r.get("layout") == "frei" else "jahr", target=str(r.get("target") or ""),
+                              recursive=bool(r.get("recursive", bool(r.get("target"))))))
         for a in roots:
             for o in roots:
                 if a is not o and (o["path"] + "/").startswith(a["path"] + "/"):
