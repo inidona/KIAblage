@@ -373,6 +373,28 @@ class T(unittest.TestCase):
         self.assertEqual(sorted(x for x in p if x.startswith("2026/Rechnungen/")), ["2026/Rechnungen/Haus/Strom/Muster Rechnung 2026-05-04.txt", "2026/Rechnungen/Haus/Strom/Stadtwerke Stromrechnung 2026-12-20.pdf"])
         n = len(self.w.haiku); self.e.sweep(); self.assertEqual((n, p), (len(self.w.haiku), self.paths()))
 
+    def test_subfolders_switch(self):
+        i = dict(provider="Muster", subject="Strom", title="Rechnung"); put = lambda p, **k: self.w.add(p, json.dumps(dict(i, **k)).encode())
+        self.w.add(R + "/Eigenes/alt.txt", b"{}"); self.cfg.update(roots=[dict(path=R, new_folders=True, recursive=True)]); self.e.sweep()
+        a = put(R + "/Eigenes/a.txt"); self.w.add(R + "/Eigenes/f.jpg", self.picture("foto")); self.w.add(R + "/Eigenes/x.zip", b"x"); self.w.add(R + "/Eigenes/b.jpg", self.picture("beleg")); put(R + "/2026/Steuer/s.txt"); put(R + "/_Inbox/i.txt")
+        self.e.sweep(); self.e.sweep(); p = self.paths()
+        self.assertEqual({x for x in p if x.startswith("Eigenes/")}, {"Eigenes/alt.txt", "Eigenes/f.jpg", "Eigenes/x.zip"}); self.assertIn("2026/Rechnungen/Haus/Strom/Muster Rechnung 2026-05-04.txt", p); self.assertIn("2026/Steuer/s.txt", p); self.assertIn("_Inbox/i.txt", p)
+        self.assertEqual(len([x for x in p if x.startswith("2026/Rechnungen/")]), 2); self.assertFalse([x for x in p if "/" not in x]); n = len(self.w.haiku); self.e.sweep(); self.assertEqual((n, p), (len(self.w.haiku), self.paths()))
+        self.e.undo(a); self.e.sweep(); self.assertIn("Eigenes/a.txt", self.paths())
+
+    def test_subfolder_lift_interrupted(self):
+        for call in ("move", "update", "create", "label"):
+            for n in range(1, 4):
+                self.setUp(); self.w.add(R + "/E/alt.txt", b"{}"); self.cfg.update(roots=[dict(path=R, new_folders=True, recursive=True)]); self.e.sweep()
+                self.w.add(R + "/E/a.txt", doc(provider="Muster", subject="Strom")); self.w.fail_at = {call: n}
+                for _ in range(5): self.e.sweep(); self.st.q("UPDATE files SET retry=0"); self.new()
+                p = self.paths(); self.assertEqual(len([x for x in p if x.startswith("2026/Rechnungen/")]), 1, (call, n, p)); self.assertFalse([x for x in p if "/" not in x], (call, n, p))
+
+    def test_photo_folder_without_subfolders(self):
+        F = "/mydrive/Fotos"; d = doc(provider="Muster", subject="Strom"); self.w.add(F); self.cfg.update(roots=[dict(path=R, new_folders=True), dict(path=F, target=R, recursive=False)]); self.e.sweep()
+        s = self.w.add(F + "/sub/a.txt", d); self.w.add(F + "/b.txt", d); self.e.sweep(); self.e.sweep(); n = lambda: len([x for x in self.paths() if x.startswith("2026/Rechnungen/")]); self.assertEqual(n(), 1); self.assertEqual(self.st.get(s)["status"], "Bestand")
+        self.w.items[s]["parent"] = self.w.find(F); self.e.sweep(); self.e.sweep(); self.assertEqual(n(), 2)
+
     def test_tax_needs_reason_and_new_rules_reread(self):
         self.cfg.update(roots=[dict(path=R, new_folders=True)]); d = dict(provider="Kasse", subject="Strom", title="Bescheinigung", tax_category="Versicherung")
         i = self.w.add(R + "/a.txt", json.dumps(d).encode()); self.w.add(R + "/b.txt", json.dumps(dict(d, title="Dach", tax_category="Handwerker", tax_reason="Lohnanteil")).encode()); self.e.sweep()

@@ -375,6 +375,13 @@ class Engine:
                 return r["path"]
         return None
 
+    def deep(self, conf, parent):
+        """Werden neue Dateien in diesem Unterordner einsortiert wie die direkt im Root-Ordner?"""
+        rel = parent[len(conf["path"]) + 1:]
+        if not rel or not conf.get("recursive", bool(self.target(conf))):
+            return False
+        return bool(self.target(conf)) or rel != INBOX and not in_tax_folder(conf, rel)
+
     def note_arrivals(self, root, files):
         """Merkt sich, wann neue Bilder zuerst da waren. Zusammengehoerige Seiten kommen selten auf einen Schlag an."""
         known = {r["id"] for r in self.store.q("SELECT id FROM files WHERE root=?", root)}
@@ -390,6 +397,9 @@ class Engine:
         root, rec, source = conf["path"], self.store.get(f["id"]), self.target(conf)
         if f["id"] in self.gone:  # Folgeseite eines Fotos, liegt schon im Backup
             return None
+        if source and rec and rec["status"] == "Bestand" and f["parent"] == root != rec["parent"]:
+            self.store.q("DELETE FROM files WHERE id=?", f["id"])  # aus dem Unterordner nach oben gelegt: gilt als neu
+            rec = None
         if source and rec and rec["status"] != "Offen":
             if (rec["parent"], rec["name"]) != (f["parent"], f["name"]):
                 self.store.put(f["id"], parent=f["parent"], name=f["name"])
@@ -423,13 +433,16 @@ class Engine:
             self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Inbox",
                            note="Von dir hineingelegt")
             return None
+        elif source and f["parent"] != root and not self.deep(conf, f["parent"]):
+            self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Bestand")
+            return None
         else:
             ext = f["name"].rsplit(".", 1)[-1].lower()
             quiet = f["mtime"] + (600 if ext in OFFICE else FAST)
             if f["mtime"] <= time.time() < quiet:
                 return quiet
             wait = self.arrival.get(f["parent"], 0) + PHOTO_WAIT
-            if is_image(f) and (source or f["parent"] == root) and time.time() < wait:
+            if is_image(f) and (source or f["parent"] == root or self.deep(conf, f["parent"])) and time.time() < wait:
                 return wait
             rec = dict(data={}, tries=0)
             self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Offen", data={})
@@ -484,12 +497,13 @@ class Engine:
     def process(self, conf, f, data, files, dirs):
         """data wird nach jedem bezahlten oder aendernden Schritt gespeichert, damit nichts doppelt laeuft."""
         root, fid = conf["path"], f["id"]
-        loose = data.setdefault("from", {"parent": f["parent"], "name": f["name"]})["parent"] == root
+        loose = data.setdefault("from", {"parent": f["parent"], "name": f["name"]})["parent"] == root or bool(data.get("lift"))
 
         def save(**kw):
             self.store.put(fid, data=data, **kw)
         content, source = None, self.target(conf)
-        moves = source or f["parent"] == root
+        deep = self.deep(conf, f["parent"])
+        moves = source or f["parent"] == root or deep
         ext = f["name"].rsplit(".", 1)[-1].lower() if "." in f["name"] else ""
         if not ext and not data.get("ext") and "facts" not in data and "problem" not in data:
             content = self.drive().download(fid, f["name"])
@@ -538,10 +552,16 @@ class Engine:
         if source and "problem" in data:  # nur klare Dokumente wandern weiter
             save(status="Übersprungen", note=data["problem"], tries=0)
             return
-        if facts and "problem" not in data and (source or ext in photo.IMAGES and f["parent"] == root):
+        if facts and "problem" not in data and (source or ext in photo.IMAGES and moves):
             if not self.bring_over(root, source or root, f, data, save, files) or source:
                 return  # im Ziel geht es als eigenes Dokument weiter
-            fid, content = f["id"], None
+            fid, content, loose, deep = f["id"], None, True, False
+        if deep and facts and "problem" not in data:  # aus dem Unterordner holen, dann weiter wie im Root-Ordner
+            data["lift"] = loose = True
+            save()
+            f["name"] = self.safe_move(f["parent"], fid, f["name"], root)
+            f["parent"] = root
+            save(parent=root, name=f["name"])
         if data.get("scan") and self.cfg["text_layer"] and "problem" not in data and "ocr" not in data:
             content = content or self.drive().download(fid, f["name"])
             new_id = self.text_layer(root, f, content, data)

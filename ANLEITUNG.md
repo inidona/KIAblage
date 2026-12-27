@@ -1,9 +1,9 @@
-# KI-Ablage 0.6.5 – Installation und Probe
+# KI-Ablage 0.6.7 – Installation und Probe
 
 Voraussetzung: DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.5-0019.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.6.7-0021.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator ganz unten festlegen, wer die App außer den Administratoren benutzen darf.
 
@@ -41,7 +41,9 @@ Fotografierst du mehrere Seiten kurz nacheinander, verbindet die App sie zu eine
 
 Ränder um das Blatt schneidet die App weg und zieht es gerade. Erkennt sie das Blatt nicht sicher, bleibt das Bild, wie es ist.
 
-**Eigener Fotoordner:** Trage unter „Root-Ordner“ den Fotoordner und den Dokumentenordner ein und wähle beim Fotoordner unter „Dokumente kommen nach“ den Dokumentenordner. Dann wandern nur Dokumente hinüber, auch aus neuen Unterordnern. Das Originalfoto liegt danach in `_Backup` im Fotoordner. Ein gemeinsamer Ordner ist nur auswählbar, wenn er in der Drive-Adminkonsole als Teamordner aktiviert ist.
+**Unterordner:** Pro Root-Ordner legst du mit „Unterordner einsortieren“ fest, ob auch neue Dateien in Unterordnern einsortiert werden. Beim Fotoordner ist das sinnvoll, weil das Handy oft Unterordner anlegt. Bei Dokumenten lässt du es besser aus, dann bleibt liegen, was du selbst in einen Unterordner legst, und bekommt nur Labels. Was schon in Unterordnern lag, bleibt immer unberührt.
+
+**Eigener Fotoordner:** Trage unter „Root-Ordner“ den Fotoordner und den Dokumentenordner ein und wähle beim Fotoordner unter „Dokumente kommen nach“ den Dokumentenordner. Dann wandern nur Dokumente hinüber. Das Originalfoto liegt danach in `_Backup` im Fotoordner. Ein gemeinsamer Ordner ist nur auswählbar, wenn er in der Drive-Adminkonsole als Teamordner aktiviert ist.
 
 ## Steuerordner
 Bei der Struktur „Jahr / Dokumentart / Thema“ kommt von jedem steuerlich relevanten Dokument eine Kopie nach `JJJJ/Steuer`, sortiert nach Steuerjahr. Das Original bleibt am normalen Platz. Als Steuerbeleg zählen z. B. Handwerkerrechnungen, Spenden und Lohnsteuerbescheinigungen, nicht aber Arztrechnungen. Früher falsch markierte Dokumente korrigiert „Neu einsortieren“ (liest sie neu aus, kostet etwas). Kopien passen sich nicht an, wenn du das Original später bearbeitest. Nicht mehr passende Kopien liegen in `_Backup/Alte Steuerkopien`.
