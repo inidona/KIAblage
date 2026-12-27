@@ -20,7 +20,7 @@ jobs:
           python-version: "3.8" # wie in DSM 7
       - name: Paket bauen
         run: |
-          pip download --no-deps --only-binary=:all: --require-hashes -r requirements.txt -d wheels
+          pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8 --platform manylinux2014_x86_64 -r requirements.txt -d wheels
           ./build.sh "$PWD/wheels"
       - name: Fertiges Paket testen
         run: ./tests/check_package.sh dist/*.spk
@@ -36,23 +36,16 @@ jobs:
     # Eine neue Versionsnummer in build.sh ergibt auf main automatisch ein Release.
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu
     timeout-minutes: 5
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: KIAblage
       - name: Release anlegen
-        run: |
-          spk=$(ls dist/*.spk)
-          tag="v$(basename "$spk" .spk | cut -d- -f2-)"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "$tag gibt es schon"
-          else
-            gh release create "$tag" "$spk" ANLEITUNG.md --target "$GITHUB_SHA" --title "KI-Ablage ${tag#v}" --generate-notes
-          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py dist/*.spk ANLEITUNG.md

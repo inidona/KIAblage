@@ -1,2 +1,6 @@
 pypdf==5.9.0 --hash=sha256:be10a4c54202f46d9daceaa8788be07aa8cd5ea8c25c529c50dd509206382c35
 typing_extensions==4.13.2 --hash=sha256:a439e7c04b49fec3e5d3e2beaa21755cadbbdc391694e28ccdd36ca4a1408f8c
+pillow==10.4.0 --hash=sha256:7a8d4bade9952ea9a77d0c3e49cbd8b2890a399422258a77f357b9cc9be8d680
+pillow-heif==0.18.0 --hash=sha256:21b9080d96d51158774e3022fc9af19b650863cbb23fac991458cb354b1aa63d
+numpy==1.24.4 --hash=sha256:dd80e219fd4c71fc3699fc1dadac5dcf4fd882bfc6f7ec53d30fa197b8ee22dc
+onnxruntime==1.16.3 --hash=sha256:4c2dcf1b70f8434abb1116fe0975c00e740722aaf321997195ea3618cc00558e

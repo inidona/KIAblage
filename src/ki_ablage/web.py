@@ -25,7 +25,7 @@ class App:
         counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM files GROUP BY status")}
         admin = is_admin(user)
         return dict(config=dict(roots=[dict(r, layout="jahr" if by_year(r) else "frei") for r in c["roots"]], exclude=c["exclude"], budget=c["budget"], rename=c["rename"],
-                                text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"],
+                                text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"],
                                 has_password=bool(c["password"]), has_key=bool(c["api_key"])),
                     user=user, admin=dict(everyone=g["everyone"], users=g["users"]) if admin else None,
                     state=e.state, watch=e.watch_ok, cost=s.cost(), files=files, counts=counts,
@@ -74,7 +74,7 @@ class App:
         interval = int(b.get("interval", 5))
         if interval not in (5, 15, 60, 360, 1440):
             raise ValueError("Ungültiger Prüfabstand.")
-        new = dict(interval=interval, roots=roots, exclude=[str(x).strip() for x in b["exclude"] if str(x).strip()], budget=budget,
+        new = dict(interval=interval, photos=bool(b.get("photos", True)), roots=roots, exclude=[str(x).strip() for x in b["exclude"] if str(x).strip()], budget=budget,
                    rename=bool(b["rename"]), text_layer=bool(b["text_layer"]), db_backup=bool(b["db_backup"]),
                    active=bool(b["active"]))
         if b.get("api_key"):
@@ -114,6 +114,11 @@ class App:
         e.rescan()
         return {}
 
+    def isdoc(self, e, user, b):
+        e.force_document(str(b["id"]))
+        e.rescan()
+        return {}
+
     def redoall(self, e, user, b):
         threading.Thread(target=e.redo_all, daemon=True).start()
         return {}
@@ -133,7 +138,7 @@ class App:
         return {}
 
 
-COMMANDS = {"state", "access", "password", "forget", "save", "testkey", "browse", "undo", "redo",
+COMMANDS = {"state", "access", "password", "forget", "save", "testkey", "browse", "undo", "redo", "isdoc",
             "redoall", "selftest", "scan", "restore"}
 
 

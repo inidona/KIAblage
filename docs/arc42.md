@@ -1,0 +1,259 @@
+# KI-Ablage: Architektur nach arc42
+
+Kurzfassung für alle, die nur wissen wollen, wo ihre Dateien landen: [Abschnitt 6.1](#61-wo-eine-datei-am-ende-liegt).
+
+## 1. Einführung und Ziele
+
+Die KI-Ablage sortiert Dokumente in Synology Drive ohne Handarbeit. Man legt eine Datei in einen konfigurierten Root-Ordner. Die App liest sie mit Claude Haiku aus, benennt sie um, setzt Labels und verschiebt sie.
+
+| Ziel | Bedeutet |
+|---|---|
+| Nichts geht verloren | Die App löscht keine Dokumente. Originale und alte Kopien liegen in `_Backup`. |
+| Wenig Handarbeit | Nur unsichere Fälle landen in `_Inbox`. Aus Korrekturen lernt die App. |
+| Datenschutz | Ausgenommene Ordner und normale Fotos gehen nie an Haiku. |
+| Kosten im Griff | Budget pro Benutzer und Monat. Nichts wird doppelt ausgelesen. |
+
+## 2. Randbedingungen
+
+- DSM 7 auf x86-64, Zielgerät DS923+. Installation über das Paketzentrum, kein Docker.
+- Python 3.8 aus DSM, dazu nur mitgelieferte Bibliotheken: `pypdf`, `typing_extensions`, `pillow`, `pillow-heif`, `numpy`, `onnxruntime`.
+- Der Dienst läuft als eingeschränkter Paketbenutzer ohne Root-Rechte.
+- Drive bietet keine offizielle Schnittstelle für Labels. Die App nutzt die inoffizielle Web-API.
+
+## 3. Kontext
+
+```mermaid
+flowchart LR
+    U([Benutzer]) -->|legt Dateien ab, korrigiert| D[(Synology Drive)]
+    U -->|Einstellungen im DSM-Fenster| K[KI-Ablage]
+    K <-->|auflisten, umbenennen, verschieben, labeln| D
+    K -->|nur Dokumente| H[Claude Haiku]
+    H -->|Angaben, Text, Ordnerwahl| K
+    DSM[DSM-Anmeldung] -->|wer ist angemeldet?| K
+```
+
+## 4. Lösungsstrategie
+
+- **Drive statt Dateisystem:** Alle Änderungen laufen über Drive, damit Labels und Synchronisation stimmen. Danach listet die App den Ordner neu auf und prüft das Ergebnis.
+- **Zentrale Datenbank:** Der Stand jeder Datei steht in SQLite, nicht in Statusdateien. Schlüssel ist die Datei-ID von Drive, darum übersteht sie Umbenennen und Verschieben.
+- **Erst lokal, dann Haiku:** Bekannte Fälle entscheidet die App nach Kundennummer oder früherer Ablage. Fotos prüft sie lokal.
+- **Schritt für Schritt speichern:** Nach jedem bezahlten oder ändernden Schritt wird der Stand gesichert.
+
+## 5. Bausteine
+
+```mermaid
+flowchart TB
+    subgraph DSM[DSM im Browser]
+        JS[kiablage.js: Fenster] --> UI[ui.html: Seite]
+    end
+    UI --> CGI[index.cgi: prüft die DSM-Anmeldung]
+    CGI -->|Unix-Socket| WEB[web.py: Befehle]
+    WEB --> HUB[hub.py: ein Bereich je Benutzer]
+    HUB --> ENG[engine.py: Ablauf]
+    ENG --> STORE[(store.py: Einstellungen, SQLite)]
+    ENG --> WATCH[watch.py: Sofortmeldung]
+    ENG --> PHOTO[photo.py: Foto oder Dokument]
+    ENG --> DOC[doctext.py: PDF, Office, Textebene]
+    ENG --> DRIVE[drive.py: Drive-API]
+    ENG --> HAIKU[haiku.py: Anfragen]
+```
+
+## 6. Laufzeitsicht
+
+### 6.1 Wo eine Datei am Ende liegt
+
+Gilt für die Struktur „Jahr / Dokumentart / Thema“. `Root` ist der konfigurierte Ordner.
+
+```mermaid
+flowchart TD
+    A[Neue Datei] --> X{Ausgenommener Ordner?}
+    X -->|ja| X1["bleibt liegen, wird nie gelesen"]
+    X -->|nein| B{Wo liegt sie?}
+    B -->|"in einem Unterordner"| L["bleibt dort, bekommt nur Labels"]
+    B -->|"direkt im Root"| C{Welche Art?}
+    C -->|"Format nicht lesbar, z. B. ZIP"| I["Root/_Inbox<br/>Label Prüfen"]
+    C -->|Bild| F{"Lokal geprüft:<br/>Dokument?"}
+    F -->|"nein oder unsicher"| F1["bleibt im Root liegen"]
+    F -->|ja| E
+    C -->|"PDF, Office, Text"| E[Haiku liest die Angaben aus]
+    E --> E1{"Ist es ein Dokument?"}
+    E1 -->|"nein, Bild"| F1
+    E1 -->|"nein, sonst"| I
+    E1 -->|ja| S{"Scan oder Foto?"}
+    S -->|ja| B1["Original: Root/_Backup/JJJJ-MM"]
+    S -->|ja| O{"Passender Ordner gefunden?"}
+    S -->|nein| O
+    O -->|"nein oder unsicher"| I
+    O -->|ja| Z["Root/2026/Rechnungen/Haus/Garten<br/>Anbieter Titel Datum.pdf"]
+    Z --> T{"Steuerlich relevant?"}
+    L --> T
+    T -->|ja| K["zusätzlich Kopie in Root/2026/Steuer"]
+    T -->|nein| N["keine Kopie"]
+
+    classDef ziel fill:#dcfce7,stroke:#15803d,color:#14532d
+    classDef pruefen fill:#fef3c7,stroke:#b45309,color:#78350f
+    classDef sicher fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a
+    class Z,K,L ziel
+    class I,F1,X1 pruefen
+    class B1 sicher
+```
+
+| Ort | Was dort liegt |
+|---|---|
+| `Root/` | Neues, das noch bearbeitet wird, normale Fotos und alles nach „Rückgängig“ |
+| `Root/JJJJ/Dokumentart/Thema/` | Fertig einsortierte Dokumente. Ärzte haben je einen eigenen Ordner, z. B. `2026/Rechnungen/Ärzte/Dr. Muster Zahnarzt`. |
+| `Root/JJJJ/Steuer/` | Kopien steuerlich relevanter Dokumente. JJJJ ist das Steuerjahr. |
+| `Root/_Inbox/` | Nicht lesbar oder nicht sicher zuzuordnen |
+| `Root/_Backup/JJJJ-MM/` | Unveränderte Originale von Scans und umgewandelten Fotos |
+| `Root/_Backup/Alte Steuerkopien/` | Kopien, die nicht mehr passen |
+| `Root/_Backup/KI-Ablage-Sicherung.db` | Tägliche Sicherung der Datenbank, nur bei „Meine Ablage“ |
+
+Bei der Struktur „meine vorhandenen Ordner“ entfallen Jahr und Dokumentart, und es gibt keine Steuerkopien.
+
+### 6.2 Was passiert, wenn der Benutzer eingreift
+
+```mermaid
+flowchart TD
+    P["Datei einsortiert oder in _Inbox"] --> Q{Was macht der Benutzer?}
+    Q -->|"zieht sie in einen Themenordner"| R["bleibt dort<br/>App lernt daraus"]
+    R --> R1["Steuerkopie entsteht, falls nötig"]
+    Q -->|"zieht sie zurück in den Root"| S["wird neu einsortiert"]
+    Q -->|"klickt Rückgängig"| T["zurück in den Root, alter Name<br/>bleibt dort liegen"]
+    T --> T1["Steuerkopie: _Backup/Alte Steuerkopien"]
+    Q -->|"klickt Neu einsortieren"| S
+    F["Zurückgestelltes Foto im Root"] -->|"klickt Ist ein Dokument"| G["wird PDF und einsortiert"]
+```
+
+Nach „Rückgängig“ bei einem umgewandelten Foto liegt die PDF im Root. Das Foto bleibt in `_Backup/JJJJ-MM`.
+
+### 6.3 Ein abfotografiertes Dokument
+
+```mermaid
+sequenceDiagram
+    participant D as Drive
+    participant A as KI-Ablage
+    participant P as Fotoprüfung (lokal)
+    participant H as Haiku
+    A->>D: Foto herunterladen
+    A->>P: Dokument oder Foto?
+    alt normales Foto oder unsicher
+        P-->>A: bleibt liegen
+    else Dokument
+        P-->>A: Dokument
+        A->>H: verkleinertes Bild ohne Metadaten
+        H-->>A: Anbieter, Datum, Art, Steuer
+        A->>D: PDF anlegen und prüfen
+        A->>D: Foto nach _Backup verschieben
+        A->>H: Text der Seite abschreiben
+        H-->>A: Text
+        A->>D: durchsuchbare PDF speichern
+        opt keine sichere Regel aus früherer Ablage
+            A->>H: Ordner wählen
+            H-->>A: Thema
+        end
+        A->>D: labeln, umbenennen, verschieben
+        opt steuerlich relevant
+            A->>D: Kopie nach JJJJ/Steuer
+        end
+    end
+```
+
+### 6.4 Status einer Datei
+
+```mermaid
+stateDiagram-v2
+    [*] --> Offen: neu im Root oder Unterordner
+    [*] --> Bestand: lag beim Einrichten schon im Unterordner
+    Offen --> Einsortiert
+    Offen --> Gelabelt: lag im Unterordner
+    Offen --> Übersprungen: Unterordner, nicht lesbar
+    Offen --> Inbox: unsicher
+    Offen --> Foto: kein Dokument
+    Offen --> Fehler: nach 5 Versuchen
+    Fehler --> Offen: Neustart
+    Foto --> Offen: Ist ein Dokument
+    Inbox --> VonDirAbgelegt: in Themenordner gezogen
+    Einsortiert --> VonDirAbgelegt: in Themenordner gezogen
+    Einsortiert --> Rückgängig
+    Inbox --> Rückgängig
+    Gelabelt --> Rückgängig
+    Rückgängig --> Offen: Neu einsortieren
+    Einsortiert --> Offen: zurück in den Root
+    Inbox --> Offen: zurück in den Root
+    VonDirAbgelegt: Von dir abgelegt
+```
+
+## 7. Verteilung
+
+```mermaid
+flowchart LR
+    subgraph NAS[Synology NAS]
+        W[DSM-Webserver] --> C[index.cgi]
+        C --> S[Dienst KIAblage]
+        S --> DB[("var/users/…<br/>Einstellungen, SQLite")]
+        S <--> DR[Synology Drive Server]
+    end
+    B[Browser] --> W
+    S -->|HTTPS| AN[Anthropic API]
+    M[Mac, Windows, Handy] <-->|Synchronisation| DR
+    G[GitHub Actions] -->|Release .spk| B
+```
+
+## 8. Übergreifende Konzepte
+
+- **Anmeldung:** Wer die Seite öffnet, bestimmt allein DSM. Für die Arbeit im Hintergrund speichert jeder Benutzer einmal sein DSM-Passwort. Passwort und API-Key liegen unverschlüsselt auf der NAS, lesbar nur für die App und Root.
+- **Mehrere Benutzer:** Jeder hat eigene Datenbank, eigenen API-Key und eigenes Budget. Einen Teamordner verwaltet nur ein Benutzer.
+- **Lernen:** Verglichen werden Anbieter, Thema, Person und Kundennummer, nie nur der Absender. Eine Abrechnungsstelle rechnet für viele Ärzte ab.
+- **Erkennen neuer Dateien:** Mit Leserecht auf den Ordner sofort, sonst im eingestellten Abstand.
+- **Abbruch und Neustart:** Jeder Schritt lässt sich wiederholen, ohne doppelt zu zahlen oder Dateien doppelt anzulegen.
+
+- **Foto oder Dokument:** `photo.onnx` ist ein MobileNetV2 (Apache-2.0), dessen letzte Schicht neu trainiert ist: mit Alltagsfotos (COCO, Imagenette), Kassenbelegen (CORD), Scans (SROIE) und selbst erzeugten Briefen und Rechnungen auf Fotohintergründen. Ab 80 % gilt ein Bild als Dokument.
+
+## 9. Entscheidungen
+
+| Entscheidung | Grund |
+|---|---|
+| Passwort einmal speichern | Labels gehören zum Drive-Konto, und eine DSM-Sitzung läuft ab |
+| Texterkennung durch Haiku | Bessere Ergebnisse als lokale Werkzeuge auf der NAS |
+| Fotos lokal prüfen | Private Bilder sollen die NAS nicht verlassen |
+| Unsichere Fotos bleiben liegen | Im Zweifel für den Datenschutz, ein Klick genügt zum Nachholen |
+| Datum am Ende des Namens | Dokumente eines Anbieters stehen beieinander |
+| Steuerordner nach Steuerjahr | Passt zum Label `Steuer JJJJ` |
+
+## 10. Qualität
+
+| Situation | Erwartung |
+|---|---|
+| Stromausfall mitten im Verschieben | Beim nächsten Start geht es am letzten Schritt weiter |
+| Drive ändert einen Dateinamen | Die App bemerkt es, stellt den Namen wieder her und schreibt es ins Protokoll |
+| Budget erreicht | Die App pausiert, neue Dateien bleiben im Root |
+| Haiku ist unsicher | `_Inbox` statt falscher Ordner |
+
+Fotoprüfung, gemessen an Bildern, die nicht im Training waren:
+
+| Bilder | Als Dokument eingestuft |
+|---|---|
+| 2.928 Alltagsfotos | 1 |
+| 150 große, scharfe Fotos | 0 |
+| 100 abfotografierte Kassenbelege | 98 |
+| 313 gescannte Belege | 313 |
+| 400 künstlich erzeugte Dokumentfotos | 393 |
+
+Die Tests laufen gegen einen Nachbau von Drive und Haiku, siehe `tests/`.
+
+## 11. Risiken
+
+- Ein DSM-Update kann die inoffizielle Drive-API ändern. Der Selbsttest zeigt das sofort.
+- Was steuerlich zählt, schätzt Haiku. Eine Kontrolle vor der Steuererklärung bleibt nötig.
+- Steuerkopien ändern sich nicht mit, wenn das Original später bearbeitet wird.
+- Die Fotoprüfung kann sich irren. Fälschlich erkannte Fotos gehen an Haiku, bleiben danach aber liegen.
+- Mehrere Fotos eines Dokuments werden zu mehreren PDFs.
+
+## 12. Begriffe
+
+| Begriff | Bedeutung |
+|---|---|
+| Root-Ordner | Ein in der App eingetragener Ordner, den sie überwacht |
+| Bestand | Dateien, die beim Einrichten schon in Unterordnern lagen. Die App lässt sie unangetastet. |
+| Thema | Der gelernte Teil des Ordners, z. B. `Haus/Garten` |
+| Textebene | Unsichtbarer Text in einer PDF, macht Scans durchsuchbar |

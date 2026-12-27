@@ -1,9 +1,9 @@
-# KI-Ablage 0.4.1 – Installation und Probe
+# KI-Ablage 0.5.0 – Installation und Probe
 
 Voraussetzung: DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.4.1-0011.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.5.0-0012.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator ganz unten festlegen, wer die App außer den Administratoren benutzen darf.
 
@@ -30,6 +30,13 @@ Nach einem Wechsel legt „Alle neu einsortieren“ die Dokumente neu ab. Leere 
 Dateinamen bestehen aus Anbieter, Titel und Datum, z. B. `Muster Handwerk Regalmontage 2025-09-01.pdf`.
 
 Legst du eine Datei zurück direkt in den Root-Ordner, sortiert die App sie neu ein. Nur nach „Rückgängig“ bleibt sie dort liegen.
+
+## Fotos
+Liegt ein Bild direkt im Root-Ordner, prüft die App auf der NAS, ob es ein Dokument zeigt (JPG, PNG, WEBP, HEIC vom iPhone).
+- **Dokument:** geht an Haiku, wird zur durchsuchbaren PDF und einsortiert. Das Foto liegt in `_Backup`.
+- **Normales Foto oder unsicher:** bleibt liegen und verlässt die NAS nicht. In der Liste gibt es dafür den Knopf „Ist ein Dokument“.
+
+Ein Foto wird eine PDF. Mehrere Seiten werden nicht zusammengefügt.
 
 ## Steuerordner
 Bei der Struktur „Jahr / Dokumentart / Thema“ kommt von jedem steuerlich relevanten Dokument eine Kopie nach `JJJJ/Steuer`, sortiert nach Steuerjahr. Das Original bleibt am normalen Platz. Kopien passen sich nicht an, wenn du das Original später bearbeitest. Nicht mehr passende Kopien liegen in `_Backup/Alte Steuerkopien`.

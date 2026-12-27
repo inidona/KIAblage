@@ -5,27 +5,30 @@ Natives Synology-Paket (DSM 7, `noarch`, ohne Docker), das Dokumente in Synology
 ## Arbeitsweise
 - Antworten, Oberfläche, Protokolltexte und Commits auf Deutsch.
 - Direkt auf `main` arbeiten ist erlaubt. Vor jedem Push müssen die Tests durchlaufen.
-- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.4.1-0011` → `0.4.2-0012`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
+- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.5.0-0012` → `0.5.1-0013`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
 - Keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten ins Repo. In Tests nur Erfundenes.
 - Klar sagen, was nur im Nachbau und was auf einer echten NAS geprüft ist.
 
 ## Bauen und testen
 ```bash
-pip download --no-deps --only-binary=:all: --require-hashes -r requirements.txt -d wheels
+pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8 --platform manylinux2014_x86_64 -r requirements.txt -d wheels
 ./build.sh "$PWD/wheels"
 ./tests/check_package.sh dist/*.spk
 ```
 `tests/fake.py` bildet Drive und Haiku nach. Verhält sich die echte NAS anders, zuerst den Nachbau anpassen, bis ein Test scheitert, dann den Code ändern.
 
 ## Aufbau
+Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpflegen.
+
 - `src/ki_ablage/engine.py`: Ablauf pro Dokument, Ordnerwahl, Lernen, Rückgängig, Steuerkopien
-- `drive.py`: inoffizielle Web-API von Drive · `haiku.py`: Anfragen an Haiku · `doctext.py`: PDF, Office, Textebene
+- `drive.py`: inoffizielle Web-API von Drive · `haiku.py`: Anfragen an Haiku · `doctext.py`: PDF, Office, Textebene · `photo.py`: Foto oder Dokument
 - `store.py`: Einstellungen und SQLite · `watch.py`: inotify · `hub.py`: ein getrennter Bereich pro Benutzer
 - `web.py`: Befehle der Oberfläche über den Unix-Socket `var/app.sock` · `ui.html`: die Seite
 - `spk/ui/index.cgi`: Brücke zwischen DSM und Socket · `spk/ui/kiablage.js` und `config`: DSM-Fenster
 
 ## Regeln, die leicht kaputtgehen
-- Python 3.8 und nur Standardbibliothek plus `pypdf` und `typing_extensions`, denn mehr gibt es auf DSM nicht.
+- Python 3.8, Standardbibliothek und die Pakete aus `requirements.txt`. Mit Binärteil nur als `manylinux2014` für cp38, neuere laufen nicht auf jedem DSM 7. Fehlt so ein Teil, muss die App ohne Fotoerkennung weiterlaufen.
+- Fotos prüft nur `photo.py` lokal. Was nicht sicher ein Dokument ist, geht nie an Haiku und bleibt liegen.
 - DSM liest Parameter als JSON: `2025-09-30 X.pdf` wird sonst zur Zahl 2025. Namen immer durch `as_text()` schicken.
 - Jede Änderung in Drive durch erneutes Auflisten prüfen. Scheitert das Umbenennen, den alten Namen wiederherstellen.
 - Nie löschen: Originale und alte Kopien kommen nach `_Backup`.
@@ -40,4 +43,4 @@ pip download --no-deps --only-binary=:all: --require-hashes -r requirements.txt 
 - Ablage: `Jahr/Dokumentart/Thema`, Ärzte je ein eigener Ordner. Dateiname: Anbieter, Titel, Datum am Ende.
 - Steuerkopie nach `JJJJ/Steuer`, JJJJ ist das Steuerjahr.
 - Zurück in den Root-Ordner heißt neu einsortieren, außer nach „Rückgängig“. In einen anderen Ordner heißt lernen.
-- Für später: Fotos aus Synology Photos, Fragen an die Dokumente im Chat mit Vektorsuche.
+- Für später: Ordner aus Synology Photos, Fragen an die Dokumente im Chat mit Vektorsuche.

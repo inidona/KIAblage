@@ -1,8 +1,8 @@
 #!/bin/sh
-# Baut dist/KIAblage-<Version>.spk. Aufruf: ./build.sh <Ordner mit den Wheels von pypdf und typing_extensions>
+# Baut dist/KIAblage-<Version>.spk. Aufruf: ./build.sh <Ordner mit den Wheels aus requirements.txt>
 set -e
 cd "$(dirname "$0")"
-WHEELS=$1; VERSION=0.4.1-0011
+WHEELS=$1; VERSION=0.5.0-0012
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/app/lib" "$T/spk" dist
 cp -r src/ki_ablage "$T/app/lib/"

@@ -48,8 +48,8 @@ class T(unittest.TestCase):
 
     def test_inbox_correction_learning(self):
         i = self.w.add(R + "/x.txt", doc(sender="PVS", provider="unklar GmbH", sender_is_intermediary=True, subject="Labor"))
-        self.w.add(R + "/bild.heic", b"x"); self.e.sweep()
-        self.assertEqual(self.paths(), {"_Inbox/x.txt": ["Prüfen"], "_Inbox/bild.heic": ["Prüfen"]})
+        self.w.add(R + "/archiv.zip", b"x"); self.e.sweep()
+        self.assertEqual(self.paths(), {"_Inbox/x.txt": ["Prüfen"], "_Inbox/archiv.zip": ["Prüfen"]})
         self.w.add(R + "/Labor"); self.w.items[i]["parent"] = self.w.find(R + "/Labor"); self.e.sweep()
         self.assertEqual(self.paths()["Labor/x.txt"], [])
         self.w.add(R + "/y.txt", doc(sender="PVS", provider="unklar GmbH", sender_is_intermediary=True, subject="Labor"))
@@ -110,7 +110,7 @@ class T(unittest.TestCase):
         self.w.add(R + "/a.txt", doc(provider="Dr", subject="Zahn")); self.e.sweep(); self.e.backup_db()
         n = self.st.q("SELECT COUNT(*) c FROM examples")[0]["c"]; self.st.q("DELETE FROM examples"); self.e.restore_db()
         self.assertEqual(n, self.st.q("SELECT COUNT(*) c FROM examples")[0]["c"])
-        steps = self.e.selftest(R); self.assertTrue(all(s["ok"] or s.get("optional") for s in steps), steps); self.assertEqual(len(steps), 12)
+        steps = self.e.selftest(R); self.assertTrue(all(s["ok"] or s.get("optional") for s in steps), steps); self.assertEqual(len(steps), 13)
 
     def test_year_layout(self):
         i = self.w.add(R + "/v.txt", doc(provider="Gartenbedarf Muster", subject="Futterhaus", title="Futterhaus Modell A")); self.e.sweep()
@@ -201,6 +201,63 @@ class T(unittest.TestCase):
         self.assertEqual(set(self.paths()), {"_Inbox/u.txt"}); self.w.items[i]["parent"] = self.w.add(R + "/2025/Bescheide/Haus"); self.w.fail["upload"] = 1
         self.e.sweep(); self.assertEqual(self.st.get(i)["status"], "Von dir abgelegt"); self.assertEqual(len(self.paths()), 1)
         self.e.copy_retry.clear(); self.e.sweep(); self.assertEqual(set(self.paths()), {"2025/Bescheide/Haus/u.txt", "2025/Steuer/u.txt"})
+
+    def picture(self, kind, fmt="JPEG"):
+        from PIL import Image, ImageDraw, ImageFilter
+        import io, random
+        r = random.Random(3)
+        if kind == "foto":  # Landschaft: Himmel, Huegel, Sonne
+            im = Image.new("RGB", (900, 1200)); d = ImageDraw.Draw(im)
+            for y in range(1200): d.line([0, y, 900, y], fill=(60 + y // 12, 120 + y // 14, 230 - y // 9) if y < 650 else (40 + y // 30, 110 - y // 40, 40))
+            d.ellipse([600, 90, 760, 250], fill=(255, 220, 90))
+            for _ in range(500): x, y, z = r.randint(0, 900), r.randint(620, 1200), r.randint(8, 40); d.ellipse([x, y, x + z, y + z], fill=(r.randint(20, 90), r.randint(80, 160), r.randint(10, 60)))
+            im = im.filter(ImageFilter.GaussianBlur(2))
+        else:
+            im = Image.new("RGB", (900, 1200), (96, 66, 44)); d = ImageDraw.Draw(im); d.rectangle([70, 60, 830, 1140], fill=(236, 233, 226))
+            for y in range(120, 1050, 24):
+                x = 130
+                while x < r.randint(500, 760): z = r.randint(20, 90); [d.line([q, y + r.randint(0, 5), q + r.randint(0, 5), y + 13], fill=(35, 35, 40), width=2) for q in range(x, x + z, 7)]; x += z + 12
+        out = io.BytesIO(); im.save(out, fmt); return out.getvalue()
+
+    def test_photos(self):
+        from ki_ablage import photo
+        self.assertEqual(photo.ERROR, ""); self.cfg.update(roots=[dict(path=R, new_folders=True)])
+        self.w.add(R + "/IMG_1.HEIC", self.picture("beleg", "HEIF")); a = self.w.add(R + "/IMG_2.jpg", self.picture("foto")); self.w.add(R + "/kaputt.jpg", b"kein Bild")
+        self.e.sweep(); p = self.paths(); pdf = "2026/Rechnungen/Haus/Strom/Stadtwerke Stromrechnung 2026-12-20.pdf"
+        self.assertEqual(set(p), {"IMG_2.jpg", "kaputt.jpg", pdf, "2026/Steuer/Stadtwerke Stromrechnung 2026-12-20.pdf", "_Backup/%s/IMG_1.HEIC" % time.strftime("%Y-%m")})
+        self.assertEqual(p["IMG_2.jpg"], []); self.assertEqual(self.st.get(a)["status"], "Foto"); self.assertEqual(len(self.w.haiku), 3)  # Auslesen, Texterkennung, Ordner
+        from pypdf import PdfReader
+        import io
+        self.assertIn("Zählerstand", PdfReader(io.BytesIO(self.w.items[self.w.find(R + "/" + pdf)]["data"])).pages[0].extract_text())
+        self.e.sweep(); self.assertEqual((len(self.w.haiku), self.paths()), (3, p))  # nichts doppelt
+        self.e.force_document(a); self.e.sweep(); self.assertNotIn("IMG_2.jpg", self.paths()); self.assertEqual(len([x for x in self.paths() if x.startswith("2026/Rechnungen")]), 2)
+        self.cfg.update(photos=False); n = len(self.w.haiku); self.w.add(R + "/IMG_3.jpg", self.picture("beleg")); self.e.sweep()
+        self.assertIn("IMG_3.jpg", self.paths()); self.assertEqual(len(self.w.haiku), n)
+
+    def test_photos_without_library(self):
+        from ki_ablage import photo
+        self.cfg.update(roots=[dict(path=R, new_folders=True)]); old = photo.Image, photo.ERROR
+        self.addCleanup(lambda: (setattr(photo, "Image", old[0]), setattr(photo, "ERROR", old[1])))
+        photo.Image, photo.ERROR = None, "Bibliothek fehlt"
+        i = self.w.add(R + "/IMG_1.jpg", self.picture("beleg")); self.w.add(R + "/a.txt", json.dumps(dict(provider="Muster", subject="Strom", title="Rechnung")).encode()); self.e.sweep()
+        self.assertEqual((self.st.get(i)["status"], self.st.get(i)["note"]), ("Foto", "Bibliothek fehlt")); self.assertIn("IMG_1.jpg", self.paths()); self.assertNotIn("a.txt", self.paths())
+
+    def test_photo_rejected_by_haiku(self):
+        import fake
+        self.cfg.update(roots=[dict(path=R, new_folders=True)]); i = self.w.add(R + "/IMG_1.jpg", self.picture("beleg")); old = fake.haiku_api
+        self.addCleanup(setattr, fake, "haiku_api", old)
+        fake.haiku_api = lambda w, b: dict(old(w, b), is_document=False)
+        self.e.sweep(); self.e.sweep(); self.assertEqual(self.st.get(i)["status"], "Foto"); self.assertEqual((set(self.paths()), len(self.w.haiku)), ({"IMG_1.jpg"}, 1))
+
+    def test_photo_interrupted(self):
+        self.cfg.update(roots=[dict(path=R, new_folders=True)])
+        i = self.w.add(R + "/IMG_1.jpg", self.picture("beleg")); self.w.fail = {"move": 1}; self.e.sweep(); self.assertEqual(self.st.get(i)["status"], "Offen")
+        self.st.put(i, retry=0); self.e.sweep(); self.e.sweep(); p = self.paths()
+        self.assertEqual(sorted(x.split("/")[0] + x[-4:] for x in p), ["2026.pdf", "2026.pdf", "_Backup.jpg"], p); self.assertEqual(len(self.w.haiku), 3)
+
+    def test_photo_in_subfolder_only_labelled(self):
+        self.e.sweep(); self.w.add(R + "/Haus/x.jpg", self.picture("beleg")); self.w.add(R + "/Haus/y.jpg", self.picture("foto")); self.e.sweep(); p = self.paths()
+        self.assertEqual(set(p), {"Haus/x.jpg", "Haus/y.jpg"}); self.assertTrue(p["Haus/x.jpg"]); self.assertEqual(p["Haus/y.jpg"], [])
 
     def test_long_title_keeps_date(self):
         self.w.add(R + "/l.txt", doc(provider="Firma", subject="Futterhaus", title="Sehr langer Titel " * 12, date="2025-09-30")); self.e.sweep()

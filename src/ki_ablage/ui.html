@@ -44,6 +44,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;max-height:320px;
 <label for="ex">Ausnahmen</label><textarea id="ex" rows="3"></textarea><p class="soft">Ein Ordnername oder Pfad pro Zeile. Nichts daraus geht an Haiku.</p></section>
 <section><h2>Verhalten</h2>
 <label class="c"><input type="checkbox" id="rename">Einsortierte Dateien umbenennen (Datum, Anbieter, Titel)</label>
+<label class="c"><input type="checkbox" id="photos">Abfotografierte Dokumente erkennen und als PDF ablegen. Normale Fotos bleiben liegen und verlassen die NAS nicht.</label>
 <label class="c"><input type="checkbox" id="text">Scans durchsuchbar machen, Original kommt nach _Backup</label>
 <label class="c"><input type="checkbox" id="dbb">Datenbank täglich in _Backup sichern (nur in „Meine Ablage“)</label>
 <label for="interval">Nach neuen Dateien suchen</label><select id="interval"><option value="5">alle 5 Minuten</option><option value="15">alle 15 Minuten</option><option value="60">jede Stunde</option><option value="360">alle 6 Stunden</option><option value="1440">einmal am Tag</option></select>
@@ -80,12 +81,13 @@ function drawRoots(){const d=$('roots');d.replaceChildren();if(!roots.length)d.a
 async function browse(p){const r=await api('browse',{path:p});path=p;$('pick').hidden=false;$('where').textContent=p||'Bereich wählen';$('take').disabled=!p;$('up').disabled=!p;
  $('folders').replaceChildren(...r.folders.map(f=>{const b=el('button',f.split('/').pop()=='mydrive'?'Meine Ablage':f.split('/').pop());b.type='button';b.style.margin='4px';b.onclick=()=>busy(b,()=>browse(f));return b}))}
 async function load(){const s=await api('state'),c=s.config;gate('');
- if(!filled){filled=true;roots=c.roots;drawRoots();if(s.admin){$('acc').hidden=false;$('every').checked=s.admin.everyone;$('users').value=s.admin.users.join('\n')}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('dbb').checked=c.db_backup;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
+ if(!filled){filled=true;roots=c.roots;drawRoots();if(s.admin){$('acc').hidden=false;$('every').checked=s.admin.everyone;$('users').value=s.admin.users.join('\n')}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('photos').checked=c.photos;$('dbb').checked=c.db_backup;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
   $('key').value='';$('key').placeholder=c.has_key?'gespeichert, leer lassen zum Behalten':'sk-ant-…';}
  $('who').textContent=s.user;$('passinfo').textContent=c.has_password?'Dein Passwort ist gespeichert.':'Noch kein Passwort gespeichert.';$('passinfo').className=c.has_password?'ok':'bad';hasPw=c.has_password;pwView();
  $('state').textContent=s.state;$('stats').textContent=`Diesen Monat ${s.cost.toFixed(2)} $ · einsortiert ${s.counts.Einsortiert||0} · Inbox ${s.counts.Inbox||0} · Fehler ${s.counts.Fehler||0} · Neue Dateien: ${s.watch?'Sofortmeldung':'Prüfung '+$('interval').selectedOptions[0].text}`;
  $('files').replaceChildren(...(s.files.length?s.files.map(f=>{const i=el('div',null,'item'),l=el('div');l.append(el('div',f.name),el('div',`${f.status} · ${f.parent}`,'soft'));if(f.note)l.append(el('div',f.note,'soft'));i.append(l);
   if(['Einsortiert','Inbox','Gelabelt'].includes(f.status)){const b=el('button','Rückgängig');b.onclick=()=>busy(b,async()=>{await api('undo',{id:f.id});await load()});i.append(b)}
+  if(f.status=='Foto'){const b=el('button','Ist ein Dokument');b.onclick=()=>busy(b,async()=>{await api('isdoc',{id:f.id});await load()});i.append(b)}
   if(['Einsortiert','Inbox','Rückgängig'].includes(f.status)){const b=el('button','Neu einsortieren');b.onclick=()=>busy(b,async()=>{await api('redo',{id:f.id});await load()});i.append(b)}return i}):[el('p','Noch nichts verarbeitet.','soft')]));
  $('log').textContent=s.log.map(l=>`${new Date(l.ts*1000).toLocaleString('de')} ${l.level} ${l.text}`).join('\n');
  clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)load().catch(()=>{})},10000)}
@@ -96,7 +98,7 @@ $('pwcancel').onclick=()=>{$('pw').value=$('otp').value='';pwEdit=false;pwView()
 $('pass').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('password',{password:$('pw').value,otp:$('otp').value.trim()});$('pw').value=$('otp').value='';pwEdit=false;await load();msg('Passwort gespeichert')})};
 $('forget').onclick=e=>busy(e.target,async()=>{await api('forget');filled=false;await load();msg('Passwort gelöscht, die App ist ausgeschaltet')});
 $('acc').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('access',{everyone:$('every').checked,users:$('users').value.split('\n')});msg('Berechtigungen gespeichert')})};
-$('cfg').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('save',{roots,exclude:$('ex').value.split('\n'),budget:$('budget').value,interval:$('interval').value,rename:$('rename').checked,text_layer:$('text').checked,db_backup:$('dbb').checked,active:$('active').checked,api_key:$('key').value});filled=false;await load();msg('Gespeichert')})};
+$('cfg').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('save',{roots,exclude:$('ex').value.split('\n'),budget:$('budget').value,interval:$('interval').value,rename:$('rename').checked,text_layer:$('text').checked,photos:$('photos').checked,db_backup:$('dbb').checked,active:$('active').checked,api_key:$('key').value});filled=false;await load();msg('Gespeichert')})};
 $('scan').onclick=e=>busy(e.target,async()=>{await api('scan');msg('Prüfung gestartet')});
 $('redoall').onclick=e=>{if(confirm('Alle Dokumente, die die App einsortiert hat, werden mit den aktuellen Einstellungen neu abgelegt. Was du selbst verschoben hast, bleibt. Fortfahren?'))busy(e.target,async()=>{await api('redoall');msg('Das Neueinsortieren läuft')})};
 $('testkey').onclick=e=>busy(e.target,async()=>{await api('testkey',{api_key:$('key').value});msg('Der API-Key funktioniert')});

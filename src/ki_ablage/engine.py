@@ -6,15 +6,16 @@ import re
 import threading
 import time
 
-from . import doctext, watch
+from . import doctext, photo, watch
 from .drive import Drive, DriveError, find_dsm, is_dir, item_id, item_mtime
-from .haiku import MEDIA, Haiku, HaikuBad, HaikuPause
+from .haiku import Haiku, HaikuBad, HaikuPause
 
 INBOX, BACKUP = "_Inbox", "_Backup"
 CHECK, TAXCHECK = "Prüfen", "Steuerjahr prüfen"
 OFFICE = {"docx", "xlsx", "pptx"}
 TEXT = {"txt", "md", "csv"}
-READABLE = {"pdf"} | OFFICE | TEXT | set(MEDIA)
+READABLE = {"pdf"} | OFFICE | TEXT | photo.IMAGES
+PHOTO = "Foto"
 DBFILE = "KI-Ablage-Sicherung.db"
 JUNK = re.compile(r"^(~\$|\.|desktop\.ini$|thumbs\.db$)|\.(tmp|part|crdownload|lnk|url|download)$", re.I)
 YEAR = re.compile(r"^(19|20)\d\d$")
@@ -318,6 +319,8 @@ class Engine:
                 return rec["retry"]
         elif in_tax_folder(conf, f["parent"][len(root) + 1:]) and self.pending_copy(root, f):
             return None
+        elif f["parent"] == root and self.pending_pdf(root, f):
+            return None
         elif f["parent"] == root + "/" + INBOX:
             self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Inbox",
                            note="Von dir hineingelegt")
@@ -389,6 +392,13 @@ class Engine:
             if content[:1024].lstrip().startswith(b"%PDF-"):  # PDF, dem nur die Endung fehlt
                 data["ext"] = ".pdf"
         ext = ext or data.get("ext", "")[1:]
+        if ext in photo.IMAGES and "facts" not in data and "problem" not in data:
+            content = content or self.drive().download(fid, f["name"])
+            image, why = self.look_at_photo(f, content, data)
+            if not image:
+                save(status=PHOTO, note=why, tries=0)
+                self.store.log("%s: %s" % (f["name"], why))
+                return
         if ext not in READABLE and "problem" not in data:  # gar nicht erst herunterladen
             data["problem"] = "Dieses Dateiformat kann die App nicht lesen."
         if "facts" not in data and "problem" not in data:
@@ -396,16 +406,28 @@ class Engine:
                 raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.cfg["budget"], 3600)
             content = content or self.drive().download(fid, f["name"])
             try:
-                block, data["scan"] = self.prepare(f["name"] + data.get("ext", ""), content)
+                if ext in photo.IMAGES:
+                    block, data["scan"] = Haiku.block("jpg", photo.to_jpeg(image)), False
+                else:
+                    block, data["scan"] = self.prepare(f["name"] + data.get("ext", ""), content)
                 own = {CHECK, TAXCHECK}
                 tags = [l for l in self.drive().labels() if l not in own and not l.startswith("Steuer ")]
                 data["facts"] = self.haiku().extract(block, f["name"], tags[:MAX_LABELS])
-                if not data["facts"]["is_document"]:
+                if not data["facts"]["is_document"] and ext in photo.IMAGES and not data.get("force"):
+                    data.pop("facts")
+                    save(status=PHOTO, note="Laut Haiku kein Dokument, bleibt liegen", tries=0)
+                    self.store.log("%s: laut Haiku kein Dokument, bleibt liegen" % f["name"])
+                    return
+                if not data["facts"]["is_document"] and not data.get("force"):
                     data["problem"] = "Das sieht nicht nach einem Dokument aus."
             except HaikuBad as e:
                 data["problem"] = str(e)
             save()
         facts = data.get("facts")
+        if ext in photo.IMAGES and facts and "problem" not in data and f["parent"] == root:
+            if not self.photo_to_pdf(root, f, data, save):
+                return
+            fid, content = f["id"], None
         if data.get("scan") and self.cfg["text_layer"] and "problem" not in data and "ocr" not in data:
             content = content or self.drive().download(fid, f["name"])
             new_id = self.text_layer(root, f, content, data)
@@ -447,6 +469,69 @@ class Engine:
         if status in ("Einsortiert", "Gelabelt"):
             self.tax_copy(conf, f, data, files)
 
+    # -- Fotos -------------------------------------------------------------
+    def look_at_photo(self, f, content, data):
+        """Entscheidet auf der NAS, ob ein Bild ein Dokument zeigt. Gibt (Bild, None) oder (None, Grund) zurueck."""
+        if not self.cfg["photos"] and not data.get("force"):
+            return None, "Fotoerkennung ist ausgeschaltet"
+        if not photo.Image:
+            return None, photo.ERROR
+        try:
+            image = photo.load(content)
+            score = 1.0 if data.get("force") else photo.judge(image)
+        except Exception as e:  # Pillow wirft bei kaputten Bildern sehr verschiedene Fehler
+            return None, "Das Bild lässt sich nicht lesen (%s)" % (photo.ERROR or e)
+        if score >= photo.DOCUMENT:
+            return image, None
+        return None, "%s, bleibt liegen (lokal geprüft, %d %% Dokument)" % (
+            "Normales Foto" if score < photo.UNSURE else "Vielleicht ein Dokument, nicht sicher genug", round(score * 100))
+
+    def pending_pdf(self, root, f):
+        """Gerade aus einem Foto erzeugt, aber wegen einer Unterbrechung noch nicht vermerkt?"""
+        for r in self.store.q("SELECT data FROM files WHERE root=? AND data LIKE '%\"pdf\"%'", root):
+            if json.loads(r["data"]).get("pdf") == f["name"]:
+                return True
+        return False
+
+    def photo_to_pdf(self, root, f, data, save):
+        """Legt neben dem Foto eine PDF an und das Foto ins Backup. f und data stehen danach fuer die PDF."""
+        d, old = self.drive(), f["id"]
+        done = self.store.q("SELECT id FROM files WHERE data LIKE ?", '%"photo_id": ' + json.dumps(old) + "%")
+        if not done:
+            item = d.find(root, data["pdf"]) if data.get("pdf") else None
+            if not item:
+                pdf = photo.to_pdf(photo.load(d.download(old, f["name"])))
+                name = self.free_name(root, os.path.splitext(f["name"])[0] + ".pdf")
+                data["pdf"] = name
+                save()
+                d.upload(root, name, pdf, "autorename")
+                item = d.find(root, name)
+                if not item or d.download(item_id(item), name) != pdf:
+                    raise DriveError("Die PDF aus dem Foto ist nicht richtig angekommen, das Foto bleibt liegen.")
+            name = item["name"]
+            new = dict(facts=data["facts"], scan=True, photo=f["name"], photo_id=old, taken=f["mtime"])
+            new["from"] = {"parent": root, "name": name}
+            self.store.put(item_id(item), root=root, parent=root, name=name, status="Offen", data=new, tries=0, retry=0)
+        d.move(old, d.ensure_folder(root, BACKUP + "/" + time.strftime("%Y-%m")))
+        self.store.q("DELETE FROM files WHERE id=?", old)
+        if done:  # nach einer Unterbrechung: die PDF ist laengst eigenstaendig
+            return False
+        self.store.log("%s: Dokument erkannt und in eine PDF umgewandelt, Foto liegt im Backup" % f["name"])
+        f.update(id=item_id(item), name=name, mtime=item_mtime(item))
+        data.clear()
+        data.update(new)
+        return True
+
+    def force_document(self, fid):
+        """Der Nutzer sagt: Das Foto ist doch ein Dokument."""
+        with self.lock:
+            rec = self.store.get(fid)
+            if not rec or rec["status"] != PHOTO:
+                raise DriveError("Das ist kein zurückgestelltes Foto.")
+            self.store.put(fid, status="Offen", data=dict(rec["data"], force=True), tries=0, retry=0,
+                           note="Wird als Dokument einsortiert")
+            self.epoch += 1
+
     # -- Steuerkopie -------------------------------------------------------
     def pending_copy(self, root, f):
         """Gerade hochgeladen, aber wegen einer Unterbrechung noch nicht vermerkt?"""
@@ -467,7 +552,7 @@ class Engine:
 
     def sync_copy(self, conf, f, data, present):
         root, d = conf["path"], self.drive()
-        sub = tax_folder(data.get("facts"), f["mtime"]) if by_year(conf) and "problem" not in data else None
+        sub = tax_folder(data.get("facts"), data.get("taken") or f["mtime"]) if by_year(conf) and "problem" not in data else None
         if sub and (in_tax_folder(conf, f["parent"][len(root) + 1:]) or excluded(root + "/" + sub, self.cfg["exclude"])):
             sub = None
         old = data.get("copy") or {}
@@ -518,8 +603,6 @@ class Engine:
         ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
         if not content:
             raise HaikuBad("Die Datei ist leer.")
-        if ext in MEDIA:
-            return Haiku.block(ext, content), False
         if ext in TEXT or ext in OFFICE:
             try:
                 text = doctext.office_text(ext, content) if ext in OFFICE else content.decode("utf-8", "replace")
@@ -573,6 +656,12 @@ class Engine:
         now = self.drive().find(f["parent"], f["name"])
         if not now or item_id(now) != f["id"] or item_mtime(now) != f["mtime"]:
             raise DriveError("Die Datei wurde gerade geändert, neuer Versuch folgt.")
+        if data.get("photo"):  # Original ist das Foto, und das liegt schon im Backup
+            self.drive().upload(f["parent"], f["name"], new, "version")
+            item, data["ocr"] = self.drive().find(f["parent"], f["name"]), "ja"
+            if not item:
+                raise DriveError("Die durchsuchbare PDF ist nach dem Speichern nicht zu finden.")
+            return item_id(item)
         dest = self.drive().ensure_folder(root, BACKUP + "/" + time.strftime("%Y-%m"))
         stem, ext = os.path.splitext(f["name"])
         name = "%s (%s)%s" % (stem[:100], re.sub(r"\W", "", f["id"])[-8:], ext)
@@ -647,7 +736,7 @@ class Engine:
                         and norm(o.get("provider")) == norm(facts.get("provider")):
                     kind = o["type_folder"]
                     break
-            year = day.year if day else time.localtime(f["mtime"] or time.time()).tm_year
+            year = day.year if day else time.localtime(data.get("taken") or f["mtime"] or time.time()).tm_year
             if not day:
                 reason += " · Kein Datum im Dokument gefunden, Jahr stammt vom Dateidatum"
             folder = "%d/%s/%s" % (year, kind, folder)
@@ -839,6 +928,8 @@ class Engine:
             except Exception:
                 pass
         loc, blocked = watch.locate(root, self.cfg["user"])
+        problem = photo.check()
+        steps.append(dict(title="Fotoerkennung", ok=not problem, optional=True, info=problem))
         steps.append(dict(title="Sofortmeldung bei neuen Dateien", ok=bool(loc), optional=True,
                           info="" if loc else "Dem Paketbenutzer KIAblage fehlt das Leserecht auf %s. Die App prüft die Root-Ordner im eingestellten Abstand." % blocked))
         return steps

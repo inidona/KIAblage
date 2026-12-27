@@ -8,7 +8,7 @@ import time
 
 DEFAULTS = {"api_key": "", "user": "", "password": "", "device_id": "", "roots": [],
             "exclude": ["Privat"], "budget": 5.0, "rename": True, "text_layer": True, "active": False,
-            "db_backup": True, "interval": 5}
+            "db_backup": True, "interval": 5, "photos": True}
 
 TABLES = {"files": "id,root,parent,name,status,note,data,tries,retry,updated",
           "examples": "file_id,root,folder,source,facts,updated", "roots": "path,since", "cost": "month,usd"}
