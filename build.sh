@@ -2,11 +2,12 @@
 # Baut dist/KIAblage-<Version>.spk. Aufruf: ./build.sh <Ordner mit den Wheels aus requirements.txt>
 set -e
 cd "$(dirname "$0")"
-WHEELS=$1; VERSION=0.6.15-0029
+WHEELS=$1; VERSION=0.6.16-0030
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/app/lib" "$T/spk" dist
 cp -r src/ki_ablage "$T/app/lib/"
 for w in "$WHEELS"/*.whl; do "${PYTHON:-python3}" -m zipfile -e "$w" "$T/app/lib"; done
+"${PYTHON:-python3}" tools/noexecstack.py "$T/app/lib"
 cp -r spk/ui "$T/app/ui"
 find "$T/app" -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u=rwX,go=rX "$T/app"

@@ -6,6 +6,7 @@ mkdir "$T/spk" "$T/app"
 tar xf "$1" -C "$T/spk"
 tar xzf "$T/spk/package.tgz" -C "$T/app"
 cat "$T/spk/INFO"
+if "${PYTHON:-python3}" "$(dirname "$0")/../tools/noexecstack.py" "$T/app/lib" | grep .; then echo "Bibliothek mit ausführbarem Stack im Paket"; exit 1; fi
 for f in "$T"/spk/scripts/*; do sh -n "$f"; done
 test -x "$T/app/ui/index.cgi"
 export PYTHONDONTWRITEBYTECODE=1
