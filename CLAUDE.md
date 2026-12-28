@@ -5,8 +5,9 @@ Natives Synology-Paket (DSM 7, `x86_64`, ohne Docker), das Dokumente in Synology
 ## Arbeitsweise
 - Antworten, Oberfläche, Protokolltexte und Commits auf Deutsch.
 - Direkt auf `main` arbeiten ist erlaubt. Vor jedem Push müssen die Tests durchlaufen.
-- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.11-0042` → `0.7.12-0043`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release und erneuert danach die Paketquelle auf GitHub Pages (`tools/paketquelle.py`). Jede neue Version geht damit an alle, die die Quelle eingetragen haben.
+- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.11-0042` → `0.7.12-0043`). Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release und erneuert danach die Paketquelle auf GitHub Pages (`tools/paketquelle.py`). Jede neue Version geht damit an alle, die die Quelle eingetragen haben.
 - Keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten ins Repo. In Tests nur Erfundenes.
+- Die Anleitung für Benutzer steht in `README.md`, ohne Versionsnummer. Ändert sich die Bedienung, dort mitpflegen, Bilder in `docs/bilder` nur mit erfundenen Daten.
 - Klar sagen, was nur im Nachbau und was auf einer echten NAS geprüft ist.
 
 ## Bauen und testen

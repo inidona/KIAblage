@@ -34,9 +34,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: KIAblage
-          path: |
-            dist/*.spk
-            ANLEITUNG.md
+          path: dist/*.spk
           if-no-files-found: error
 
   release:
@@ -52,10 +50,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: KIAblage
+          path: dist
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/release.py dist/*.spk ANLEITUNG.md
+        run: python3 tools/release.py dist/*.spk
 
   paketquelle:
     # Paketquelle fuer das Paketzentrum auf GitHub Pages. Solange Pages im Repo aus ist, passiert nichts.
