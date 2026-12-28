@@ -24,7 +24,7 @@ Liest sie mit Claude Haiku, benennt sie um, vergibt Labels und legt sie in den p
 
 ## ✨ Das macht die App
 
-| | |
+| Funktion | Was du davon hast |
 |---|---|
 | 🗂️ **Einsortieren** | Nach Jahr, Thema und Dokumentart, z. B. `2026/Haus/Rechnungen`, oder in deine vorhandenen Ordner |
 | 🏷️ **Benennen und labeln** | `Scan_0815.pdf` wird zu `Muster Handwerk Regalmontage 2025-09-01.pdf`, dazu Labels in Drive |
