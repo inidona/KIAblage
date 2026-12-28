@@ -57,7 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/release.py dist/*.spk ANLEITUNG.md
 
-  source:
+  paketquelle:
     # Paketquelle fuer das Paketzentrum auf GitHub Pages. Solange Pages im Repo aus ist, passiert nichts.
     if: github.repository == 'inidona/KIAblage' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: release
@@ -85,7 +85,7 @@ jobs:
         if: steps.pages.outputs.code != '404'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: rm -rf quelle && python3 tools/source.py quelle
+        run: rm -rf quelle && python3 tools/paketquelle.py quelle
       - uses: actions/upload-pages-artifact@v5
         if: steps.pages.outputs.code != '404'
         with:

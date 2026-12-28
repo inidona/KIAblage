@@ -29,7 +29,7 @@ assert all(os.path.exists(ui + "images/icon_%d.png" % n) for n in (16, 24, 32, 4
 print("Oberflaeche in Ordnung:", main)
 P
 # Paketquelle: Angaben muessen zum Paket passen
-"${PYTHON:-python3}" "$(dirname "$0")/../tools/source.py" "$T/quelle" "$1"
+"${PYTHON:-python3}" "$(dirname "$0")/../tools/paketquelle.py" "$T/quelle" "$1"
 "${PYTHON:-python3}" - "$T/quelle" "$1" <<'P'
 import hashlib, json, os, sys
 d, spk = sys.argv[1], open(sys.argv[2], "rb").read()

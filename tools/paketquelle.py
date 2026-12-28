@@ -1,6 +1,6 @@
 """Baut die Paketquelle fuer das Synology-Paketzentrum (index.json, Symbole, kleine Hinweisseite).
 
-Aufruf: source.py <Zielordner> [Paket.spk]
+Aufruf: paketquelle.py <Zielordner> [Paket.spk]
 Ohne Paket nimmt es das neueste Release. Pruefsumme und Groesse muessen zu genau der Datei gehoeren, die DSM laedt:
 Ein zweiter Build derselben Version waere eine andere Datei.
 """
