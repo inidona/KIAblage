@@ -236,6 +236,9 @@ def haiku_api(w, b):
                     tax_category="Handwerker")
     t = c[0]["text"]
     facts = t.split("Angaben: ")[1].split("\n")[0]
+    if "zweifelhaft" in facts:  # schwankt, nennt den letzten Ordner
+        n = [x for x in t.split("Ordner:\n")[1].split("\n\n")[0].split("\n") if ". " in x][-1].split(".")[0]
+        return dict(folder_number=int(n), new_folder="", confidence="niedrig", reason="Welche Praxis?")
     if "unklar" in facts:
         return dict(folder_number=1, new_folder="", confidence="niedrig", reason="Nicht eindeutig")
     want = "Haus/Garten" if "Futterhaus" in facts else "Ärzte" if "Praxis" in facts else "Gesundheit/Hautarzt" if "Hautarzt" in facts else "Gesundheit/Zahnarzt" if "Zahn" in facts else "Haus/Strom"

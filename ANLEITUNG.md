@@ -1,9 +1,9 @@
-# KI-Ablage 0.7.1 – Installation und Probe
+# KI-Ablage 0.7.2 – Installation und Probe
 
 Voraussetzung: NAS mit Intel- oder AMD-Prozessor (64 Bit), DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst. Auf Modellen mit ARM-Prozessor lässt sich das Paket nicht installieren.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.1-0032.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.2-0033.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator unter „Berechtigungen“ die Benutzer anhaken, die die App benutzen dürfen, und speichern. Administratoren dürfen immer. Wer eine DSM-Gruppe oder Domänenbenutzer hat, trägt sie dort unter „Domänenbenutzer oder DSM-Gruppe“ ein.
 
@@ -22,7 +22,7 @@ Danach „Jetzt prüfen“ klicken. Ohne das Recht gilt der Abstand aus den Eins
 
 ## Ordnerstruktur
 Pro Root-Ordner wählbar:
-- **Jahr / Dokumentart / Thema**, z. B. `2026/Rechnungen/Haus/Garten`. Gelernt wird das Thema, Jahr und Dokumentart setzt die App. Jeder Arzt bekommt einen eigenen Ordner, z. B. `2026/Rechnungen/Ärzte/Dr. Müller Zahnarzt`. Steht kein Datum im Dokument, zählt das Dateidatum.
+- **Jahr / Dokumentart / Thema**, z. B. `2026/Rechnungen/Haus/Garten`. Gelernt wird das Thema, Jahr und Dokumentart setzt die App. Jeder Arzt bekommt einen eigenen Ordner, z. B. `2026/Rechnungen/Ärzte/Dr. Müller Zahnarzt`, eine Gemeinschaftspraxis einen gemeinsamen. Mahnungen und Post von Verrechnungsstellen kommen in den Ordner der Praxis. Steht kein Datum im Dokument, zählt das Dateidatum.
 - **Meine vorhandenen Ordner**: Die App benutzt nur deine Struktur.
 
 Nach einem Wechsel legt „Alle neu einsortieren“ die Dokumente neu ab. Leere alte Ordner bleiben stehen.

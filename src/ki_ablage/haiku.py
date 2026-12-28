@@ -48,7 +48,9 @@ EXTRACT = _obj({
     "subject": dict(S, description="Worum es geht, allgemein, 1-2 Woerter, z. B. Zahnbehandlung, Strom, Kfz"),
     "person": dict(S, description="Vorname der Person, um die es geht (Patient, versicherte Person)"),
     "doctor": dict(S, description="Nur bei Aerzten, Praxen, Kliniken und Laboren: Kurzname und Fachrichtung, z. B. "
-                                  "'Dr. Müller Zahnarzt'. Nie die Abrechnungsstelle. Sonst leer"),
+                                  "'Dr. Müller Zahnarzt'. Bei einer Gemeinschaftspraxis, einem MVZ oder mehreren "
+                                  "genannten Aerzten der Name der Praxis, z. B. 'Gemeinschaftspraxis Musterstadt', nicht "
+                                  "ein einzelner Arzt. Nie die Abrechnungsstelle. Sonst leer"),
     "doc_type": {"type": "string", "enum": DOC_TYPES},
     "date": dict(S, description="Dokumentdatum als JJJJ-MM-TT. Fehlt es, das Liefer-, Bestell- oder "
                                 "Zahlungsdatum"),
@@ -71,7 +73,7 @@ DECIDE = _obj({
 GROUP = _obj({"documents": {"type": "array", "items": _obj({"photos": {
     "type": "array", "items": {"type": "integer"}, "description": "Nummern der Fotos in Lesereihenfolge"}})}})
 # Bei jeder Aenderung an den Regeln zum Auslesen erhoehen: "Neu einsortieren" liest dann auch neu aus.
-RULES_VERSION = 3
+RULES_VERSION = 4
 TOPICS = (
     "So sind uebliche Themen gemeint: Arbeit = alles rund um Arbeitgeber und Arbeitsverhaeltnis, auch Formulare, "
     "Einwilligungen und Datenschutzerklaerungen des Arbeitgebers und auch, wenn ein Angehoeriger unterschreibt. "
@@ -79,6 +81,10 @@ TOPICS = (
     "Dass ein Dokument Gesetze oder die DSGVO nennt oder ein Formular ist, macht es nicht zur Behoerdensache. "
     "Familie = Schule, Kita, Urkunden und Persoenliches ohne Firma. Versicherung, Bank, Haus, Auto und Einkauf nach dem "
     "Vertragspartner und dem Zweck. Ein Dokument gehoert zu dem Lebensbereich, aus dem es stammt, nicht zu seiner Form. "
+    "Mahnungen und Zahlungserinnerungen gehoeren dorthin, wo die angemahnte Rechnung hingehoert: Die Mahnung einer "
+    "Verrechnungsstelle zu einer Arztrechnung ist wie die Arztrechnung selbst abzulegen, massgeblich ist die Praxis. "
+    "Nennt ein Dokument mehrere Aerzte derselben Praxis, zaehlt die Praxis. Weder das noch eine Abrechnungsstelle ist ein "
+    "Grund fuer Unsicherheit. "
     "Passt ein vorhandener Ordner nur ungefaehr, ist das kein Treffer: Dann folder_number 0.")
 TAX_RULES = (
     "Steuer: tax_category ist nur dann nicht 'keine', wenn ein Betrag oder eine Angabe aus dem Dokument in die private "

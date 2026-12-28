@@ -1118,6 +1118,16 @@ class Engine:
                         folder = split_layout(folder)[1] or None
                     if folder and self.hidden(root, root + "/" + folder):
                         folder = None
+            hit = choice[n - 1] if 1 <= n <= len(choice) else None
+            own = self.doctor_folder(conf, facts, existing) if yearly and not (hit and folder) else None
+            if own and hit not in (None, own) and "ärzte" in hit.casefold().split("/")[:-1]:
+                own = None  # Haiku schwankt zwischen zwei Aerzten: das prueft ein Mensch
+            if own and (not folder or "ärzte" in folder.casefold().split("/")):  # die Praxis steht fest, also kein Zweifel
+                if not folder:
+                    reason = "Ordner der Arztpraxis"
+                folder = own
+            if not folder and not n and not conf.get("new_folders"):
+                reason = (reason or "Kein Ordner passt") + " · „Fehlende Themenordner anlegen“ ist aus"
             if not folder:
                 return dict(folder=INBOX, name=None, labels=labels + [CHECK], reason=reason or "Kein Ordner passt")
         if yearly and folder.split("/")[-1].casefold() == "ärzte":  # jeder Arzt hat seinen eigenen Ordner
@@ -1149,6 +1159,20 @@ class Engine:
             if stem:
                 name = stem + (data.get("ext") or os.path.splitext(f["name"])[1].lower())
         return dict(folder=folder, name=name, labels=labels, reason=reason)
+
+    def doctor_folder(self, conf, facts, existing):
+        """Ordner des Arztes oder der Praxis: der vorhandene, sonst ein neuer, wenn neue Ordner erlaubt sind."""
+        doctor = clean_name(facts.get("doctor"), 40)
+        if not doctor:
+            return None
+        paths = [r.split("/") for r in existing.values()]
+        tops = {"/".join(p[:k + 1]) for p in paths for k, x in enumerate(p) if x.casefold() == "ärzte"}
+        for top in sorted(tops) or ["Ärzte"]:
+            folder = existing.get((top + "/" + doctor).casefold())
+            if folder:
+                return folder
+        folder = (sorted(tops) or ["Ärzte"])[0] + "/" + doctor
+        return folder if conf.get("new_folders") and not self.hidden(conf["path"], conf["path"] + "/" + folder) else None
 
     def safe_move(self, root, fid, name, dest):
         """Verschiebt und prueft den Namen. Verliert die Datei dabei ihre Endung, bekommt sie den Namen zurueck."""

@@ -113,6 +113,20 @@ class T(unittest.TestCase):
         self.assertEqual(n, self.st.q("SELECT COUNT(*) c FROM examples")[0]["c"])
         steps = self.e.selftest(R); self.assertTrue(all(s["ok"] or s.get("optional") for s in steps), steps); self.assertEqual(len(steps), 14)
 
+    def test_reminder_of_a_group_practice(self):
+        """Mahnung einer Verrechnungsstelle: Ablage wie die Arztrechnung, auch wenn Haiku zoegert."""
+        m = lambda **k: doc(sender="Verrechnungsstelle Muster", sender_is_intermediary=True, provider="Gemeinschaftspraxis Musterstadt",
+                            doctor="Gemeinschaftspraxis Musterstadt", subject="unklar Behandlung", doc_type="Mahnung", title="Mahnung", **k)
+        self.cfg.update(roots=[dict(path=R, new_folders=False, layout="jahr")]); i = self.w.add(R + "/a.txt", m()); self.e.sweep()
+        self.assertIn("_Inbox/a.txt", self.paths())
+        self.cfg.update(roots=[dict(path=R, new_folders=True)]); self.e.redo(i); self.e.sweep(); t = "2026/Rechnungen/Ärzte/Gemeinschaftspraxis Musterstadt/"
+        self.assertIn(t + "Gemeinschaftspraxis Musterstadt Mahnung 2026-05-04.txt", self.paths()); self.assertEqual(self.st.get(i)["note"], "Ordner der Arztpraxis")
+        self.cfg.update(roots=[dict(path=R, new_folders=False, layout="jahr")]); self.w.add(R + "/b.txt", m(date="2026-06-01")); self.e.sweep()
+        self.assertIn(t + "Gemeinschaftspraxis Musterstadt Mahnung 2026-06-01.txt", self.paths())  # Ordner gibt es schon
+        self.cfg.update(roots=[dict(path=R, new_folders=True)]); self.w.add(R + "/d.txt", doc(provider="Praxis Zwei", doctor="Praxis Zwei", subject="zweifelhaft", title="Brief")); self.e.sweep()
+        self.assertIn("_Inbox/d.txt", self.paths())  # Haiku schwankt zwischen zwei Praxen: Mensch fragen
+        self.w.add(R + "/c.txt", doc(provider="Firma Muster", subject="unklar", title="Brief")); self.e.sweep(); self.assertIn("_Inbox/c.txt", self.paths())
+
     def test_year_layout(self):
         i = self.w.add(R + "/v.txt", doc(provider="Gartenbedarf Muster", subject="Futterhaus", title="Futterhaus Modell A")); self.e.sweep()
         old = "Haus/Garten/Gartenbedarf Muster Futterhaus Modell A 2026-05-04.txt"; self.assertIn(old, self.paths())

@@ -101,7 +101,7 @@ flowchart TD
 | Ort | Was dort liegt |
 |---|---|
 | `Root/` | Neues, das noch bearbeitet wird, normale Fotos und alles nach „Rückgängig“ |
-| `Root/JJJJ/Dokumentart/Thema/` | Fertig einsortierte Dokumente. Ärzte haben je einen eigenen Ordner, z. B. `2026/Rechnungen/Ärzte/Dr. Muster Zahnarzt`. |
+| `Root/JJJJ/Dokumentart/Thema/` | Fertig einsortierte Dokumente. Ärzte haben je einen eigenen Ordner, z. B. `2026/Rechnungen/Ärzte/Dr. Muster Zahnarzt`. Bei Gemeinschaftspraxen zählt die Praxis, auch bei Mahnungen über Verrechnungsstellen. |
 | `Root/JJJJ/Steuer/` | Kopien steuerlich relevanter Dokumente. JJJJ ist das Steuerjahr. |
 | `Root/_Inbox/` | Nicht lesbar oder nicht sicher zuzuordnen |
 | `Root/_Backup/JJJJ-MM/` | Unveränderte Originale von Scans und umgewandelten Fotos |
