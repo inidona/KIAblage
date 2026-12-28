@@ -225,6 +225,8 @@ def haiku_api(w, b):
     if "documents" in props:
         n = sum(x["type"] == "image" for x in c)
         return {"documents": [dict(photos=[i + 1 for i in g]) for g in (getattr(w, "groups", None) or [[i] for i in range(n)])]}
+    if "answer" in props:
+        return getattr(w, "answer", None) or dict(found=True, answer="Laut Dokument 1.", sources=[1, 1, 99])
     if "pages" in props:
         n = len(PdfReader(io.BytesIO(base64.b64decode(c[0]["source"]["data"]))).pages)
         return {"pages": [dict(page=i + 1, text="Größe Straße (Zählerstand) %d\nzweite Zeile" % (i + 1)) for i in range(n)]}

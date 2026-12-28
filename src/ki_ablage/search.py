@@ -19,6 +19,7 @@ VERSION = 2  # erhoehen, wenn vorhandene Eintraege neu gelesen werden muessen
 PART, PARTS, TOKENS = 900, 40, 254  # Zeichen je Abschnitt, Abschnitte je Dokument, Grenze des Modells
 LIKE = 0.83  # Aehnlichkeit, ab der ein Dokument ohne gemeinsames Wort als passend gilt. Gemessen: 92 % der richtigen liegen darueber
 FOUND, NEAR = 20, 0.04  # Treffer je Suche; so weit darf ein Treffer ohne gemeinsames Wort hinter dem besten liegen
+WHOLE = 7  # bis zu so vielen Abschnitten bekommt Haiku ein Dokument ganz
 STOP = set("aber als am an auf aus bei bin bis das dass dem den der des die dies diese dieser doch ein eine einem einen einer eines er es "
            "für habe haben hat ich ihr im in ist ja kann man mein meine meinem meinen meiner mich mir mit nach nicht noch nur ob oder "
            "sich sie sind so um und uns unser unsere vom von vor wann war was welche welcher welches wenn wer wie wir wird wo wurde "
@@ -225,6 +226,15 @@ class Index:
             rid = (by_word.get(d) or by_sense[d])[1]
             out.append((d, self.q("SELECT text FROM parts WHERE rowid=?", rid)[0][0], hits.get(rid, [])))
         return out
+
+    def passages(self, doc, hit):
+        """Text eines Dokuments fuer Haiku. Lange Dokumente: Anfang, Umgebung des Treffers und Ende, dort steht oft die Summe."""
+        parts = [t for t, in self.q("SELECT text FROM parts WHERE doc=? ORDER BY rowid", doc)]
+        if len(parts) <= WHOLE:
+            return "\n".join(parts)
+        at = parts.index(hit) if hit in parts else 0
+        keep = sorted({0, at - 1, at, at + 1, at + 2, len(parts) - 2, len(parts) - 1} & set(range(len(parts))))
+        return "\n".join(("" if n == 0 or n - 1 in keep else "[…]\n") + parts[n] for n in keep)
 
 
 def excerpt(text, words, size=220):

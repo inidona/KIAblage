@@ -67,9 +67,11 @@ class App:
             raise ValueError("Die Suche ist unter Einstellungen ausgeschaltet.")
         if not search.ready():
             raise ValueError("Die Suche läuft auf dieser NAS nicht, weil Bibliotheken fehlen.")
-        hits = e.find(str(b.get("q") or "")[:300])
-        search.release_later()
-        return dict(hits=hits)
+        q = str(b.get("q") or "").strip()[:300]
+        try:
+            return e.answer(q) if b.get("answer") else dict(hits=e.find(q))
+        finally:
+            search.release_later()
 
     def people(self, e, user, b):
         if not is_admin(user):

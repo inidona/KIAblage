@@ -89,6 +89,22 @@ class T(unittest.TestCase):
         self.cfg.update(exclude=["Privat", "Haus"]); self.assertNotIn("Heizung.txt", self.hits("Dachziegel")); self.e.sweep(); self.assertNotIn("Dachziegel", str(self.e.index.q("SELECT text FROM parts")))
         self.cfg.update(roots=[]); self.assertEqual(self.hits("Vollkasko"), []); self.e.forget_roots(); self.assertEqual(self.e.index.count(), 0)
 
+    def test_answer(self):
+        self.w.add(R + "/A/Angebot Haustür.txt", ("Angebot Haustür\n" + "Position Beschlag und Montage\n" * 400 + "Gesamtbetrag 4.711,00 Euro").encode())
+        self.w.add(R + "/Privat/Haustür.txt", "Haustür Geheimcode im Blumentopf".encode()); self.w.add(R + "/A/Zugang.txt", b"Haust\xc3\xbcr Portal\nPasswort: Xk9!mmQ2-tollz")
+        self.e.sweep(); self.read(); n = len(self.w.haiku)
+        r = self.e.answer("Was hat die Haustür gekostet?"); self.assertEqual((r["answer"]["text"], [s["name"] for s in r["answer"]["sources"]]), ("Laut Dokument 1.", ["Angebot Haustür.txt"]))
+        sent = json.dumps(self.w.haiku[-1], ensure_ascii=False); self.assertEqual(len(self.w.haiku), n + 1); self.assertGreater(self.st.cost(), 0)
+        for t in ("4.711,00", "[…]", "Was hat die Haustür gekostet?"): self.assertIn(t, sent)
+        for t in ("Blumentopf", "mmQ2"): self.assertNotIn(t, sent)
+        self.assertLess(len(sent), 12000)
+        self.assertIsNone(self.e.answer("Rezept für Apfelkuchen")["answer"]); self.assertEqual(len(self.w.haiku), n + 1)  # ohne Treffer keine Kosten
+        self.cfg.update(budget=0.0)
+        with self.assertRaises(HaikuPause): self.e.answer("Haustür")
+        self.cfg.update(budget=5.0, api_key="")
+        with self.assertRaises(HaikuPause): self.e.answer("Haustür")
+        self.assertEqual(len(self.w.haiku), n + 1)
+
     def test_search_garbage(self):
         L = doctext.legible
         for t in ("/x23/x253/x22/x23/x26/x104/x10/x7\u220b/x16", "0x360x3440x330x340x34\u03940x21A0x210x34", "/uni0041/uni0042/uni0043/g12", "%&/ $$ 81 92 xkcd zrtg bvcx"): self.assertFalse(L(t), t)

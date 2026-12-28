@@ -31,6 +31,7 @@ Liest sie mit Claude Haiku, benennt sie um, vergibt Labels und legt sie in den p
 | 📷 **Fotos erkennen** | Abfotografierte Dokumente werden zur PDF, normale Fotos bleiben unberührt auf der NAS |
 | 🔎 **Durchsuchbar machen** | Scans bekommen eine Textebene, das Original liegt in `_Backup` |
 | 🧭 **Nach Sinn suchen** | „Autoversicherung“ findet auch die Kfz-Police, berechnet nur auf der NAS |
+| 💬 **Fragen stellen** | „Was hat die Haustür gekostet?“ beantwortet Haiku aus deinen Dokumenten, mit Quelle |
 | 🧾 **Steuer** | Kopien aller steuerlich wichtigen Belege in `2026/Steuer` |
 | 🩺 **Krankenkasse** | Auf Wunsch Kopien von Arztrechnungen und Rezepten in `2026/Krankenkasse` |
 | 🎓 **Lernen** | Verschiebst du ein Dokument, merkt sich die App das fürs nächste Mal |
@@ -193,11 +194,13 @@ Bei Bildern (JPG, PNG, WEBP, HEIC vom iPhone) prüft die App **auf der NAS**, ob
 
 Unter „Suche“ gibst du ein, was du suchst, z. B. `neue Heizung` oder `Handyvertrag`. Die App vergleicht Wörter und Sinn und zeigt die passende Textstelle. Ein Klick auf den Namen öffnet das Dokument in Drive.
 
+**Fragen beantworten:** Mit „Frage beantworten“ statt „Suchen“ bekommst du auf `Was hat die Haustür gekostet?` eine kurze Antwort mit Quelle. Dafür schickt die App Text aus bis zu acht besten Treffern an Haiku. Das können auch ältere Dokumente sein, die sonst nie an Haiku gehen. Es zählt zum Monatsbudget. Prüfe Wichtiges im Dokument.
+
 - **Was gefunden wird:** alle Dokumente der Root-Ordner, auch ältere. Bei PDFs zählen die ersten 60 Seiten, bei sehr langen Texten nur der Anfang. Von Scans ohne Textebene und PDFs, deren Text sich nicht auslesen lässt, kennt die Suche nur den Namen und die Angaben von Haiku.
 - **Was nicht:** ausgenommene Ordner, `_Backup`, die Kopien für Steuer und Krankenkasse, Fotos und der Inhalt von Dokumenten, in denen vermutlich Passwörter stehen.
 - **Erstes Einlesen:** läuft nebenbei und kann bei vielen Dokumenten Stunden dauern. Den Stand zeigt die Seite. Suchen kannst du sofort, gefunden wird aber nur, was schon eingelesen ist.
-- **Datenschutz:** Text und Berechnung bleiben auf der NAS, Haiku ist nicht beteiligt und es kostet nichts. Der eingelesene Text liegt unverschlüsselt im geschützten Verzeichnis des Pakets. Schaltest du die Suche unter „Einstellungen“ aus, wird er gelöscht.
-- **Grenzen:** Die Suche liefert Dokumente, keine Antworten. Bei einzelnen, seltenen Wörtern kann Unpassendes oben stehen, mehrere Wörter helfen.
+- **Datenschutz:** Beim Einlesen und bei „Suchen“ bleibt alles auf der NAS und kostet nichts. Nur „Frage beantworten“ nutzt Haiku. Der eingelesene Text liegt unverschlüsselt im geschützten Verzeichnis des Pakets. Schaltest du die Suche unter „Einstellungen“ aus, wird er gelöscht.
+- **Grenzen:** Bei einzelnen, seltenen Wörtern kann Unpassendes oben stehen, mehrere Wörter helfen.
 
 ## 📁 Unterordner und ältere Dateien
 

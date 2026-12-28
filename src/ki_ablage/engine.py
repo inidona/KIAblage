@@ -30,6 +30,7 @@ CLOSED = 20  # Ruhezeit einer Datei, deren Ende der Kernel gemeldet hat; sonst F
 PROBE = 10  # so lange wartet der Selbsttest auf die Meldung
 POLL, POLL_FOR = 10, 300  # gemeldete Datei fehlt noch in Drive: so oft und so lange nachsehen
 SEARCHABLE = ("Einsortiert", "Gelabelt", "Von dir abgelegt", "Inbox", "Bestand", "Rückgängig")
+ANSWER_DOCS = 8  # aus so vielen Treffern liest Haiku fuer eine Antwort
 READ_PAGES = 60  # so viele Seiten je PDF liest die Suche
 AGAIN = (60, 180, 600, 3600)  # Drive kennt neue Dateien oft erst nach der Sofortmeldung: noch einmal nachsehen
 
@@ -609,11 +610,33 @@ class Engine:
             return ""
         return None if not allow and guard.in_text(text, ext) else text
 
-    def find(self, question):
+    def matches(self, question):
         known = {r["id"]: r for r in self.store.q("SELECT id,root,parent,name,status,note,updated FROM files")}
         roots = {r["path"] for r in self.cfg["roots"]}
         hits = self.index.find(question, lambda i: i in known and known[i]["root"] in roots and self.searchable(known[i]))
-        return [dict(id=i, name=known[i]["name"], parent=known[i]["parent"], text=search.excerpt(text, words), words=words) for i, text, words in hits]
+        return [(known[i], text, words) for i, text, words in hits]
+
+    @staticmethod
+    def shown(hits):
+        return [dict(id=r["id"], name=r["name"], parent=r["parent"], text=search.excerpt(text, words), words=words) for r, text, words in hits]
+
+    def find(self, question):
+        return self.shown(self.matches(question))
+
+    def answer(self, question):
+        """Sucht auf der NAS und laesst Haiku die Frage aus den besten Treffern beantworten."""
+        if not self.cfg["api_key"]:
+            raise HaikuPause("Zum Beantworten fehlt noch der API-Key.")
+        if self.store.cost() >= self.cfg["budget"]:
+            raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.cfg["budget"], 3600)
+        hits = self.matches(question)
+        if not hits:
+            return dict(hits=[], answer=None)
+        best = hits[:ANSWER_DOCS]
+        text, found, sources = self.haiku().answer(question, [
+            (r["name"], r["parent"], self.index.passages(r["id"], part)) for r, part, _ in best])
+        return dict(hits=self.shown(hits), answer=dict(text=text, found=found, read=len(best),
+                    sources=[dict(id=best[n][0]["id"], name=best[n][0]["name"]) for n in sources]))
 
     def look(self):
         """Schneller Blick in die _Inbox, solange jemand die Liste ansieht. Wahr, wenn dort etwas fehlt."""

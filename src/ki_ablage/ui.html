@@ -99,8 +99,10 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 </section>
 
 <section class="view fill" data-v="find"><h1>Suche</h1>
-<form class="bar" id="ff"><input type="search" id="fq" maxlength="300" placeholder="Zum Beispiel: neue Heizung, Autoversicherung, Handyvertrag" aria-label="In deinen Dokumenten suchen"><button class="p">Suchen</button></form>
+<form class="bar" id="ff"><input type="search" id="fq" maxlength="300" placeholder="Zum Beispiel: neue Heizung, Autoversicherung, Handyvertrag" aria-label="In deinen Dokumenten suchen"><button class="p">Suchen</button><button type="button" id="fa">Frage beantworten</button></form>
 <p class="soft" id="finfo"></p>
+<p class="soft">„Frage beantworten“ schickt zusätzlich Text aus den besten Treffern an Haiku, auch aus älteren Dokumenten, und zählt zum Monatsbudget.</p>
+<div class="card gap" id="fans" hidden aria-live="polite"><h2>Antwort</h2><div class="body"><p id="fatext"></p><p class="soft" id="fasrc"></p></div></div>
 <div class="tbl gap" id="fbox" hidden><table><thead><tr><th>Dokument</th><th class="hide">Ordner</th></tr></thead><tbody id="hits"></tbody></table></div>
 </section>
 
@@ -127,7 +129,7 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 <label class="c"><input type="checkbox" id="merge"><span>Kurz nacheinander fotografierte Seiten zu einer PDF verbinden</span></label>
 <label class="c"><input type="checkbox" id="guard"><span>Dokumente mit Passwörtern oder API-Keys nicht an Haiku senden. Geprüft wird auf der NAS, bei PDFs mit Text, Office- und Textdateien, nicht bei Fotos und Scans.</span></label>
 <label class="c"><input type="checkbox" id="text"><span>Scans durchsuchbar machen, Original kommt nach _Backup</span></label>
-<label class="c"><input type="checkbox" id="search"><span>Suche in meinen Dokumenten. Dafür liest die App alle Dokumente der Root-Ordner ein, auch ältere. Text und Berechnung bleiben auf der NAS. Beim Ausschalten wird das Eingelesene gelöscht.</span></label></div></div>
+<label class="c"><input type="checkbox" id="search"><span>Suche in meinen Dokumenten. Dafür liest die App alle Dokumente der Root-Ordner ein, auch ältere. Das bleibt auf der NAS, nur „Frage beantworten“ nutzt Haiku. Beim Ausschalten wird das Eingelesene gelöscht.</span></label></div></div>
 </div></section>
 </form>
 
@@ -256,8 +258,11 @@ async function load(){const n=++seq,s=await api('state',{q:$('q').value,status:$
  reading=c.search?s.search.open:0;$('finfo').textContent=!c.search?'Die Suche ist unter Einstellungen ausgeschaltet.':s.search.why||(s.search.read||s.search.open?`Gesucht wird nach Wörtern und nach Sinn, nur auf deiner NAS. ${s.search.read.toLocaleString('de')} Dokumente eingelesen`+(s.search.open?`, ${s.search.open.toLocaleString('de')} folgen noch.`:'.'):'Noch ist nichts eingelesen. Das beginnt nach der nächsten Prüfung der Root-Ordner.');
  clearInterval(timer);timer=setInterval(()=>{if(!document.hidden){load().catch(()=>{});look()}},10000)}
 function marked(t,words){const e=el('div',null,'soft');let low=t.toLowerCase(),at=0;for(;;){let p=-1,l=0;for(const w of words){const i=low.indexOf(w,at);if(i>=0&&(p<0||i<p||i==p&&w.length>l)){p=i;l=w.length}}if(p<0)break;e.append(t.slice(at,p),el('mark',t.slice(p,p+l)));at=p+l}e.append(t.slice(at));return e}
-$('ff').onsubmit=e=>{e.preventDefault();const q=$('fq').value.trim();if(!q)return;busy(e.submitter||$('ff').querySelector('button'),async()=>{const h=(await api('search',{q})).hits;$('fbox').hidden=false;
- $('hits').replaceChildren(...(h.length?h.map(f=>{const r=el('tr'),d=el('td'),a=el('a',f.name);a.href='/d/f/'+encodeURIComponent(f.id);a.target='_blank';a.rel='noopener';a.title='In Synology Drive öffnen';d.append(a,marked(f.text,f.words));r.append(d,place(f.parent,'td','hide'));return r}):[blank(2,reading?'Bisher nichts Passendes gefunden. '+reading.toLocaleString('de')+' Dokumente sind noch nicht eingelesen, versuch es später noch einmal.':'Nichts Passendes gefunden.')]))})};
+const link=f=>{const a=el('a',f.name);a.href='/d/f/'+encodeURIComponent(f.id);a.target='_blank';a.rel='noopener';a.title='In Synology Drive öffnen';return a};
+let asked=0;function find(answer,b){const q=$('fq').value.trim();if(!q)return;const n=++asked;$('fans').hidden=!answer;$('fatext').textContent='Haiku liest die besten Treffer …';$('fasrc').textContent='';busy(b,async()=>{let r;try{r=await api('search',{q,answer})}catch(x){if(n==asked)$('fans').hidden=true;throw x}if(n!=asked)return;const h=r.hits,a=r.answer;$('fbox').hidden=false;$('fans').hidden=!a;
+ if(a){$('fatext').textContent=a.text;$('fasrc').replaceChildren(...a.sources.flatMap((f,i)=>[i?', ':'Quelle: ',link(f)]),(a.sources.length?'. ':'')+(a.read==1?'Haiku hat ein Dokument gelesen':'Haiku hat Text aus '+a.read+' Dokumenten gelesen')+(reading?', '+reading.toLocaleString('de')+' sind noch nicht eingelesen':'')+'. Wichtiges bitte im Dokument prüfen.')}
+ $('hits').replaceChildren(...(h.length?h.map(f=>{const r=el('tr'),d=el('td');d.append(link(f),marked(f.text,f.words));r.append(d,place(f.parent,'td','hide'));return r}):[blank(2,reading?'Bisher nichts Passendes gefunden. '+reading.toLocaleString('de')+' Dokumente sind noch nicht eingelesen, versuch es später noch einmal.':'Nichts Passendes gefunden.')]))})}
+$('ff').onsubmit=e=>{e.preventDefault();find(false,$('ff').querySelector('.p'))};$('fa').onclick=e=>find(true,e.target);
 let looking=false,reading=0;async function look(){if(looking||!hasPw||!['docs','start'].includes(view))return;looking=true;try{if((await api('look')).changed)for(const t of[0,2500,6000])setTimeout(()=>load().catch(()=>{}),t)}catch(e){}looking=false}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&filled){load().catch(()=>{});look()}});
 let logs=[],wait;const fresh=()=>{limit=100;llimit=200;clearTimeout(wait);wait=setTimeout(()=>load().catch(e=>msg(e.message)),250)};
