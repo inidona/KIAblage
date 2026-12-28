@@ -204,7 +204,7 @@ class Haiku:
                else "Neue Ordner sind nicht erlaubt.")
         if yearly:
             new += (" Die Ordner sind nur Themen, z. B. Haus/Garten. Jahr und Dokumentart (Rechnungen, Verträge) "
-                    "setzt das Programm selbst davor, nenne sie nicht. Jeder Arzt hat einen eigenen Ordner, z. B. "
+                    "setzt das Programm selbst dazu, nenne sie nicht. Jeder Arzt hat einen eigenen Ordner, z. B. "
                     "Ärzte/Dr. Müller Zahnarzt. Gibt es den Arzt schon in etwas anderer Schreibweise, nimm diesen "
                     "Ordner, aber verwechsle nicht verschiedene Ärzte gleichen Namens.")
         return self._ask([{"type": "text", "text": (

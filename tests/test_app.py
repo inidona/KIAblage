@@ -127,6 +127,25 @@ class T(unittest.TestCase):
         self.assertIn("_Inbox/d.txt", self.paths())  # Haiku schwankt zwischen zwei Praxen: Mensch fragen
         self.w.add(R + "/c.txt", doc(provider="Firma Muster", subject="unklar", title="Brief")); self.e.sweep(); self.assertIn("_Inbox/c.txt", self.paths())
 
+    def test_theme_before_type(self):
+        from ki_ablage.engine import split_layout
+        for p, want in (("2026/Rechnungen/Haus/Garten", ("Rechnungen", "Haus/Garten")), ("2026/Haus/Garten/Rechnungen", ("Rechnungen", "Haus/Garten")), ("2026/Haus", (None, "Haus")), ("2026/Rechnungen", ("Rechnungen", ""))):
+            self.assertEqual(split_layout(p), want)
+        root = lambda l: self.cfg.update(roots=[dict(path=R, new_folders=True, layout=l)])
+        root("jahr"); a = self.w.add(R + "/a.txt", doc(provider="Muster", subject="Strom", tax_category="Handwerker"))
+        self.w.add(R + "/p.txt", doc(provider="Praxis Muster", doctor="Praxis Muster", subject="unklar", doc_type="Mahnung", title="Mahnung"))
+        h = self.w.add(R + "/h.txt", doc(provider="Hand", subject="Strom", title="Hand")); self.e.sweep()
+        self.w.items[h]["parent"] = self.w.add(R + "/2026/Verträge/Auto"); self.e.sweep(); self.assertEqual(self.st.get(h)["status"], "Von dir abgelegt")
+        s = self.w.add(R + "/2026/Bescheide/Steuer/Einkommen/s.txt", b"x"); self.st.put(s, root=R, parent=R + "/2026/Bescheide/Steuer/Einkommen", name="s.txt", status="Einsortiert", data={"copy": None})
+        root("thema"); n = len(self.w.haiku); self.e.redo_all(); self.e.sweep(); self.e.sweep(); self.assertEqual(len(self.w.haiku), n)  # Umzug ohne Haiku
+        self.assertEqual(set(self.paths()), {"2026/Haus/Strom/Rechnungen/Muster Rechnung 2026-05-04.txt", "2026/Steuer/Muster Rechnung 2026-05-04.txt",
+            "2026/Ärzte/Praxis Muster/Rechnungen/Praxis Muster Mahnung 2026-05-04.txt", "2026/Auto/Verträge/Hand Hand 2026-05-04.txt", "2026/Finanzamt/Einkommen/Bescheide/s.txt"})
+        self.assertEqual((self.st.get(a)["status"], self.st.get(h)["status"]), ("Einsortiert", "Von dir abgelegt"))
+        self.w.add(R + "/b.txt", doc(provider="Hand", subject="Strom", title="Zwei", date="2027-01-09")); self.e.sweep()  # gelerntes Thema und Art gelten weiter
+        self.assertIn("2027/Auto/Verträge/Hand Zwei 2027-01-09.txt", self.paths())
+        self.w.items.pop(s); self.st.q("DELETE FROM files WHERE id=?", s); self.e.redo_all(); self.e.sweep(); self.assertGreater(len(self.w.haiku), n); self.assertIn("2026/Haus/Strom/Rechnungen/Muster Rechnung 2026-05-04.txt", self.paths())
+        self.e.undo(a); self.assertIn("a.txt", self.paths())
+
     def test_year_layout(self):
         i = self.w.add(R + "/v.txt", doc(provider="Gartenbedarf Muster", subject="Futterhaus", title="Futterhaus Modell A")); self.e.sweep()
         old = "Haus/Garten/Gartenbedarf Muster Futterhaus Modell A 2026-05-04.txt"; self.assertIn(old, self.paths())

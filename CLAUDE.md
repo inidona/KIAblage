@@ -5,7 +5,7 @@ Natives Synology-Paket (DSM 7, `x86_64`, ohne Docker), das Dokumente in Synology
 ## Arbeitsweise
 - Antworten, Oberfläche, Protokolltexte und Commits auf Deutsch.
 - Direkt auf `main` arbeiten ist erlaubt. Vor jedem Push müssen die Tests durchlaufen.
-- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.3-0034` → `0.7.4-0035`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
+- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.4-0035` → `0.7.5-0036`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
 - Keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten ins Repo. In Tests nur Erfundenes.
 - Klar sagen, was nur im Nachbau und was auf einer echten NAS geprüft ist.
 
@@ -40,7 +40,7 @@ Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpfleg
 - Gelernt wird nach Anbieter, Thema, Person und Kundennummer, nie nur nach Absender. Eine Abrechnungsstelle rechnet für viele Ärzte ab.
 
 ## Entscheidungen
-- Ablage: `Jahr/Dokumentart/Thema`, Ärzte je ein eigener Ordner. Dateiname: Anbieter, Titel, Datum am Ende.
+- Ablage: `Jahr/Thema/Dokumentart` (Vorgabe) oder `Jahr/Dokumentart/Thema`, Ärzte je ein eigener Ordner. Dateiname: Anbieter, Titel, Datum am Ende.
 - Steuerkopie nach `JJJJ/Steuer`, JJJJ ist das Steuerjahr. Handwerkerrechnungen zählen, Arztrechnungen nicht. Wer die Regeln zum Auslesen ändert, erhöht `RULES_VERSION`.
 - Ein Root-Ordner kann sein Ziel in einem anderen Root-Ordner haben (gemeinsamer Fotoordner). Dann wandern nur klare Dokumente, alles andere bleibt unangetastet.
 - `recursive` pro Root-Ordner: neue Dateien in Unterordnern mit einsortieren. Vorgabe: an bei anderem Ziel, sonst aus. „Bestand“ bleibt liegen, bis der Benutzer „Ältere Dateien einsortieren“ wählt. „Jetzt prüfen“ schreibt immer ins Protokoll, was warum liegen bleibt.

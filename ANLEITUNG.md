@@ -1,9 +1,9 @@
-# KI-Ablage 0.7.3 – Installation und Probe
+# KI-Ablage 0.7.4 – Installation und Probe
 
 Voraussetzung: NAS mit Intel- oder AMD-Prozessor (64 Bit), DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst. Auf Modellen mit ARM-Prozessor lässt sich das Paket nicht installieren.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.3-0034.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.4-0035.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator unter „Berechtigungen“ die Benutzer anhaken, die die App benutzen dürfen, und speichern. Administratoren dürfen immer. Wer eine DSM-Gruppe oder Domänenbenutzer hat, trägt sie dort unter „Domänenbenutzer oder DSM-Gruppe“ ein.
 
@@ -24,10 +24,11 @@ Danach „Jetzt prüfen“ klicken. Ohne das Recht gilt der Abstand aus den Eins
 
 ## Ordnerstruktur
 Pro Root-Ordner wählbar:
+- **Jahr / Thema / Dokumentart** (Vorgabe für neue Ordner), z. B. `2026/Haus/Rechnungen` oder `2026/Ärzte/Dr. Müller Zahnarzt/Rechnungen`. Sonst wie die nächste Struktur. Das Thema „Steuer“ heißt hier „Finanzamt“, weil in `2026/Steuer` die Steuerkopien liegen.
 - **Jahr / Dokumentart / Thema**, z. B. `2026/Rechnungen/Haus/Garten`. Gelernt wird das Thema, Jahr und Dokumentart setzt die App. Jeder Arzt bekommt einen eigenen Ordner, z. B. `2026/Rechnungen/Ärzte/Dr. Müller Zahnarzt`, eine Gemeinschaftspraxis einen gemeinsamen. Mahnungen und Post von Verrechnungsstellen kommen in den Ordner der Praxis. Steht kein Datum im Dokument, zählt das Dateidatum.
 - **Meine vorhandenen Ordner**: Die App benutzt nur deine Struktur.
 
-Nach einem Wechsel legt „Alle neu einsortieren“ die Dokumente neu ab. Leere alte Ordner bleiben stehen.
+**Struktur umstellen:** Unter „Root-Ordner“ auswählen, „Übernehmen“, dann unter „Dokumente“ auf „Alle neu einsortieren“. Alles Einsortierte zieht um, auch von dir Verschobenes, ohne Haiku und ohne Kosten. Leere alte Ordner bleiben stehen, die App löscht nichts.
 
 Dateinamen bestehen aus Anbieter, Titel und Datum, z. B. `Muster Handwerk Regalmontage 2025-09-01.pdf`.
 
@@ -60,7 +61,7 @@ Ränder um das Blatt schneidet die App weg und zieht es gerade. Erkennt sie das 
 **Eigener Fotoordner:** Trage unter „Root-Ordner“ den Fotoordner und den Dokumentenordner ein und wähle beim Fotoordner unter „Dokumente einsortieren“ den Dokumentenordner. Dann wandern nur Dokumente hinüber. Das Originalfoto liegt danach in `_Backup` im Fotoordner. Ein gemeinsamer Ordner ist nur auswählbar, wenn er in der Drive-Adminkonsole als Teamordner aktiviert ist.
 
 ## Steuerordner
-Bei der Struktur „Jahr / Dokumentart / Thema“ kommt von jedem steuerlich relevanten Dokument eine Kopie nach `JJJJ/Steuer`, sortiert nach Steuerjahr. Das Original bleibt am normalen Platz. Als Steuerbeleg zählen z. B. Handwerkerrechnungen, Spenden und Lohnsteuerbescheinigungen, nicht aber Arztrechnungen. Früher falsch markierte Dokumente korrigiert „Neu einsortieren“ (liest sie neu aus, kostet etwas). Kopien passen sich nicht an, wenn du das Original später bearbeitest. Nicht mehr passende Kopien liegen in `_Backup/Alte Steuerkopien`.
+Bei beiden Strukturen mit Jahr kommt von jedem steuerlich relevanten Dokument eine Kopie nach `JJJJ/Steuer`, sortiert nach Steuerjahr. Das Original bleibt am normalen Platz. Als Steuerbeleg zählen z. B. Handwerkerrechnungen, Spenden und Lohnsteuerbescheinigungen, nicht aber Arztrechnungen. Früher falsch markierte Dokumente korrigiert „Neu einsortieren“ (liest sie neu aus, kostet etwas). Kopien passen sich nicht an, wenn du das Original später bearbeitest. Nicht mehr passende Kopien liegen in `_Backup/Alte Steuerkopien`.
 
 ## Gut zu wissen
 - Ein eigener DSM-Port wird meist erkannt. Sonst als `"dsm_port": 1234` in `/var/packages/KIAblage/var/global.json` eintragen und das Paket neu starten.

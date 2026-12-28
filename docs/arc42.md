@@ -62,7 +62,7 @@ flowchart TB
 
 ### 6.1 Wo eine Datei am Ende liegt
 
-Gilt für die Struktur „Jahr / Dokumentart / Thema“. `Root` ist der konfigurierte Ordner. Hat er ein anderes Ziel, gilt zusätzlich [Abschnitt 6.5](#65-eigener-ordner-für-fotos).
+Gilt für die Strukturen mit Jahr. Die Beispiele zeigen „Jahr / Dokumentart / Thema“, bei „Jahr / Thema / Dokumentart“ steht die Dokumentart am Ende, z. B. `2026/Haus/Garten/Rechnungen`. Beim Umstellen verschiebt die App nur (`rearrange`), gelernt ist ohnehin allein das Thema. `Root` ist der konfigurierte Ordner. Hat er ein anderes Ziel, gilt zusätzlich [Abschnitt 6.5](#65-eigener-ordner-für-fotos).
 
 ```mermaid
 flowchart TD

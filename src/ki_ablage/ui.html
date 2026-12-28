@@ -185,7 +185,7 @@ const short=p=>p.split('/').pop();
 function explain(r){const to='„'+short(r.target||r.path)+'“',out=[];
  if(r.target){out.push('Neue Dokumente, auch abfotografierte, wandern nach '+to+' und werden dort einsortiert. Normale Fotos bleiben hier.');
   out.push(r.recursive?'Das gilt auch für neue Dateien in Unterordnern.':'Dateien in Unterordnern fasst die App nicht an.')}
- else{out.push(r.layout=='jahr'?'Neue Dokumente werden hier einsortiert, z. B. nach 2026/Rechnungen/Haus.':'Neue Dokumente kommen in deine vorhandenen Ordner.');
+ else{out.push(r.layout=='thema'?'Neue Dokumente werden hier einsortiert, z. B. nach 2026/Haus/Rechnungen.':r.layout=='jahr'?'Neue Dokumente werden hier einsortiert, z. B. nach 2026/Rechnungen/Haus.':'Neue Dokumente kommen in deine vorhandenen Ordner.');
   out.push(r.new_folders?'Fehlt ein passender Themenordner, legt die App ihn an.':'Passt kein vorhandener Themenordner, kommt das Dokument in die _Inbox.');
   out.push(r.recursive?'Auch neue Dateien in Unterordnern werden einsortiert, außer in _Inbox und Steuer.':'Legst du selbst etwas in einen Unterordner, bleibt es dort und bekommt nur Labels.')}
  out.push(r.recursive?'Ältere Dateien in Unterordnern bleiben liegen, bis du „Ältere Dateien einsortieren“ klickst.':'Was schon in Unterordnern lag, als du den Ordner hinzugefügt hast, bleibt unberührt.');
@@ -202,7 +202,7 @@ function drawRoots(){$('roots').replaceChildren(...(roots.length?roots.map((r,n)
  if(!goals.some(o=>o.path==r.target))r.target='';
  if(from.length)b.append(el('p','Hier landen auch die Dokumente aus '+from.map(o=>'„'+short(o.path)+'“').join(' und ')+'.','soft'));
  else if(goals.length)pick('Dokumente einsortieren',[['',el('option','in diesem Ordner')],...goals.map(o=>{const e=place(o.path,'option');e.prepend('nach ');return[o.path,e]})],r.target||'',v=>{r.target=v;r.recursive=!!v;setDirty(true);drawRoots()});
- if(!r.target)pick('Ordnerstruktur',[['jahr',el('option','Jahr / Dokumentart / Thema')],['frei',el('option','Meine vorhandenen Ordner')]],r.layout,v=>set('layout',v));
+ if(!r.target)pick('Ordnerstruktur',[['thema',el('option','Jahr / Thema / Dokumentart')],['jahr',el('option','Jahr / Dokumentart / Thema')],['frei',el('option','Meine vorhandenen Ordner')]],r.layout,v=>set('layout',v));
  tick('Auch neue Dateien in Unterordnern einsortieren','recursive');
  if(!r.target)tick('Fehlende Themenordner anlegen','new_folders');
  {const f=el('div',null,'f'),l=el('label','Ausgenommene Unterordner'),q=el('textarea'),d=el('div'),c=el('button','Unterordner auswählen');q.rows=2;q.id='x'+n;l.htmlFor=q.id;q.value=(r.exclude||[]).join('\n');q.oninput=()=>set('exclude',q.value.split('\n').map(x=>x.trim()).filter(x=>x));c.type='button';c.onclick=()=>busy(c,()=>{inside=r;return browse(r.path)});c.style.marginTop='6px';d.append(q,c);f.append(l,d);b.append(f)}
@@ -264,11 +264,11 @@ $('cfg').onsubmit=async e=>{e.preventDefault();if(!dirty)return;setDirty(false);
  filled=false;try{await load();msg('Gespeichert')}catch(x){msg(x.message)}};
 $('reset').onclick=()=>{filled=false;load().catch(e=>msg(e.message))};
 $('scan').onclick=e=>busy(e.target,async()=>{const o=(await api('scan')).older;msg('Prüfung gestartet, das Ergebnis steht gleich im Protokoll.'+(o?' '+o+(o==1?' ältere Datei':' ältere Dateien')+' in Unterordnern bleiben liegen. Einsortieren kannst du sie unter „Root-Ordner“.':''));setTimeout(()=>load().catch(()=>{}),1500)});
-$('redoall').onclick=async e=>{if(await ask('Alle Dokumente, die die App einsortiert hat, werden mit den aktuellen Einstellungen neu abgelegt. Haben sich die Regeln durch ein Update geändert, liest Haiku sie dabei neu aus, das kostet etwas. Was du selbst verschoben hast, bleibt. Fortfahren?'))busy(e.target,async()=>{await api('redoall');msg('Das Neueinsortieren läuft')})};
+$('redoall').onclick=async e=>{if(await ask('Nach einem Wechsel der Ordnerstruktur ziehen alle einsortierten Dokumente in die neue Struktur um, auch von dir verschobene. Das kostet nichts. Ohne Wechsel entscheidet Haiku für alles neu, was die App einsortiert hat. Das kostet etwas, und von dir Verschobenes bleibt liegen. Fortfahren?'))busy(e.target,async()=>{await api('redoall');msg('Das Neueinsortieren läuft')})};
 $('testkey').onclick=e=>busy(e.target,async()=>{await api('testkey',{api_key:$('key').value});msg('Der API-Key funktioniert')});
 $('add').onclick=e=>busy(e.target,()=>{inside=null;return browse('')});$('close').onclick=()=>$('pick').close();
 $('up').onclick=async()=>{const p=path.split('/');p.pop();const u=p.join('/');try{await browse(u=='/team-folders'?'':u)}catch(e){msg(e.message)}};
-const TAKE=$('take').textContent;$('take').onclick=()=>{if(inside){const x=path.slice(inside.path.length+1);inside.exclude=[...new Set([...(inside.exclude||[]),x])];setDirty(true);drawRoots();$('pick').close();return}if(!roots.some(r=>r.path==path)){roots.push({path,target:'',recursive:false,new_folders:false,layout:'jahr'});setDirty(true)}drawRoots();$('pick').close()};
+const TAKE=$('take').textContent;$('take').onclick=()=>{if(inside){const x=path.slice(inside.path.length+1);inside.exclude=[...new Set([...(inside.exclude||[]),x])];setDirty(true);drawRoots();$('pick').close();return}if(!roots.some(r=>r.path==path)){roots.push({path,target:'',recursive:false,new_folders:false,layout:'thema'});setDirty(true)}drawRoots();$('pick').close()};
 $('self').onclick=e=>busy(e.target,async()=>{const s=await api('state');if(!s.config.roots.length)throw Error('Bitte zuerst einen Root-Ordner speichern.');$('stepbox').hidden=false;$('steps').replaceChildren(blank(2,'Läuft …'));
  try{const r=await api('selftest',{root:s.config.roots[0].path});$('steps').replaceChildren(...r.steps.map(x=>{const i=el('tr'),l=el('td',x.title);if(x.info)l.append(el('div',x.info,'soft'));i.append(l,el('td',x.ok?'In Ordnung':x.optional?'Nicht aktiv':'Fehlgeschlagen','s '+(x.ok?'ok':x.optional?'soft':'bad')));return i}))}catch(x){$('stepbox').hidden=true;throw x}});
 $('restore').onclick=async e=>{if(await ask('Die aktuelle Datenbank wird durch die Sicherung ersetzt. Fortfahren?'))busy(e.target,async()=>{await api('restore');await load();msg('Sicherung eingelesen')})};

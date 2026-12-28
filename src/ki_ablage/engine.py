@@ -67,18 +67,36 @@ TYPE_FOLDER = {"Rechnung": "Rechnungen", "Mahnung": "Rechnungen", "Quittung": "R
 TYPE_NAMES = {v.casefold(): v for v in TYPE_FOLDER.values()}
 
 
+def layout(conf):
+    """'jahr' = Jahr/Dokumentart/Thema, 'thema' = Jahr/Thema/Dokumentart, 'frei' = vorhandene Ordner"""
+    return conf.get("layout", "jahr" if conf.get("new_folders") else "frei")
+
+
 def by_year(conf):
-    return conf.get("layout", "jahr" if conf.get("new_folders") else "frei") == "jahr"
+    return layout(conf) in ("jahr", "thema")
+
+
+def arrange(conf, year, kind, theme):
+    """Setzt den Ordner aus seinen Teilen zusammen."""
+    if layout(conf) != "thema":
+        return "%s/%s/%s" % (year, kind, theme)
+    parts = theme.split("/")
+    if parts[0].casefold() == "steuer":  # JJJJ/Steuer gehoert den Steuerkopien
+        parts[0] = "Finanzamt"
+    return "/".join([str(year)] + parts + [kind])
 
 
 def split_layout(rel):
-    """'2026/Rechnungen/Haus/Garten' -> ('Rechnungen', 'Haus/Garten')"""
+    """'2026/Rechnungen/Haus/Garten' und '2026/Haus/Garten/Rechnungen' -> ('Rechnungen', 'Haus/Garten')"""
     parts, kind = [p for p in rel.split("/") if p], None
     if parts and YEAR.match(parts[0]):
         parts = parts[1:]
     if parts and parts[0].casefold() in TYPE_NAMES:
         kind = TYPE_NAMES[parts[0].casefold()]
         parts = parts[1:]
+    elif len(parts) > 1 and parts[-1].casefold() in TYPE_NAMES:
+        kind = TYPE_NAMES[parts[-1].casefold()]
+        parts = parts[:-1]
     return kind, split_year("/".join(parts))[0] if parts else ""
 
 
@@ -1212,7 +1230,7 @@ class Engine:
             year = day.year if day else time.localtime(data.get("taken") or f["mtime"] or time.time()).tm_year
             if not day:
                 reason += " · Kein Datum im Dokument gefunden, Jahr stammt vom Dateidatum"
-            folder = "%d/%s/%s" % (year, kind, folder)
+            folder = arrange(conf, year, kind, folder)
         elif day and any(split_year(r) == (folder, True) for r in rels):  # Jahresordner nur, wo es schon welche gibt
             folder += "/%d" % day.year
         name = None
@@ -1355,8 +1373,14 @@ class Engine:
             self.store.log("%d Einträge entfernter Root-Ordner aus der Liste genommen, die Dateien bleiben in Drive" % n)
 
     def redo_all(self):
-        """Alles, was die App selbst einsortiert hat. Von Hand Abgelegtes bleibt liegen."""
-        n = 0
+        """Alles, was die App selbst einsortiert hat. Von Hand Abgelegtes bleibt liegen.
+
+        Liegt etwas noch in der anderen Reihenfolge der Ordner, zieht es nur um. Dafuer braucht es kein Haiku."""
+        n = self.rearrange()
+        if n:
+            self.store.log("%d Dokumente in die neue Ordnerstruktur verschoben, ohne Haiku" % n)
+            self.rescan()
+            return
         for r in self.store.q("SELECT id,name,root FROM files WHERE status IN ('Einsortiert','Inbox')"):
             rec = self.store.get(r["id"])
             if rec and rec["data"].get("from", {}).get("parent") == r["root"]:
@@ -1367,6 +1391,36 @@ class Engine:
                     self.store.log("%s: %s" % (r["name"], e), "warnung")
         self.store.log("%d Dokumente werden neu einsortiert" % n)
         self.rescan()
+
+    def rearrange(self):
+        n = 0
+        for conf in self.cfg["roots"]:
+            root = conf["path"]
+            if not by_year(conf) or self.target(conf):
+                continue
+            for r in self.store.q("SELECT id FROM files WHERE root=? AND status IN ('Einsortiert','Von dir abgelegt')", root):
+                with self.lock:
+                    rec = self.store.get(r["id"])
+                    rel = rec["parent"][len(root) + 1:] if rec else ""
+                    kind, theme = split_layout(rel)
+                    if not kind or not theme or not YEAR.match(rel.split("/")[0]) or in_tax_folder(conf, rel):
+                        continue
+                    want = arrange(conf, rel.split("/")[0], kind, theme)
+                    if want.casefold() == rel.casefold() or self.hidden(root, root + "/" + want):
+                        continue
+                    self.epoch += 1
+                    try:
+                        if not self.drive()._wait(rec["parent"], r["id"], timeout=0):  # inzwischen woanders
+                            continue
+                        dest = self.drive().ensure_folder(root, want)
+                        name = self.safe_move(rec["parent"], r["id"], rec["name"], dest)
+                        self.store.put(r["id"], parent=dest, name=name)
+                        n += 1
+                    except DriveError as e:
+                        self.store.log("%s: %s" % (rec["name"], e), "warnung")
+                        if e.login or e.down:
+                            return n
+        return n
 
     def undo(self, fid, keep_copy=False):
         with self.lock:

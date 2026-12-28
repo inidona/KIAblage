@@ -2,7 +2,7 @@
 
 Natives Synology-Paket (DSM 7, ohne Docker), das Dokumente in Synology Drive mit Claude Haiku ausliest, umbenennt, mit Drive-Labels versieht und in Ordner einsortiert.
 
-- **Ablage** nach Jahr, Dokumentart und Thema, z. B. `2026/Rechnungen/Haus/Garten`, oder in die vorhandenen Ordner
+- **Ablage** nach Jahr, Thema und Dokumentart, z. B. `2026/Haus/Garten/Rechnungen`, oder in die vorhandenen Ordner
 - **Steuerkopien** in `JJJJ/Steuer` und Labels wie `Steuer 2026`
 - **Lernt** aus Dateien, die du aus `_Inbox` oder einem falschen Ordner verschiebst
 - **Fotos** von Dokumenten erkennt die App lokal auf der NAS und legt sie als PDF ab, normale Fotos bleiben liegen

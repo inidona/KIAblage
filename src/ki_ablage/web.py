@@ -9,7 +9,7 @@ import socketserver
 import threading
 
 from .drive import Drive, DriveError, find_dsm, is_dir
-from .engine import by_year
+from .engine import layout
 from .haiku import Haiku, HaikuBad, HaikuPause
 from .hub import group_id, group_names, is_admin, people
 
@@ -53,7 +53,7 @@ class App:
         log_total = s.q("SELECT COUNT(*) n FROM log WHERE 1" + lwhere, *largs)[0]["n"]
         counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM files WHERE root IN (%s) GROUP BY status" % known, *paths)}
         admin = is_admin(user)
-        return dict(config=dict(roots=[dict(r, layout="jahr" if by_year(r) else "frei") for r in c["roots"]], exclude=c["exclude"], budget=c["budget"], rename=c["rename"],
+        return dict(config=dict(roots=[dict(r, layout=layout(r)) for r in c["roots"]], exclude=c["exclude"], budget=c["budget"], rename=c["rename"],
                                 text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"], crop=c["crop"], merge=c["merge"], guard=c["guard"],
                                 has_password=bool(c["password"]), has_key=bool(c["api_key"])),
                     user=user, admin=dict(everyone=g["everyone"], users=g["users"], group=g["group"]) if admin else None,
@@ -100,7 +100,7 @@ class App:
             if ".." in parts or not (parts[0] == "mydrive" or parts[0] == "team-folders" and len(parts) > 1):
                 raise ValueError("Ungültiger Ordner: " + p)
             roots.append(dict(path=p, new_folders=bool(r.get("new_folders")),
-                              layout="frei" if r.get("layout") == "frei" else "jahr", target=str(r.get("target") or ""),
+                              layout=r["layout"] if r.get("layout") in ("frei", "thema") else "jahr", target=str(r.get("target") or ""),
                               recursive=bool(r.get("recursive", bool(r.get("target")))),
                               exclude=[str(x).strip() for x in r.get("exclude") or [] if str(x).strip()]))
         for a in roots:
