@@ -45,7 +45,9 @@ EXTRACT = _obj({
     "context": dict(S, description="Ein kurzer Satz: Wer will was von wem und in welcher Beziehung steht der Absender zur "
                                    "Familie, z. B. 'Der Arbeitgeber bittet um Einwilligung zu einem Notfallkontakt'. "
                                    "Nur, was aus dem Dokument hervorgeht"),
-    "subject": dict(S, description="Worum es geht, allgemein, 1-2 Woerter, z. B. Zahnbehandlung, Strom, Kfz"),
+    "subject": dict(S, description="Worum es geht, allgemein, 1-2 Woerter, z. B. Zahnbehandlung, Strom, Kfz. Steht "
+                                   "es nicht im Dokument, z. B. bei einer Mahnung, die Branche des Anbieters, soweit sein "
+                                   "Name oder Allgemeinwissen sie hergibt, z. B. Heizungsbau. Sonst leer"),
     "person": dict(S, description="Vorname der Person, um die es geht (Patient, versicherte Person)"),
     "doctor": dict(S, description="Nur bei Aerzten, Praxen, Kliniken und Laboren: Kurzname und Fachrichtung, z. B. "
                                   "'Dr. Müller Zahnarzt'. Bei einer Gemeinschaftspraxis, einem MVZ oder mehreren "
@@ -73,7 +75,7 @@ DECIDE = _obj({
 GROUP = _obj({"documents": {"type": "array", "items": _obj({"photos": {
     "type": "array", "items": {"type": "integer"}, "description": "Nummern der Fotos in Lesereihenfolge"}})}})
 # Bei jeder Aenderung an den Regeln zum Auslesen erhoehen: "Neu einsortieren" liest dann auch neu aus.
-RULES_VERSION = 4
+RULES_VERSION = 5
 TOPICS = (
     "So sind uebliche Themen gemeint: Arbeit = alles rund um Arbeitgeber und Arbeitsverhaeltnis, auch Formulare, "
     "Einwilligungen und Datenschutzerklaerungen des Arbeitgebers und auch, wenn ein Angehoeriger unterschreibt. "
@@ -85,6 +87,9 @@ TOPICS = (
     "Verrechnungsstelle zu einer Arztrechnung ist wie die Arztrechnung selbst abzulegen, massgeblich ist die Praxis. "
     "Nennt ein Dokument mehrere Aerzte derselben Praxis, zaehlt die Praxis. Weder das noch eine Abrechnungsstelle ist ein "
     "Grund fuer Unsicherheit. "
+    "Nennt ein Dokument die Leistung nicht, etwa eine Mahnung, dann schliesse aus Name und Branche des Anbieters auf das "
+    "Thema. Das ist kein Erfinden, sondern erwuenscht: Heizung, Sanitaer, Wassertechnik, Elektro, Handwerk, Garten und Energie = Haus; "
+    "Werkstatt, Reifen und Tankstelle = Auto; Haendler und Versandhaeuser = Einkauf. "
     "Passt ein vorhandener Ordner nur ungefaehr, ist das kein Treffer: Dann folder_number 0.")
 TAX_RULES = (
     "Steuer: tax_category ist nur dann nicht 'keine', wenn ein Betrag oder eine Angabe aus dem Dokument in die private "
@@ -211,7 +216,10 @@ class Haiku:
             "In welchen Ordner gehoert dieses Dokument?\n\nDateiname: %s\nAngaben: %s\n\nOrdner:\n%s\n\n"
             "Aehnliche fruehere Faelle:\n%s\n\nFaelle, die der Nutzer selbst abgelegt hat, wiegen am schwersten. "
             "Entscheide nach Leistungserbringer, Zusammenhang (context), Thema und Person, nicht nach dem Absender allein. %s %s "
-            "Bist du unsicher, waehle confidence 'niedrig'; dann prueft ein Mensch."
+            "confidence 'niedrig' heisst: Ein Mensch muss pruefen. Waehle es nur, wenn das Dokument kaum lesbar ist, wenn auch "
+            "Anbieter und Branche kein Thema hergeben oder wenn zwei Ordner wirklich gleich gut passen. Dass noch kein "
+            "Ordner vorhanden ist oder eine Einzelheit fehlt, ist kein Grund: Sind neue Ordner erlaubt, schlage einen vor "
+            "und waehle 'mittel'."
             % (filename, json.dumps(facts, ensure_ascii=False), lines, ex, TOPICS, new))}], DECIDE, "medium", 6000)
 
     def ocr(self, pdf, count):

@@ -127,6 +127,12 @@ class T(unittest.TestCase):
         self.assertIn("_Inbox/d.txt", self.paths())  # Haiku schwankt zwischen zwei Praxen: Mensch fragen
         self.w.add(R + "/c.txt", doc(provider="Firma Muster", subject="unklar", title="Brief")); self.e.sweep(); self.assertIn("_Inbox/c.txt", self.paths())
 
+    def test_reminder_without_service_uses_the_trade(self):
+        """Haiku selbst laesst sich hier nicht pruefen, aber die Anweisung muss in beiden Anfragen ankommen."""
+        self.w.add(R + "/a.txt", doc(provider="Wassertechnik Muster", subject="Strom", doc_type="Mahnung")); self.e.sweep()
+        a, b = [json.dumps(x, ensure_ascii=False) for x in self.w.haiku[-2:]]
+        self.assertIn("Branche des Anbieters", a); self.assertIn("Name und Branche des Anbieters", b); self.assertIn("waehle 'mittel'", b)
+
     def test_theme_before_type(self):
         from ki_ablage.engine import split_layout
         for p, want in (("2026/Rechnungen/Haus/Garten", ("Rechnungen", "Haus/Garten")), ("2026/Haus/Garten/Rechnungen", ("Rechnungen", "Haus/Garten")), ("2026/Haus", (None, "Haus")), ("2026/Rechnungen", ("Rechnungen", ""))):
