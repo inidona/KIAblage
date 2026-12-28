@@ -12,7 +12,7 @@ BASE = os.environ.get("KI_ABLAGE_API", "https://api.anthropic.com")
 MAX_BYTES = 22 * 1024 * 1024  # als Base64 noch unter dem 32-MB-Limit der API
 MEDIA = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
 DOC_TYPES = ["Rechnung", "Mahnung", "Vertrag", "Police", "Bescheid", "Kontoauszug", "Gehaltsabrechnung",
-             "Bescheinigung", "Befund", "Brief", "Angebot", "Quittung", "Anleitung", "Sonstiges"]
+             "Bescheinigung", "Befund", "Rezept", "Brief", "Angebot", "Quittung", "Anleitung", "Sonstiges"]
 TAX = ["keine", "Handwerker", "Haushaltsnahe Dienste", "Spende", "Arbeitsmittel", "Fahrtkosten",
        "Fortbildung", "Versicherung", "Kinderbetreuung", "Vermietung", "Kapitalerträge", "Lohn", "Steuerbescheid",
        "Sonstiges"]
@@ -58,6 +58,10 @@ EXTRACT = _obj({
                                   "genannten Aerzten der Name der Praxis, z. B. 'Gemeinschaftspraxis Musterstadt', nicht "
                                   "ein einzelner Arzt. Nie die Abrechnungsstelle. Sonst leer"),
     "doc_type": {"type": "string", "enum": DOC_TYPES},
+    "health_claim": {"type": "boolean", "description": "true nur, wenn man genau dieses Dokument bei der Krankenversicherung zur "
+                     "Erstattung einreicht: Rechnungen von Aerzten, Zahnaerzten, Kliniken, Laboren, Therapeuten und Optikern fuer Menschen, "
+                     "Rezepte und Verordnungen, Belege der Apotheke. false bei Mahnungen, Befunden, Kostenvoranschlaegen, "
+                     "Tieraerzten und Schreiben der Versicherung selbst"},
     "date": dict(S, description="Dokumentdatum als JJJJ-MM-TT. Fehlt es, das Liefer-, Bestell- oder "
                                 "Zahlungsdatum"),
     "reference": dict(S, description="Dauerhafte Vertrags-, Kunden- oder Versicherungsnummer. Keine Rechnungsnummer"),
@@ -79,7 +83,7 @@ DECIDE = _obj({
 GROUP = _obj({"documents": {"type": "array", "items": _obj({"photos": {
     "type": "array", "items": {"type": "integer"}, "description": "Nummern der Fotos in Lesereihenfolge"}})}})
 # Bei jeder Aenderung an den Regeln zum Auslesen erhoehen: "Neu einsortieren" liest dann auch neu aus.
-RULES_VERSION = 5
+RULES_VERSION = 6
 TOPICS = (
     "So sind uebliche Themen gemeint: Arbeit = alles rund um Arbeitgeber und Arbeitsverhaeltnis, auch Formulare, "
     "Einwilligungen und Datenschutzerklaerungen des Arbeitgebers und auch, wenn ein Angehoeriger unterschreibt. "

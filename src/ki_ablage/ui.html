@@ -187,7 +187,8 @@ function explain(r){const to='„'+short(r.target||r.path)+'“',out=[];
   out.push(r.recursive?'Das gilt auch für neue Dateien in Unterordnern.':'Dateien in Unterordnern fasst die App nicht an.')}
  else{out.push(r.layout=='thema'?'Neue Dokumente werden hier einsortiert, z. B. nach 2026/Haus/Rechnungen.':r.layout=='jahr'?'Neue Dokumente werden hier einsortiert, z. B. nach 2026/Rechnungen/Haus.':'Neue Dokumente kommen in deine vorhandenen Ordner.');
   out.push(r.new_folders?'Fehlt ein passender Themenordner, legt die App ihn an.':'Passt kein vorhandener Themenordner, kommt das Dokument in die _Inbox.');
-  out.push(r.recursive?'Auch neue Dateien in Unterordnern werden einsortiert, außer in _Inbox und Steuer.':'Legst du selbst etwas in einen Unterordner, bleibt es dort und bekommt nur Labels.')}
+  out.push(r.recursive?'Auch neue Dateien in Unterordnern werden einsortiert, außer in _Inbox, Steuer und Krankenkasse.':'Legst du selbst etwas in einen Unterordner, bleibt es dort und bekommt nur Labels.')}
+ if(!r.target&&r.layout!='frei'&&r.health)out.push('Von Arztrechnungen, Rezepten und Apothekenbelegen kommt eine Kopie nach 2026/Krankenkasse, je nach Rechnungsjahr.');
  out.push(r.recursive?'Ältere Dateien in Unterordnern bleiben liegen, bis du „Ältere Dateien einsortieren“ klickst.':'Was schon in Unterordnern lag, als du den Ordner hinzugefügt hast, bleibt unberührt.');
  if((r.exclude||[]).length)out.push('Ausgenommen: '+r.exclude.join(', ')+'. Nichts daraus geht an Haiku.');return out}
 function drawRoots(){$('roots').replaceChildren(...(roots.length?roots.map((r,n)=>{r.recursive??=!!r.target;
@@ -202,9 +203,10 @@ function drawRoots(){$('roots').replaceChildren(...(roots.length?roots.map((r,n)
  if(!goals.some(o=>o.path==r.target))r.target='';
  if(from.length)b.append(el('p','Hier landen auch die Dokumente aus '+from.map(o=>'„'+short(o.path)+'“').join(' und ')+'.','soft'));
  else if(goals.length)pick('Dokumente einsortieren',[['',el('option','in diesem Ordner')],...goals.map(o=>{const e=place(o.path,'option');e.prepend('nach ');return[o.path,e]})],r.target||'',v=>{r.target=v;r.recursive=!!v;setDirty(true);drawRoots()});
- if(!r.target)pick('Ordnerstruktur',[['thema',el('option','Jahr / Thema / Dokumentart')],['jahr',el('option','Jahr / Dokumentart / Thema')],['frei',el('option','Meine vorhandenen Ordner')]],r.layout,v=>set('layout',v));
+ if(!r.target)pick('Ordnerstruktur',[['thema',el('option','Jahr / Thema / Dokumentart')],['jahr',el('option','Jahr / Dokumentart / Thema')],['frei',el('option','Meine vorhandenen Ordner')]],r.layout,v=>{set('layout',v);drawRoots()});
  tick('Auch neue Dateien in Unterordnern einsortieren','recursive');
  if(!r.target)tick('Fehlende Themenordner anlegen','new_folders');
+ if(!r.target&&r.layout!='frei')tick('Arztrechnungen und Rezepte für die Krankenkasse sammeln','health');
  {const f=el('div',null,'f'),l=el('label','Ausgenommene Unterordner'),q=el('textarea'),d=el('div'),c=el('button','Unterordner auswählen');q.rows=2;q.id='x'+n;l.htmlFor=q.id;q.value=(r.exclude||[]).join('\n');q.oninput=()=>set('exclude',q.value.split('\n').map(x=>x.trim()).filter(x=>x));c.type='button';c.onclick=()=>busy(c,()=>{inside=r;return browse(r.path)});c.style.marginTop='6px';d.append(q,c);f.append(l,d);b.append(f)}
  old.hidden=!r.recursive;tell();b.append(say,old);t.append(head,b);return t}):[el('p','Noch kein Ordner ausgewählt.','empty')]))}
 async function adopt(b,root){if(dirty){msg('Bitte zuerst „Übernehmen“ klicken.');return}

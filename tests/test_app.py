@@ -133,6 +133,22 @@ class T(unittest.TestCase):
         a, b = [json.dumps(x, ensure_ascii=False) for x in self.w.haiku[-2:]]
         self.assertIn("Branche des Anbieters", a); self.assertIn("Name und Branche des Anbieters", b); self.assertIn("waehle 'mittel'", b)
 
+    def test_health_copies(self):
+        root = lambda h: self.cfg.update(roots=[dict(path=R, new_folders=True, layout="thema", health=h)]); H = "2026/Krankenkasse/"
+        add = lambda n, **k: self.w.add(R + "/%s.txt" % n, doc(**dict(dict(provider="Praxis Muster", doctor="Praxis Muster", subject="unklar", title=n, date="2026-03-04"), **k)))
+        root(False); a = add("Alt"); self.e.sweep(); self.assertFalse([x for x in self.paths() if "Krankenkasse" in x])
+        root(True); n = len(self.w.haiku); self.e.sweep(); self.assertEqual(len(self.w.haiku), n); self.assertIn(H + "Praxis Muster Alt 2026-03-04.txt", self.paths())  # Bestehendes kommt ohne Haiku nach
+        add("Rezept", doc_type="Rezept", health_claim=True); add("Mahnung", doc_type="Mahnung", health_claim=True); add("Befund", doc_type="Befund", health_claim=False)
+        add("Handwerk", provider="Handwerk", doctor="", subject="Strom", tax_category="Handwerker", health_claim=False); add("Januar", date="2027-01-05", health_claim=True); self.e.sweep(); p = self.paths()
+        self.assertEqual({x for x in p if "/Krankenkasse/" in x}, {H + "Praxis Muster Alt 2026-03-04.txt", H + "Praxis Muster Rezept 2026-03-04.txt", "2027/Krankenkasse/Praxis Muster Januar 2027-01-05.txt"})
+        self.assertIn("2026/Ärzte/Praxis Muster/Rezepte/Praxis Muster Rezept 2026-03-04.txt", p); self.assertIn("2026/Steuer/Handwerk Handwerk 2026-03-04.txt", p)
+        c = self.st.get(a)["data"]["copy"]["id"]; self.w.items[c]["parent"] = self.w.add(R + "/" + H + "Eingereicht"); n = len(self.w.haiku); self.e.sweep(); self.e.sweep()  # eingereicht: bleibt, keine neue Kopie
+        self.assertIn(H + "Eingereicht/Praxis Muster Alt 2026-03-04.txt", self.paths()); self.assertNotIn(H + "Praxis Muster Alt 2026-03-04.txt", self.paths()); self.assertEqual(len(self.w.haiku), n)
+        g = [f["id"] for f in self.st.q("SELECT id,name FROM files WHERE status='Einsortiert'") if "Januar" in f["name"]][0]; del self.w.items[self.st.get(g)["data"]["copy"]["id"]]  # geloescht: kommt nicht wieder
+        self.e.sweep(); self.e.rescan(); self.e.sweep(); self.assertFalse([x for x in self.paths() if x.startswith("2027/Krankenkasse/") and "." in x])
+        self.assertNotIn("Krankenkasse", json.dumps([e["folder"] for e in self.st.examples(R)])); self.assertEqual(engine.arrange(dict(layout="thema"), 2026, "Briefe", "Krankenkasse"), "2026/Krankenversicherung/Briefe")
+        b = [f["id"] for f in self.st.q("SELECT id,name FROM files WHERE status='Einsortiert'") if "Rezept" in f["name"]][0]; self.e.undo(b); self.assertIn("_Backup/Alte Kopien Krankenkasse/Praxis Muster Rezept 2026-03-04.txt", self.paths())
+
     def test_same_provider_decides_when_in_doubt(self):
         self.cfg.update(roots=[dict(path=R, new_folders=True, layout="thema")]); add = lambda n, s="unklar", **k: self.w.add(R + "/%s.txt" % n, doc(provider="Muster Leben AG", subject=s, doc_type="Brief", title=n, date="2027-02-03", **k))
         self.w.add(R + "/2026/Versicherung/Briefe/Muster Leben AG Stand 2026-05-04.txt", b"{}"); self.w.add(R + "/2026/Steuer/Muster Leben AG Beitrag.txt", b"{}"); self.w.add(R + "/2026/Haus/Briefe"); self.e.sweep()

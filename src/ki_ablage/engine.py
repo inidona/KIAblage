@@ -57,12 +57,13 @@ def split_year(folder):
     return folder, False
 
 
-COPY = "Steuerkopie"
+COPY = "Steuerkopie"  # auch die Kopien fuer die Krankenkasse
+HEALTH = "Krankenkasse"
 MOVED = "Liegt nicht mehr in _Inbox, der neue Ort wird gesucht"
 GONE = 90  # so lange muss eine Datei fehlen: Wer waehrend des Lesens verschiebt, soll nicht als geloescht gelten
 TYPE_FOLDER = {"Rechnung": "Rechnungen", "Mahnung": "Rechnungen", "Quittung": "Rechnungen", "Vertrag": "Verträge",
                "Police": "Verträge", "Bescheid": "Bescheide", "Kontoauszug": "Kontoauszüge",
-               "Gehaltsabrechnung": "Gehaltsabrechnungen", "Bescheinigung": "Bescheinigungen", "Befund": "Befunde",
+               "Gehaltsabrechnung": "Gehaltsabrechnungen", "Bescheinigung": "Bescheinigungen", "Befund": "Befunde", "Rezept": "Rezepte",
                "Brief": "Briefe", "Angebot": "Angebote", "Anleitung": "Anleitungen", "Sonstiges": "Sonstiges"}
 TYPE_NAMES = {v.casefold(): v for v in TYPE_FOLDER.values()}
 
@@ -83,6 +84,8 @@ def arrange(conf, year, kind, theme):
     parts = theme.split("/")
     if parts[0].casefold() == "steuer":  # JJJJ/Steuer gehoert den Steuerkopien
         parts[0] = "Finanzamt"
+    elif parts[0].casefold() == HEALTH.casefold():
+        parts[0] = "Krankenversicherung"
     return "/".join([str(year)] + parts + [kind])
 
 
@@ -146,9 +149,25 @@ def tax_folder(facts, mtime):
     return year + "/Steuer"
 
 
+def health_claim(facts):
+    """Bei der Krankenversicherung einzureichen? Aelteres ohne diese Angabe: Rechnungen mit erkanntem Arzt."""
+    facts = facts or {}
+    kind = facts.get("doc_type")
+    return kind != "Mahnung" and bool(facts.get("health_claim", kind in ("Rechnung", "Quittung") and facts.get("doctor")))
+
+
+def copy_folder(conf, facts, mtime):
+    """Wohin zusaetzlich eine Kopie gehoert: JJJJ/Krankenkasse (nach Rechnungsdatum), JJJJ/Steuer oder None."""
+    if conf.get("health") and health_claim(facts):
+        day = valid_date(facts.get("date"))
+        return "%d/%s" % (day.year if day else time.localtime(mtime or time.time()).tm_year, HEALTH)
+    return tax_folder(facts, mtime)
+
+
 def in_tax_folder(conf, rel):
+    """Liegt der Ordner in JJJJ/Steuer oder JJJJ/Krankenkasse? Dort sortiert und lernt die App nichts."""
     parts = rel.split("/")
-    return by_year(conf) and len(parts) > 1 and bool(YEAR.match(parts[0])) and parts[1].casefold() == "steuer"
+    return by_year(conf) and len(parts) > 1 and bool(YEAR.match(parts[0])) and parts[1].casefold() in ("steuer", HEALTH.casefold())
 
 
 def by_rule(facts, examples):
@@ -620,7 +639,8 @@ class Engine:
                 self.store.put(f["id"], name=f["name"])
             if rec["status"] in ("Einsortiert", "Gelabelt", "Von dir abgelegt") and self.copy_retry.get(f["id"], 0) < time.time():
                 data = self.store.get(f["id"])["data"]
-                if "copy" not in data or "id" not in (data["copy"] or {"id": 0}):  # fehlt noch oder wurde unterbrochen
+                late = conf.get("health") and data.get("copy") == {} and by_year(conf) and health_claim(data.get("facts"))  # Schalter kam spaeter
+                if "copy" not in data or "id" not in (data["copy"] or {"id": 0}) or late and not in_tax_folder(conf, f["parent"][len(root) + 1:]):
                     self.tax_copy(conf, f, data, files)
             if rec["status"] != "Offen":
                 return None
@@ -1049,11 +1069,11 @@ class Engine:
             self.copy_retry.pop(f["id"], None)
         except DriveError as e:
             self.copy_retry[f["id"]] = time.time() + 1800
-            self.store.log("Steuerkopie von %s: %s" % (f["name"], e), "warnung")
+            self.store.log("Kopie von %s: %s" % (f["name"], e), "warnung")
 
     def sync_copy(self, conf, f, data, present):
         root, d = conf["path"], self.drive()
-        sub = tax_folder(data.get("facts"), data.get("taken") or f["mtime"]) if by_year(conf) and "problem" not in data else None
+        sub = copy_folder(conf, data.get("facts"), data.get("taken") or f["mtime"]) if by_year(conf) and "problem" not in data else None
         if sub and (in_tax_folder(conf, f["parent"][len(root) + 1:]) or self.hidden(root, root + "/" + sub)):
             sub = None
         old = data.get("copy") or {}
@@ -1083,7 +1103,7 @@ class Engine:
             data["copy"] = dict(id=cid, parent=dest, name=name, src=f["name"], mtime=item_mtime(item))
             self.store.put(f["id"], data=data)
             self.apply_labels(cid, {}, tax_labels(data["facts"]), lambda **kw: None)
-            self.store.log("Steuerkopie: %s/%s" % (sub, name))
+            self.store.log("%s: %s/%s" % ("Kopie für die Krankenkasse" if sub.endswith(HEALTH) else "Steuerkopie", sub, name))
         elif data.get("facts") or old:
             data["copy"] = {}
             self.store.put(f["id"], data=data)
@@ -1097,7 +1117,7 @@ class Engine:
 
     def shelve_copy(self, root, c):
         """Nicht mehr passende Kopien werden nicht geloescht, sondern ins Backup gelegt."""
-        self.drive().move(c["id"], self.drive().ensure_folder(root, BACKUP + "/Alte Steuerkopien"))
+        self.drive().move(c["id"], self.drive().ensure_folder(root, BACKUP + ("/Alte Kopien Krankenkasse" if c["parent"].endswith("/" + HEALTH) else "/Alte Steuerkopien")))
         self.store.q("DELETE FROM files WHERE id=?", c["id"])
 
     def kept(self, f):

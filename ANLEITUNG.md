@@ -1,9 +1,9 @@
-# KI-Ablage 0.7.8 – Installation und Probe
+# KI-Ablage 0.7.9 – Installation und Probe
 
 Voraussetzung: NAS mit Intel- oder AMD-Prozessor (64 Bit), DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst. Auf Modellen mit ARM-Prozessor lässt sich das Paket nicht installieren.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.8-0039.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.9-0040.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator unter „Berechtigungen“ die Benutzer anhaken, die die App benutzen dürfen, und speichern. Administratoren dürfen immer. Wer eine DSM-Gruppe oder Domänenbenutzer hat, trägt sie dort unter „Domänenbenutzer oder DSM-Gruppe“ ein.
 
@@ -62,6 +62,11 @@ Ränder um das Blatt schneidet die App weg und zieht es gerade. Erkennt sie das 
 
 ## Steuerordner
 Bei beiden Strukturen mit Jahr kommt von jedem steuerlich relevanten Dokument eine Kopie nach `JJJJ/Steuer`, sortiert nach Steuerjahr. Das Original bleibt am normalen Platz. Als Steuerbeleg zählen z. B. Handwerkerrechnungen, Spenden und Lohnsteuerbescheinigungen, nicht aber Arztrechnungen. Früher falsch markierte Dokumente korrigiert „Neu einsortieren“ (liest sie neu aus, kostet etwas). Kopien passen sich nicht an, wenn du das Original später bearbeitest. Nicht mehr passende Kopien liegen in `_Backup/Alte Steuerkopien`.
+
+## Krankenkassenordner
+Für alle, die Rechnungen selbst einreichen: Unter „Root-Ordner“ den Haken „Arztrechnungen und Rezepte für die Krankenkasse sammeln“ setzen. Dann kommt von jeder Arztrechnung, jedem Rezept und jedem Apothekenbeleg eine Kopie nach `JJJJ/Krankenkasse`, sortiert nach Rechnungsdatum. Das Original bleibt beim Arzt. Schon einsortierte Arztrechnungen kommen ohne Haiku nach. Ältere Rezepte erkennt erst „Neu einsortieren“. Mahnungen, Befunde und Kostenvoranschläge zählen nicht.
+
+**Schon eingereicht?** Verschiebe die Kopie in einen Unterordner, z. B. `2026/Krankenkasse/Eingereicht`, oder lösche sie. Sie kommt nicht wieder. Nur ein „Neu einsortieren“ nach dem Löschen legt sie neu an.
 
 ## Gut zu wissen
 - Ein eigener DSM-Port wird meist erkannt. Sonst als `"dsm_port": 1234` in `/var/packages/KIAblage/var/global.json` eintragen und das Paket neu starten.

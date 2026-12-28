@@ -105,6 +105,8 @@ flowchart TD
 | `Root/JJJJ/Steuer/` | Kopien steuerlich relevanter Dokumente. JJJJ ist das Steuerjahr. |
 | `Root/_Inbox/` | Nicht lesbar oder nicht sicher zuzuordnen |
 | `Root/_Backup/JJJJ-MM/` | Unveränderte Originale von Scans und umgewandelten Fotos |
+| `Root/JJJJ/Krankenkasse/` | Nur mit eingeschaltetem Schalter: Kopien von Arztrechnungen, Rezepten und Apothekenbelegen zum Einreichen, nach Rechnungsdatum. Ein Dokument bekommt höchstens eine Kopie, die Krankenkasse geht vor. |
+| `Root/_Backup/Alte Kopien Krankenkasse/` | Kopien, die nicht mehr passen |
 | `Root/_Backup/Alte Steuerkopien/` | Kopien, die nicht mehr passen |
 | `Root/_Backup/KI-Ablage-Sicherung.db` | Tägliche Sicherung der Datenbank, nur bei „Meine Ablage“ |
 
