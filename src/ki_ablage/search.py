@@ -15,13 +15,14 @@ import unicodedata
 from . import photo
 
 HERE = os.path.dirname(__file__)
-VERSION = 1  # erhoehen, wenn vorhandene Eintraege neu gelesen werden muessen
+VERSION = 2  # erhoehen, wenn vorhandene Eintraege neu gelesen werden muessen
 PART, PARTS, TOKENS = 900, 40, 254  # Zeichen je Abschnitt, Abschnitte je Dokument, Grenze des Modells
+LIKE = 0.83  # Aehnlichkeit, ab der ein Dokument ohne gemeinsames Wort als passend gilt. Gemessen: 92 % der richtigen liegen darueber
 FOUND, NEAR = 20, 0.04  # Treffer je Suche; so weit darf ein Treffer ohne gemeinsames Wort hinter dem besten liegen
 STOP = set("aber als am an auf aus bei bin bis das dass dem den der des die dies diese dieser doch ein eine einem einen einer eines er es "
            "für habe haben hat ich ihr im in ist ja kann man mein meine meinem meinen meiner mich mir mit nach nicht noch nur ob oder "
            "sich sie sind so um und uns unser unsere vom von vor wann war was welche welcher welches wenn wer wie wir wird wo wurde "
-           "zu zum zur alle gibt steht viel wieviel".split())
+           "zu zum zur alle gibt steht viel wieviel kostet gekostet bezahlt".split())
 _lock, _model, _timer = threading.Lock(), {}, None
 
 
@@ -218,7 +219,7 @@ class Index:
                     last, place = points, n
                 score[doc] = score.get(doc, 0) + 1 / (20 + place)
         best = max(s for s, _ in by_sense.values())
-        docs = [d for d in sorted(score, key=lambda d: -score[d]) if d in by_word or by_sense[d][0] > best - NEAR][:FOUND]
+        docs = [d for d in sorted(score, key=lambda d: -score[d]) if d in by_word or by_sense[d][0] > max(LIKE, best - NEAR)][:FOUND]
         out = []
         for d in docs:
             rid = (by_word.get(d) or by_sense[d])[1]

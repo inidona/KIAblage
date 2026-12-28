@@ -62,7 +62,7 @@ th{position:sticky;top:0;z-index:1;background:#fafbfc;text-align:left;font-weigh
 td{padding:7px 12px;border-bottom:1px solid #edf0f4;vertical-align:top;overflow-wrap:break-word}
 tbody tr:hover{background:#f6f9fc}tbody tr.on{background:var(--sel)}#docs tbody tr{cursor:default}
 td.t,td.s{white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums}td.k{width:36px}
-a{color:var(--acc2)}mark{background:#fff0b8;color:inherit;border-radius:2px}#fq{margin-left:0;max-width:560px}
+a{color:var(--acc2)}mark{background:#fff0b8;color:inherit;border-radius:2px}#hits td{overflow-wrap:anywhere}#hits td+td{min-width:200px}#fq{margin-left:0;max-width:560px}
 .empty{padding:28px 16px;text-align:center;color:var(--soft)}
 .more{padding-top:10px;display:flex;gap:12px;align-items:center;min-height:40px;flex-wrap:wrap}
 #foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 24px;border-top:1px solid var(--line);background:#fafbfc}
@@ -253,12 +253,12 @@ async function load(){const n=++seq,s=await api('state',{q:$('q').value,status:$
  $('shown').textContent=`${files.length} von ${s.total} Dokumenten`+(sel.size?`, ${sel.size} ausgewählt`:'');$('more').hidden=files.length>=s.total;
  if(changed('log',s.log)||!$('log').rows.length)$('log').replaceChildren(...(s.log.length?s.log.map(l=>{const r=el('tr');r.append(el('td',new Date(l.ts*1000).toLocaleString('de'),'t'),el('td',{info:'Info',warnung:'Warnung',fehler:'Fehler',debug:'Details'}[l.level]||l.level,'s '+({warnung:'warn',fehler:'bad'}[l.level]||'soft')),el('td',l.text));return r}):[blank(3,'Keine Einträge.')]));
  $('lshown').textContent=`${s.log.length} von ${s.log_total} Einträgen. Behalten werden die letzten 2.000.`;$('lmore').hidden=s.log.length>=s.log_total;logs=s.log;
- $('finfo').textContent=!c.search?'Die Suche ist unter Einstellungen ausgeschaltet.':s.search.why||(s.search.read||s.search.open?`Gesucht wird nach Wörtern und nach Sinn, nur auf deiner NAS. ${s.search.read.toLocaleString('de')} Dokumente eingelesen`+(s.search.open?`, ${s.search.open.toLocaleString('de')} folgen noch.`:'.'):'Noch ist nichts eingelesen. Das beginnt nach der nächsten Prüfung der Root-Ordner.');
+ reading=c.search?s.search.open:0;$('finfo').textContent=!c.search?'Die Suche ist unter Einstellungen ausgeschaltet.':s.search.why||(s.search.read||s.search.open?`Gesucht wird nach Wörtern und nach Sinn, nur auf deiner NAS. ${s.search.read.toLocaleString('de')} Dokumente eingelesen`+(s.search.open?`, ${s.search.open.toLocaleString('de')} folgen noch.`:'.'):'Noch ist nichts eingelesen. Das beginnt nach der nächsten Prüfung der Root-Ordner.');
  clearInterval(timer);timer=setInterval(()=>{if(!document.hidden){load().catch(()=>{});look()}},10000)}
 function marked(t,words){const e=el('div',null,'soft');let low=t.toLowerCase(),at=0;for(;;){let p=-1,l=0;for(const w of words){const i=low.indexOf(w,at);if(i>=0&&(p<0||i<p||i==p&&w.length>l)){p=i;l=w.length}}if(p<0)break;e.append(t.slice(at,p),el('mark',t.slice(p,p+l)));at=p+l}e.append(t.slice(at));return e}
 $('ff').onsubmit=e=>{e.preventDefault();const q=$('fq').value.trim();if(!q)return;busy(e.submitter||$('ff').querySelector('button'),async()=>{const h=(await api('search',{q})).hits;$('fbox').hidden=false;
- $('hits').replaceChildren(...(h.length?h.map(f=>{const r=el('tr'),d=el('td'),a=el('a',f.name);a.href='/d/f/'+encodeURIComponent(f.id);a.target='_blank';a.rel='noopener';a.title='In Synology Drive öffnen';d.append(a,marked(f.text,f.words));r.append(d,place(f.parent,'td','hide'));return r}):[blank(2,'Nichts gefunden.')]))})};
-let looking=false;async function look(){if(looking||!hasPw||!['docs','start'].includes(view))return;looking=true;try{if((await api('look')).changed)for(const t of[0,2500,6000])setTimeout(()=>load().catch(()=>{}),t)}catch(e){}looking=false}
+ $('hits').replaceChildren(...(h.length?h.map(f=>{const r=el('tr'),d=el('td'),a=el('a',f.name);a.href='/d/f/'+encodeURIComponent(f.id);a.target='_blank';a.rel='noopener';a.title='In Synology Drive öffnen';d.append(a,marked(f.text,f.words));r.append(d,place(f.parent,'td','hide'));return r}):[blank(2,reading?'Bisher nichts Passendes gefunden. '+reading.toLocaleString('de')+' Dokumente sind noch nicht eingelesen, versuch es später noch einmal.':'Nichts Passendes gefunden.')]))})};
+let looking=false,reading=0;async function look(){if(looking||!hasPw||!['docs','start'].includes(view))return;looking=true;try{if((await api('look')).changed)for(const t of[0,2500,6000])setTimeout(()=>load().catch(()=>{}),t)}catch(e){}looking=false}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&filled){load().catch(()=>{});look()}});
 let logs=[],wait;const fresh=()=>{limit=100;llimit=200;clearTimeout(wait);wait=setTimeout(()=>load().catch(e=>msg(e.message)),250)};
 for(const i of['q','fst','lq','lvl'])$(i).oninput=fresh;

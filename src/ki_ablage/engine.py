@@ -551,6 +551,8 @@ class Engine:
         self.index.drop([i for i in old if i not in rows])
         self.unread += [dict(f, root=root) for f in files if f["id"] in rows and old.get(f["id"]) != self.stamp(f)
                         and (rows[f["id"]]["parent"], rows[f["id"]]["name"]) == (f["parent"], f["name"])]
+        # Einsortiertes und Neues zuerst, alter Bestand danach
+        self.unread.sort(key=lambda f: ((self.store.get(f["id"]) or {}).get("status") == "Bestand", -f["mtime"]))
 
     def read_one(self):
         """Liest ein Dokument fuer die Suche ein. Gibt die Dauer zurueck, 0 wenn nichts zu tun ist."""
@@ -600,7 +602,7 @@ class Engine:
         content = self.drive().download(f["id"], f["name"])
         try:
             if ext == "pdf":
-                text = "\n".join(doctext.page_texts(doctext.open_pdf(content), READ_PAGES))
+                text = "\n".join(t for t in doctext.page_texts(doctext.open_pdf(content), READ_PAGES) if doctext.legible(t))
             else:
                 text = doctext.office_text(ext, content) if ext in OFFICE else content.decode("utf-8", "replace")
         except Exception:  # kaputt oder mit Passwort geschuetzt: dann zaehlt nur der Name

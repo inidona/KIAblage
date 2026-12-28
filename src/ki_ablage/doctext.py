@@ -68,6 +68,12 @@ def page_texts(reader, limit=None):
     return out
 
 
+def legible(text):
+    """Falsch bei Zeichensalat wie /x23/x25: Manchen PDFs fehlt die Zuordnung der Zeichen zu Buchstaben."""
+    words = [w for w in re.findall(r"(?<![/\w])[^\W\d_]{3,}", text) if 0.15 < len(re.findall(r"[aeiouyäöüáéèà]", w.lower())) / len(w) < 0.8]
+    return sum(map(len, words)) >= 0.15 * len(re.sub(r"\s", "", text))
+
+
 def _stream(data):
     s = DecodedStreamObject()
     s.set_data(data)

@@ -193,9 +193,9 @@ Bei Bildern (JPG, PNG, WEBP, HEIC vom iPhone) prüft die App **auf der NAS**, ob
 
 Unter „Suche“ gibst du ein, was du suchst, z. B. `neue Heizung` oder `Handyvertrag`. Die App vergleicht Wörter und Sinn und zeigt die passende Textstelle. Ein Klick auf den Namen öffnet das Dokument in Drive.
 
-- **Was gefunden wird:** alle Dokumente der Root-Ordner, auch ältere. Bei PDFs zählen die ersten 60 Seiten, bei sehr langen Texten nur der Anfang. Von Scans ohne Textebene kennt die Suche nur den Namen und die Angaben von Haiku.
+- **Was gefunden wird:** alle Dokumente der Root-Ordner, auch ältere. Bei PDFs zählen die ersten 60 Seiten, bei sehr langen Texten nur der Anfang. Von Scans ohne Textebene und PDFs, deren Text sich nicht auslesen lässt, kennt die Suche nur den Namen und die Angaben von Haiku.
 - **Was nicht:** ausgenommene Ordner, `_Backup`, die Kopien für Steuer und Krankenkasse, Fotos und der Inhalt von Dokumenten, in denen vermutlich Passwörter stehen.
-- **Erstes Einlesen:** läuft nebenbei und kann bei vielen Dokumenten Stunden dauern. Den Stand zeigt die Seite. Suchen kannst du sofort.
+- **Erstes Einlesen:** läuft nebenbei und kann bei vielen Dokumenten Stunden dauern. Den Stand zeigt die Seite. Suchen kannst du sofort, gefunden wird aber nur, was schon eingelesen ist.
 - **Datenschutz:** Text und Berechnung bleiben auf der NAS, Haiku ist nicht beteiligt und es kostet nichts. Der eingelesene Text liegt unverschlüsselt im geschützten Verzeichnis des Pakets. Schaltest du die Suche unter „Einstellungen“ aus, wird er gelöscht.
 - **Grenzen:** Die Suche liefert Dokumente, keine Antworten. Bei einzelnen, seltenen Wörtern kann Unpassendes oben stehen, mehrere Wörter helfen.
 

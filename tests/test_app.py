@@ -75,9 +75,9 @@ class T(unittest.TestCase):
         self.w.add(R + "/Privat/Tagebuch.txt", T("Geheimes über die Wärmepumpe")); self.w.add(R + "/Haus/Bild.jpg", b"x")
         self.w.add(R + "/Haus/Zugang.txt", T("Wärmepumpe Portal\nPasswort: Xk9!mmQ2-tollz"))
         self.w.add(R + "/neu.txt", doc(provider="Dr. Zahn", subject="Zahnbehandlung"))
-        self.e.sweep(); n = len(self.w.haiku); self.e.sweep(); self.assertEqual(self.read(), 4)
+        self.e.sweep(); n = len(self.w.haiku); self.e.sweep(); self.assertIn("Dr. Zahn", self.e.unread[0]["name"]); self.assertEqual(self.read(), 4)  # Einsortiertes vor altem Bestand
         self.assertEqual(self.hits("Wärmepumpe"), ["Waermebau 2025.txt"]); self.assertEqual(self.hits("Autoversicherung")[0], "Nordstern Kfz.txt")
-        self.assertIn("Dr. Zahn", self.hits("Zahnarzt")[0]); self.assertEqual(self.e.find("  "), [])
+        self.assertIn("Dr. Zahn", self.hits("Zahnarzt")[0]); self.assertEqual(self.e.find("  "), []); self.assertEqual(self.hits("Rezept für Apfelkuchen"), [])
         self.assertIn("Gastherme", self.e.find("Gastherme")[0]["text"]); self.assertEqual(len(self.w.haiku), n)  # nichts davon ging an Haiku
         raw = b"".join(p.read_bytes() for p in Path(self.dir).glob("suche.db*"))
         self.assertNotIn(b"mmQ2", raw); self.assertNotIn("Geheimes".encode(), raw)
@@ -88,6 +88,14 @@ class T(unittest.TestCase):
         # Nachtraeglich ausgenommen: sofort unsichtbar, nach der naechsten Pruefung vergessen
         self.cfg.update(exclude=["Privat", "Haus"]); self.assertNotIn("Heizung.txt", self.hits("Dachziegel")); self.e.sweep(); self.assertNotIn("Dachziegel", str(self.e.index.q("SELECT text FROM parts")))
         self.cfg.update(roots=[]); self.assertEqual(self.hits("Vollkasko"), []); self.e.forget_roots(); self.assertEqual(self.e.index.count(), 0)
+
+    def test_search_garbage(self):
+        L = doctext.legible
+        for t in ("/x23/x253/x22/x23/x26/x104/x10/x7\u220b/x16", "0x360x3440x330x340x34\u03940x21A0x210x34", "/uni0041/uni0042/uni0043/g12", "%&/ $$ 81 92 xkcd zrtg bvcx"): self.assertFalse(L(t), t)
+        for t in ("", "Rechnung Nr. 4711 vom 03.04.2025 Betrag 1.234,50 EUR", "03.04. Lastschrift 12,50 1.234,50\n04.04. Gutschrift 99,00 1.333,50\n05.04. Überweisung 1,00", "Invoice total due"): self.assertTrue(L(t), t)
+        w = PdfWriter(); w.add_blank_page(595, 842); b = io.BytesIO(); w.write(b)
+        self.w.add(R + "/A/salat.pdf", doctext.add_text_layer(b.getvalue(), {0: "/x23/x253/x22/x23/x26/x104/x10" * 20})); self.e.sweep(); self.read()
+        self.assertNotIn("x253", str(self.e.index.q("SELECT text FROM parts"))); self.assertEqual(self.hits("salat"), ["salat.pdf"])
 
     def test_search_failures(self):
         from ki_ablage import search
