@@ -62,6 +62,7 @@ th{position:sticky;top:0;z-index:1;background:#fafbfc;text-align:left;font-weigh
 td{padding:7px 12px;border-bottom:1px solid #edf0f4;vertical-align:top;overflow-wrap:break-word}
 tbody tr:hover{background:#f6f9fc}tbody tr.on{background:var(--sel)}#docs tbody tr{cursor:default}
 td.t,td.s{white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums}td.k{width:36px}
+a{color:var(--acc2)}mark{background:#fff0b8;color:inherit;border-radius:2px}#hits td{overflow-wrap:anywhere}#hits td+td{min-width:200px}#fq{margin-left:0;max-width:560px}
 .empty{padding:28px 16px;text-align:center;color:var(--soft)}
 .more{padding-top:10px;display:flex;gap:12px;align-items:center;min-height:40px;flex-wrap:wrap}
 #foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 24px;border-top:1px solid var(--line);background:#fafbfc}
@@ -97,6 +98,14 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 <div class="more"><span class="soft" id="shown"></span><button id="more" hidden>Mehr anzeigen</button></div>
 </section>
 
+<section class="view fill" data-v="find"><h1>Suche</h1>
+<form class="bar" id="ff"><input type="search" id="fq" maxlength="300" placeholder="Zum Beispiel: neue Heizung, Autoversicherung, Handyvertrag" aria-label="In deinen Dokumenten suchen"><button class="p">Suchen</button><button type="button" id="fa">Frage beantworten</button></form>
+<p class="soft" id="finfo"></p>
+<p class="soft">„Frage beantworten“ schickt zusätzlich Text aus den besten Treffern an Haiku, auch aus älteren Dokumenten, und zählt zum Monatsbudget.</p>
+<div class="card gap" id="fans" hidden aria-live="polite"><h2>Antwort</h2><div class="body"><p id="fatext"></p><p class="soft" id="fasrc"></p></div></div>
+<div class="tbl gap" id="fbox" hidden><table><thead><tr><th>Dokument</th><th class="hide">Ordner</th></tr></thead><tbody id="hits"></tbody></table></div>
+</section>
+
 <form id="cfg" novalidate>
 <section class="view" data-v="roots"><h1>Root-Ordner</h1>
 <div class="bar"><button type="button" id="add">Ordner hinzufügen</button></div>
@@ -119,7 +128,8 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 <label class="c"><input type="checkbox" id="crop"><span>Ränder abschneiden und das Blatt gerade ziehen</span></label>
 <label class="c"><input type="checkbox" id="merge"><span>Kurz nacheinander fotografierte Seiten zu einer PDF verbinden</span></label>
 <label class="c"><input type="checkbox" id="guard"><span>Dokumente mit Passwörtern oder API-Keys nicht an Haiku senden. Geprüft wird auf der NAS, bei PDFs mit Text, Office- und Textdateien, nicht bei Fotos und Scans.</span></label>
-<label class="c"><input type="checkbox" id="text"><span>Scans durchsuchbar machen, Original kommt nach _Backup</span></label></div></div>
+<label class="c"><input type="checkbox" id="text"><span>Scans durchsuchbar machen, Original kommt nach _Backup</span></label>
+<label class="c"><input type="checkbox" id="search"><span>Suche in meinen Dokumenten. Dafür liest die App alle Dokumente der Root-Ordner ein, auch ältere. Das bleibt auf der NAS, nur „Frage beantworten“ nutzt Haiku. Beim Ausschalten wird das Eingelesene gelöscht.</span></label></div></div>
 </div></section>
 </form>
 
@@ -171,7 +181,7 @@ function gate(t){$('gate').hidden=!t;$('app').hidden=!!t;if(t){$('gatemsg').text
 async function busy(b,f){b.disabled=true;try{await f()}catch(e){msg(e.message)}b.disabled=false}
 const when=t=>new Date(t*1000).toLocaleString('de',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const svg=d=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);s.append(p);return s};
-const NAV=[['start','Übersicht','M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],['docs','Dokumente','M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6'],['roots','Root-Ordner','M3 6h6l2 2h10v11H3z'],['set','Einstellungen','M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4'],['konto','DSM-Konto','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4-5 8-5s7 1 8 5'],['log','Protokoll','M5 6h14M5 10h14M5 14h14M5 18h9'],['test','Selbsttest','M4 12l5 5L20 6'],['acc','Berechtigungen','M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z']];
+const NAV=[['start','Übersicht','M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],['docs','Dokumente','M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6'],['find','Suche','M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4 4'],['roots','Root-Ordner','M3 6h6l2 2h10v11H3z'],['set','Einstellungen','M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4'],['konto','DSM-Konto','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4-5 8-5s7 1 8 5'],['log','Protokoll','M5 6h14M5 10h14M5 14h14M5 18h9'],['test','Selbsttest','M4 12l5 5L20 6'],['acc','Berechtigungen','M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z']];
 for(const[v,t,d]of NAV){const b=el('button');b.type='button';b.id='n-'+v;b.append(svg(d),el('span',t));b.hidden=v=='acc';b.onclick=()=>show(v);$('nav').append(b)}
 $('nav').append(el('div',null));$('nav').lastChild.id='who';
 function show(v){if(!NAV.some(n=>n[0]==v)||$('n-'+v).hidden)v='start';view=v;for(const s of document.querySelectorAll('.view'))s.hidden=s.dataset.v!=v;if(filled)look();
@@ -229,7 +239,7 @@ const place=(p,t,c)=>{const e=el(t,null,c);p.replace(/^\/mydrive/,'Meine Ablage'
 function changed(k,v){v=JSON.stringify(v);if(last[k]===v)return false;last[k]=v;return true}
 const logText=l=>`${new Date(l.ts*1000).toLocaleString('de')} ${l.level} ${l.text}`;
 async function load(){const n=++seq,s=await api('state',{q:$('q').value,status:$('fst').value=='*'?'':$('fst').value,all:$('fst').value=='*',limit,log_q:$('lq').value,level:$('lvl').value,log_limit:llimit});if(n!=seq)return;const c=s.config,N=s.counts;gate('');
- if(!filled){filled=true;roots=c.roots;kept=new Set(roots.map(r=>r.path));drawRoots();if(s.admin){$('n-acc').hidden=false;drawPeople(s.admin)}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('photos').checked=c.photos;$('dbb').checked=c.db_backup;$('crop').checked=c.crop;$('merge').checked=c.merge;$('guard').checked=c.guard;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
+ if(!filled){filled=true;roots=c.roots;kept=new Set(roots.map(r=>r.path));drawRoots();if(s.admin){$('n-acc').hidden=false;drawPeople(s.admin)}$('ex').value=c.exclude.join('\n');$('rename').checked=c.rename;$('text').checked=c.text_layer;$('photos').checked=c.photos;$('dbb').checked=c.db_backup;$('crop').checked=c.crop;$('merge').checked=c.merge;$('guard').checked=c.guard;$('search').checked=c.search;$('budget').value=c.budget;$('interval').value=c.interval;$('active').checked=c.active;
   $('key').value='';$('key').placeholder=c.has_key?'ist gespeichert':'sk-ant-…';setDirty(false)}
  $('who').textContent='Angemeldet als '+s.user;$('passinfo').textContent=c.has_password?'Dein Passwort ist gespeichert.':'Noch kein Passwort gespeichert.';$('passinfo').className=c.has_password?'ok':'bad';hasPw=c.has_password;pwView();
  const kind=/^Bereit/.test(s.state)?'ok':/^Arbeitet/.test(s.state)?'run':/^(Pausiert|Noch nicht)/.test(s.state)?'':'bad';
@@ -245,8 +255,15 @@ async function load(){const n=++seq,s=await api('state',{q:$('q').value,status:$
  $('shown').textContent=`${files.length} von ${s.total} Dokumenten`+(sel.size?`, ${sel.size} ausgewählt`:'');$('more').hidden=files.length>=s.total;
  if(changed('log',s.log)||!$('log').rows.length)$('log').replaceChildren(...(s.log.length?s.log.map(l=>{const r=el('tr');r.append(el('td',new Date(l.ts*1000).toLocaleString('de'),'t'),el('td',{info:'Info',warnung:'Warnung',fehler:'Fehler',debug:'Details'}[l.level]||l.level,'s '+({warnung:'warn',fehler:'bad'}[l.level]||'soft')),el('td',l.text));return r}):[blank(3,'Keine Einträge.')]));
  $('lshown').textContent=`${s.log.length} von ${s.log_total} Einträgen. Behalten werden die letzten 2.000.`;$('lmore').hidden=s.log.length>=s.log_total;logs=s.log;
+ reading=c.search?s.search.open:0;$('finfo').textContent=!c.search?'Die Suche ist unter Einstellungen ausgeschaltet.':s.search.why||(s.search.read||s.search.open?`Gesucht wird nach Wörtern und nach Sinn, nur auf deiner NAS. ${s.search.read.toLocaleString('de')} Dokumente eingelesen`+(s.search.open?`, ${s.search.open.toLocaleString('de')} folgen noch.`:'.'):'Noch ist nichts eingelesen. Das beginnt nach der nächsten Prüfung der Root-Ordner.');
  clearInterval(timer);timer=setInterval(()=>{if(!document.hidden){load().catch(()=>{});look()}},10000)}
-let looking=false;async function look(){if(looking||!hasPw||!['docs','start'].includes(view))return;looking=true;try{if((await api('look')).changed)for(const t of[0,2500,6000])setTimeout(()=>load().catch(()=>{}),t)}catch(e){}looking=false}
+function marked(t,words){const e=el('div',null,'soft');let low=t.toLowerCase(),at=0;for(;;){let p=-1,l=0;for(const w of words){const i=low.indexOf(w,at);if(i>=0&&(p<0||i<p||i==p&&w.length>l)){p=i;l=w.length}}if(p<0)break;e.append(t.slice(at,p),el('mark',t.slice(p,p+l)));at=p+l}e.append(t.slice(at));return e}
+const link=f=>{const a=el('a',f.name);a.href='/d/f/'+encodeURIComponent(f.id);a.target='_blank';a.rel='noopener';a.title='In Synology Drive öffnen';return a};
+let asked=0;function find(answer,b){const q=$('fq').value.trim();if(!q)return;const n=++asked;$('fans').hidden=!answer;$('fatext').textContent='Haiku liest die besten Treffer …';$('fasrc').textContent='';busy(b,async()=>{let r;try{r=await api('search',{q,answer})}catch(x){if(n==asked)$('fans').hidden=true;throw x}if(n!=asked)return;const h=r.hits,a=r.answer;$('fbox').hidden=false;$('fans').hidden=!a;
+ if(a){$('fatext').textContent=a.text;$('fasrc').replaceChildren(...a.sources.flatMap((f,i)=>[i?', ':'Quelle: ',link(f)]),(a.sources.length?'. ':'')+(a.read==1?'Haiku hat ein Dokument gelesen':'Haiku hat Text aus '+a.read+' Dokumenten gelesen')+(reading?', '+reading.toLocaleString('de')+' sind noch nicht eingelesen':'')+'. Wichtiges bitte im Dokument prüfen.')}
+ $('hits').replaceChildren(...(h.length?h.map(f=>{const r=el('tr'),d=el('td');d.append(link(f),marked(f.text,f.words));r.append(d,place(f.parent,'td','hide'));return r}):[blank(2,reading?'Bisher nichts Passendes gefunden. '+reading.toLocaleString('de')+' Dokumente sind noch nicht eingelesen, versuch es später noch einmal.':'Nichts Passendes gefunden.')]))})}
+$('ff').onsubmit=e=>{e.preventDefault();find(false,$('ff').querySelector('.p'))};$('fa').onclick=e=>find(true,e.target);
+let looking=false,reading=0;async function look(){if(looking||!hasPw||!['docs','start'].includes(view))return;looking=true;try{if((await api('look')).changed)for(const t of[0,2500,6000])setTimeout(()=>load().catch(()=>{}),t)}catch(e){}looking=false}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&filled){load().catch(()=>{});look()}});
 let logs=[],wait;const fresh=()=>{limit=100;llimit=200;clearTimeout(wait);wait=setTimeout(()=>load().catch(e=>msg(e.message)),250)};
 for(const i of['q','fst','lq','lvl'])$(i).oninput=fresh;
@@ -262,7 +279,7 @@ $('pass').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('
 $('forget').onclick=async e=>{if(await ask('Ohne Passwort kann die App nicht arbeiten und wird ausgeschaltet. Fortfahren?'))busy(e.target,async()=>{await api('forget');filled=false;await load();msg('Passwort gelöscht, die App ist ausgeschaltet')})};
 $('every').onchange=()=>$('allowed').hidden=$('extra').hidden=$('every').checked;$('acc').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('access',{everyone:$('every').checked,group:$('group').value,users:[...$('people').querySelectorAll('input:checked:not(:disabled)')].map(i=>i.value).concat($('users').value.split('\n'))});msg('Berechtigungen gespeichert')})};
 $('cfg').oninput=()=>setDirty(true);
-$('cfg').onsubmit=async e=>{e.preventDefault();if(!dirty)return;setDirty(false);try{await api('save',{roots,exclude:$('ex').value.split('\n'),budget:$('budget').value,interval:$('interval').value,rename:$('rename').checked,text_layer:$('text').checked,photos:$('photos').checked,db_backup:$('dbb').checked,crop:$('crop').checked,merge:$('merge').checked,guard:$('guard').checked,active:$('active').checked,api_key:$('key').value})}catch(x){setDirty(true);return msg(x.message)}
+$('cfg').onsubmit=async e=>{e.preventDefault();if(!dirty)return;setDirty(false);try{await api('save',{roots,exclude:$('ex').value.split('\n'),budget:$('budget').value,interval:$('interval').value,rename:$('rename').checked,text_layer:$('text').checked,photos:$('photos').checked,db_backup:$('dbb').checked,crop:$('crop').checked,merge:$('merge').checked,guard:$('guard').checked,search:$('search').checked,active:$('active').checked,api_key:$('key').value})}catch(x){setDirty(true);return msg(x.message)}
  filled=false;try{await load();msg('Gespeichert')}catch(x){msg(x.message)}};
 $('reset').onclick=()=>{filled=false;load().catch(e=>msg(e.message))};
 $('scan').onclick=e=>busy(e.target,async()=>{const o=(await api('scan')).older;msg('Prüfung gestartet, das Ergebnis steht gleich im Protokoll.'+(o?' '+o+(o==1?' ältere Datei':' ältere Dateien')+' in Unterordnern bleiben liegen. Einsortieren kannst du sie unter „Root-Ordner“.':''));setTimeout(()=>load().catch(()=>{}),1500)});

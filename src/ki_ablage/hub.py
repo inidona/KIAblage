@@ -130,4 +130,6 @@ class Hub:
             for e in self.areas.values():
                 if not self.allowed(e.cfg["user"]):  # Zugangsdaten nicht laenger aufbewahren
                     e.cfg.update(password="", device_id="", active=False)
+                    e.unread = []
+                    e.index.clear()
                 e.rescan()

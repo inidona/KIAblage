@@ -54,6 +54,7 @@ flowchart TB
     ENG --> WATCH[watch.py: Sofortmeldung]
     ENG --> PHOTO[photo.py: Foto oder Dokument]
     ENG --> DOC[doctext.py: PDF, Office, Textebene]
+    ENG --> SEARCH[search.py: Suche]
     ENG --> DRIVE[drive.py: Drive-API]
     ENG --> HAIKU[haiku.py: Anfragen]
 ```
@@ -248,6 +249,9 @@ flowchart LR
 
 - **Große Ordner:** Meldet der Kernel eine Änderung, fragt die App nur diesen Ordner bei Drive ab, eine Stunde lang bei jeder Prüfung erneut, weil Drive neue Dateien oft verspätet kennt. Alle anderen Listen merkt sie sich im Arbeitsspeicher (`tree.py`). Vollständig liest sie nach dem Start, einmal am Tag, auf „Jetzt prüfen“ und wenn Meldungen verloren gingen. Vorschaubilder in `@eaDir` lösen nichts aus. Ohne Leserecht gibt es keine Meldungen, dann liest sie jedes Mal alles.
 
+- **Suche:** `search.onnx` macht aus jedem Textabschnitt (900 Zeichen, höchstens 40 je Dokument) 384 Zahlen. Es ist multilingual-e5-small (MIT), von 118 auf 41 MB gekürzt: Behalten sind nur Wortstücke in lateinischer Schrift und solche aus einem deutschen Korpus (`tools/suchmodell.py`). Text und Zahlen liegen je Benutzer in `suche.db`, nicht in der Sicherung, weil sich alles neu einlesen lässt. Gesucht wird nach Wörtern (auch als Wortteil) und nach Sinn, beide Ranglisten werden zusammengeführt. Ein Dokument ohne gemeinsames Wort zählt nur ab einer Ähnlichkeit von 0,83. Gemessen bleiben damit 92 % der richtigen Treffer, und 76 % der Fragen ohne passenden Text bleiben ohne Ergebnis. Eingelesen wird nach jeder Prüfung, ein Dokument nach dem anderen mit ebenso langen Pausen. Neu gelesen wird, was Namen oder Änderungszeit wechselt. Ob ein Treffer sichtbar ist, entscheidet bei jeder Suche der aktuelle Stand der Datei, darum wirkt eine neue Ausnahme sofort. Haiku ist daran nicht beteiligt.
+- **Fragen beantworten:** Nur auf Knopfdruck. Die Suche läuft wie oben auf der NAS, dann bekommt Haiku die Frage und Text aus höchstens acht Treffern, von langen Dokumenten nur Anfang, Fundstelle und Ende. Es antwortet mit Quellen. Ohne Treffer wird nichts gesendet.
+
 ## 9. Entscheidungen
 
 | Entscheidung | Grund |
@@ -256,6 +260,7 @@ flowchart LR
 | Texterkennung durch Haiku | Bessere Ergebnisse als lokale Werkzeuge auf der NAS |
 | Fotos lokal prüfen | Private Bilder sollen die NAS nicht verlassen |
 | Bei unsicheren Fotos entscheidet Haiku | Kein Dokument soll liegen bleiben. Die große Masse der Fotos bleibt trotzdem auf der NAS. |
+| Suche mit eigenem kleinen Modell, ohne Vektordatenbank | Anthropic bietet keine Embeddings an, und ein zweiter Anbieter bekäme alle Texte. Bei einigen Tausend Dokumenten vergleicht numpy alle Abschnitte schnell genug. |
 | Datum am Ende des Namens | Dokumente eines Anbieters stehen beieinander |
 | Passwörter und Schlüssel erkennt `guard.py` mit festen Mustern | Läuft ohne Modell auf der NAS. Nur bei PDFs mit Text, Office- und Textdateien, denn den Text von Fotos und Scans liest erst Haiku. Der Fund selbst steht nie im Protokoll. |
 | Haiku beschreibt beim Auslesen den Zusammenhang | Für die Ordnerwahl sieht Haiku nur die ausgelesenen Angaben. Ohne den Satz ging z. B. verloren, dass ein Schreiben vom Arbeitgeber kommt, und es landete unter Behörden. Was die üblichen Themen bedeuten, steht darum auch in der Anfrage. |
@@ -283,6 +288,14 @@ Fotoprüfung, gemessen an Bildern, die nicht im Training waren:
 | 313 gescannte Belege | 313 |
 | 400 künstlich erzeugte Dokumentfotos | 400 |
 
+Suche, gemessen mit 551 Fragen an 474 Absätze der deutschen Wikipedia (GermanQuAD), nicht an echten Dokumenten:
+
+| Verfahren | Richtiger Absatz auf Platz 1 | unter den ersten 10 |
+|---|---|---|
+| Nur Sinn, volles Modell | 84,6 % | 96,4 % |
+| Nur Sinn, gekürztes Modell | 84,4 % | 96,4 % |
+| Wörter und Sinn, wie eingebaut | 92,2 % | 99,5 % |
+
 Die Tests laufen gegen einen Nachbau von Drive und Haiku, siehe `tests/`.
 
 ## 11. Risiken
@@ -292,6 +305,7 @@ Die Tests laufen gegen einen Nachbau von Drive und Haiku, siehe `tests/`.
 - Steuerkopien ändern sich nicht mit, wenn das Original später bearbeitet wird.
 - Die Fotoprüfung kann sich irren. Fälschlich erkannte Fotos gehen an Haiku, bleiben danach aber liegen.
 - Fotos werden nur zusammengefasst, wenn sie kurz nacheinander entstanden sind. Eine später fotografierte Seite wird eine eigene PDF.
+- Den Link `/d/f/<Datei-ID>` zum Öffnen eines Treffers beschreibt Synology nicht. Ein Update von Drive kann ihn ändern.
 
 ## 12. Begriffe
 

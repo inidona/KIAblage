@@ -8,7 +8,7 @@ import threading
 import time
 import unicodedata
 
-from . import doctext, guard, photo, watch
+from . import doctext, guard, photo, search, watch
 from .drive import Drive, DriveError, find_dsm, is_dir, item_id, item_mtime
 from .haiku import RULES_VERSION, THEMES, THEMES_FREE, Haiku, HaikuBad, HaikuPause
 from .tree import Tree
@@ -29,6 +29,9 @@ COLLECT, COLLECT_MAX = 5, 30  # nach einer Meldung kurz sammeln, bei Dauerbetrie
 CLOSED = 20  # Ruhezeit einer Datei, deren Ende der Kernel gemeldet hat; sonst FAST
 PROBE = 10  # so lange wartet der Selbsttest auf die Meldung
 POLL, POLL_FOR = 10, 300  # gemeldete Datei fehlt noch in Drive: so oft und so lange nachsehen
+SEARCHABLE = ("Einsortiert", "Gelabelt", "Von dir abgelegt", "Inbox", "Bestand", "Rückgängig")
+ANSWER_DOCS = 8  # aus so vielen Treffern liest Haiku fuer eine Antwort
+READ_PAGES = 60  # so viele Seiten je PDF liest die Suche
 AGAIN = (60, 180, 600, 3600)  # Drive kennt neue Dateien oft erst nach der Sofortmeldung: noch einmal nachsehen
 
 
@@ -224,6 +227,7 @@ class Engine:
         self.cleared = set()  # Fotoordner, deren altes Backup schon umgezogen ist
         self.tell, self.skipped = False, 0
         self.missing, self.looked = {}, 0.0
+        self.index, self.unread, self.deaf_search = search.Index(os.path.join(var, "suche.db")), [], ""
         self.epoch = 0  # zaehlt Eingriffe aus der Oberflaeche, die eine laufende Dateiliste veralten lassen
 
     # -- Verbindungen ------------------------------------------------------
@@ -330,7 +334,8 @@ class Engine:
         if self.cfg["roots"]:  # auch Ordner, die vor 0.6.13 entfernt wurden
             self.forget_roots()
         while True:
-            self.wake.wait(max(1.0, min(next_at - time.time(), 3600)))
+            took = self.read_one()  # die Suche liest nur, solange nichts einzusortieren ist, und laesst der NAS ebenso lange Pausen
+            self.wake.wait(min(max(took, 0.05), 5) if self.unread and took else max(1.0, min(next_at - time.time(), 3600)))
             self.wake.clear()
             now = time.time()
             if self.dirty_at:
@@ -500,6 +505,7 @@ class Engine:
                     due = self.handle(conf, f, files, dirs)
                 if due:
                     soon = min(soon or due, due)
+            self.plan_reading(root, files)
             if self.plain_photos:
                 self.store.log("%d normale Fotos in %s geprüft, sie bleiben liegen" % (self.plain_photos, root))
                 self.plain_photos = 0
@@ -523,6 +529,114 @@ class Engine:
         if len(gone) > 10:
             self.store.log("%d Dateien liegen nicht mehr in %s und sind aus der Liste genommen" % (len(gone), root))
         return now + GONE + 1 if seen and wait == GONE else None
+
+    # -- Suche -------------------------------------------------------------
+    def searchable(self, rec):
+        """Was die Suche kennen darf: nichts Ausgenommenes, keine Kopien, keine Fotos, nichts mit Passwoertern."""
+        ext = rec["name"].rsplit(".", 1)[-1].lower()
+        return (rec["status"] in SEARCHABLE and ext in READABLE and not (rec["note"] or "").startswith(guard.MARK)
+                and not guard.in_name(rec["name"]) and not self.hidden(rec["root"], rec["parent"] + "/" + rec["name"]))
+
+    @staticmethod
+    def stamp(f):
+        return "%d|%s|%s" % (search.VERSION, f["mtime"], f["name"])
+
+    def plan_reading(self, root, files):
+        """Merkt vor, was die Suche neu einlesen muss, und vergisst, was sie nicht mehr kennen darf."""
+        self.unread = [f for f in self.unread if f["root"] != root]
+        if not self.cfg["search"] or not search.ready():
+            return
+        rows = {r["id"]: r for r in self.store.q("SELECT id,root,parent,name,status,note,data LIKE '%\"facts\"%' facts FROM files WHERE root=?", root)}
+        rows = {i: r for i, r in rows.items() if self.searchable(r) and (r["facts"] or r["name"].rsplit(".", 1)[-1].lower() not in photo.IMAGES)}
+        old = self.index.stamps(root)
+        self.index.drop([i for i in old if i not in rows])
+        self.unread += [dict(f, root=root) for f in files if f["id"] in rows and old.get(f["id"]) != self.stamp(f)
+                        and (rows[f["id"]]["parent"], rows[f["id"]]["name"]) == (f["parent"], f["name"])]
+        # Einsortiertes und Neues zuerst, alter Bestand danach
+        self.unread.sort(key=lambda f: ((self.store.get(f["id"]) or {}).get("status") == "Bestand", -f["mtime"]))
+
+    def read_one(self):
+        """Liest ein Dokument fuer die Suche ein. Gibt die Dauer zurueck, 0 wenn nichts zu tun ist."""
+        if not self.unread:
+            return 0
+        began = time.time()
+        if not (self.cfg["search"] and self.cfg["active"] and self.allowed()) or began < self.pause_until:
+            return 0
+        try:
+            search.vector("bereit", "query")
+            self.deaf_search = ""
+        except Exception as e:  # Bibliothek oder Modell laeuft hier nicht: gar nicht erst Dateien holen
+            self.unread, why = [], "Die Suche läuft auf dieser NAS nicht: %s" % e
+            if why != self.deaf_search:
+                self.store.log(why, "warnung")
+            self.deaf_search = why
+            return 0
+        try:
+            f = self.unread.pop(0)
+        except IndexError:  # gerade in der Oberflaeche ausgeschaltet
+            return 0
+        rec = self.store.get(f["id"])
+        try:
+            if rec and rec["root"] == f["root"] and self.searchable(rec) and any(r["path"] == f["root"] for r in self.cfg["roots"]):
+                facts = rec["data"].get("facts") or {}
+                head = [f["name"].rsplit(".", 1)[0]] + [facts.get(k) for k in ("provider", "doctor", "person", "subject", "doc_type")] + list(facts.get("tags") or [])
+                text = self.plain_text(f, rec["data"].get("allow"))
+                if text is None:  # Passwoerter oder Schluessel: nicht einmal den Inhalt im Index aufheben
+                    head, text = [], ""
+                self.index.put(f["id"], f["root"], self.stamp(f), ", ".join(dict.fromkeys(str(h) for h in head if h)), text)
+        except DriveError as e:
+            if e.down or e.login:
+                self.unread = []  # die naechste Pruefung merkt alles wieder vor
+        except Exception as e:
+            self.store.log("%s: für die Suche nicht lesbar (%s)" % (f["name"], e), "warnung")
+        if not self.cfg["search"]:  # waehrenddessen ausgeschaltet
+            self.index.clear()
+        if not self.unread:
+            search.release()
+        return max(time.time() - began, 0.001)
+
+    def plain_text(self, f, allow=False):
+        """Text einer Datei, ohne Haiku. Leer, wenn sie keinen hat. None, wenn sie vermutlich Passwoerter enthaelt."""
+        ext = f["name"].rsplit(".", 1)[-1].lower()
+        if ext in photo.IMAGES:
+            return ""
+        content = self.drive().download(f["id"], f["name"])
+        try:
+            if ext == "pdf":
+                text = "\n".join(t for t in doctext.page_texts(doctext.open_pdf(content), READ_PAGES) if doctext.legible(t))
+            else:
+                text = doctext.office_text(ext, content) if ext in OFFICE else content.decode("utf-8", "replace")
+        except Exception:  # kaputt oder mit Passwort geschuetzt: dann zaehlt nur der Name
+            return ""
+        return None if not allow and guard.in_text(text, ext) else text
+
+    def matches(self, question):
+        known = {r["id"]: r for r in self.store.q("SELECT id,root,parent,name,status,note,updated FROM files")}
+        roots = {r["path"] for r in self.cfg["roots"]}
+        hits = self.index.find(question, lambda i: i in known and known[i]["root"] in roots and self.searchable(known[i]))
+        return [(known[i], text, words) for i, text, words in hits]
+
+    @staticmethod
+    def shown(hits):
+        return [dict(id=r["id"], name=r["name"], parent=r["parent"], text=search.excerpt(text, words), words=words) for r, text, words in hits]
+
+    def find(self, question):
+        return self.shown(self.matches(question))
+
+    def answer(self, question):
+        """Sucht auf der NAS und laesst Haiku die Frage aus den besten Treffern beantworten."""
+        if not self.cfg["api_key"]:
+            raise HaikuPause("Zum Beantworten fehlt noch der API-Key.")
+        if self.store.cost() >= self.cfg["budget"]:
+            raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.cfg["budget"], 3600)
+        hits = self.matches(question)
+        if not hits:
+            return dict(hits=[], answer=None)
+        best = hits[:ANSWER_DOCS]
+        text, found, sources = self.haiku().answer(question, [
+            (r["name"], r["parent"], self.index.passages(r["id"], part)) for r, part, _ in best])
+        return dict(hits=self.shown(hits), answer=dict(text=text, found=found, read=len(best),
+                    sources=[dict(id=best[n][0]["id"], name=best[n][0]["name"]) for n in sources]))
 
     def look(self):
         """Schneller Blick in die _Inbox, solange jemand die Liste ansieht. Wahr, wenn dort etwas fehlt."""
@@ -1484,6 +1598,7 @@ class Engine:
             n = self.store.q("SELECT COUNT(*) n FROM files" + where + " AND status!='Bestand'", *keep)[0]["n"]
             self.store.q("DELETE FROM files" + where, *keep)
             self.store.q("DELETE FROM roots" + where.replace("root", "path"), *keep)
+            self.index.keep_roots(keep)
             self.epoch += 1
         if n:
             self.store.log("%d Einträge entfernter Root-Ordner aus der Liste genommen, die Dateien bleiben in Drive" % n)

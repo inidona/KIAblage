@@ -60,6 +60,73 @@ class T(unittest.TestCase):
         self.w.add(R + "/z.txt", doc(sender="PVS", provider="Dr. Haut", sender_is_intermediary=True, subject="Hautarzt")); self.e.sweep()
         self.assertIn("Gesundheit/Hautarzt/Dr. Haut Rechnung 2026-05-04.txt", self.paths())
 
+    def read(self):
+        """Suche: alles Vorgemerkte einlesen."""
+        n = 0
+        while self.e.unread: self.e.read_one(); n += 1
+        return n
+
+    def hits(self, q): return [h["name"] for h in self.e.find(q)]
+
+    def test_search(self):
+        T = lambda s: s.encode()
+        old = self.w.add(R + "/Haus/Waermebau 2025.txt", T("Austausch der Gastherme gegen eine Wärmepumpe, Montage und Inbetriebnahme"))
+        self.w.add(R + "/Auto/Nordstern Kfz.txt", T("Beitrag für den Pkw, Vollkasko, Schadenfreiheitsklasse SF 12"))
+        self.w.add(R + "/Privat/Tagebuch.txt", T("Geheimes über die Wärmepumpe")); self.w.add(R + "/Haus/Bild.jpg", b"x")
+        self.w.add(R + "/Haus/Zugang.txt", T("Wärmepumpe Portal\nPasswort: Xk9!mmQ2-tollz"))
+        self.w.add(R + "/neu.txt", doc(provider="Dr. Zahn", subject="Zahnbehandlung"))
+        self.e.sweep(); n = len(self.w.haiku); self.e.sweep(); self.assertIn("Dr. Zahn", self.e.unread[0]["name"]); self.assertEqual(self.read(), 4)  # Einsortiertes vor altem Bestand
+        self.assertEqual(self.hits("Wärmepumpe"), ["Waermebau 2025.txt"]); self.assertEqual(self.hits("Autoversicherung")[0], "Nordstern Kfz.txt")
+        self.assertIn("Dr. Zahn", self.hits("Zahnarzt")[0]); self.assertEqual(self.e.find("  "), []); self.assertEqual(self.hits("Rezept für Apfelkuchen"), [])
+        self.assertIn("Gastherme", self.e.find("Gastherme")[0]["text"]); self.assertEqual(len(self.w.haiku), n)  # nichts davon ging an Haiku
+        raw = b"".join(p.read_bytes() for p in Path(self.dir).glob("suche.db*"))
+        self.assertNotIn(b"mmQ2", raw); self.assertNotIn("Geheimes".encode(), raw)
+        self.e.sweep(); self.assertEqual(self.read(), 0)  # nichts doppelt
+        # Umbenennen, neuer Inhalt, Verschieben
+        self.w.items[old].update(name="Heizung.txt", data=T("Jetzt steht hier etwas über Dachziegel"), mtime=int(time.time()) - 500); self.e.rescan(); self.e.sweep(); self.e.sweep(); self.read()
+        self.assertEqual(self.hits("Dachziegel")[0], "Heizung.txt"); self.assertNotIn("Gastherme", str(self.e.index.q("SELECT text FROM parts")))
+        # Nachtraeglich ausgenommen: sofort unsichtbar, nach der naechsten Pruefung vergessen
+        self.cfg.update(exclude=["Privat", "Haus"]); self.assertNotIn("Heizung.txt", self.hits("Dachziegel")); self.e.sweep(); self.assertNotIn("Dachziegel", str(self.e.index.q("SELECT text FROM parts")))
+        self.cfg.update(roots=[]); self.assertEqual(self.hits("Vollkasko"), []); self.e.forget_roots(); self.assertEqual(self.e.index.count(), 0)
+
+    def test_answer(self):
+        self.w.add(R + "/A/Angebot Haustür.txt", ("Angebot Haustür\n" + "Position Beschlag und Montage\n" * 400 + "Gesamtbetrag 4.711,00 Euro").encode())
+        self.w.add(R + "/Privat/Haustür.txt", "Haustür Geheimcode im Blumentopf".encode()); self.w.add(R + "/A/Zugang.txt", b"Haust\xc3\xbcr Portal\nPasswort: Xk9!mmQ2-tollz")
+        self.e.sweep(); self.read(); n = len(self.w.haiku)
+        r = self.e.answer("Was hat die Haustür gekostet?"); self.assertEqual((r["answer"]["text"], [s["name"] for s in r["answer"]["sources"]]), ("Laut Dokument 1.", ["Angebot Haustür.txt"]))
+        sent = json.dumps(self.w.haiku[-1], ensure_ascii=False); self.assertEqual(len(self.w.haiku), n + 1); self.assertGreater(self.st.cost(), 0)
+        for t in ("4.711,00", "[…]", "Was hat die Haustür gekostet?"): self.assertIn(t, sent)
+        for t in ("Blumentopf", "mmQ2"): self.assertNotIn(t, sent)
+        self.assertLess(len(sent), 12000)
+        self.assertIsNone(self.e.answer("Rezept für Apfelkuchen")["answer"]); self.assertEqual(len(self.w.haiku), n + 1)  # ohne Treffer keine Kosten
+        self.cfg.update(budget=0.0)
+        with self.assertRaises(HaikuPause): self.e.answer("Haustür")
+        self.cfg.update(budget=5.0, api_key="")
+        with self.assertRaises(HaikuPause): self.e.answer("Haustür")
+        self.assertEqual(len(self.w.haiku), n + 1)
+
+    def test_search_garbage(self):
+        L = doctext.legible
+        for t in ("/x23/x253/x22/x23/x26/x104/x10/x7\u220b/x16", "0x360x3440x330x340x34\u03940x21A0x210x34", "/uni0041/uni0042/uni0043/g12", "%&/ $$ 81 92 xkcd zrtg bvcx"): self.assertFalse(L(t), t)
+        for t in ("", "Rechnung Nr. 4711 vom 03.04.2025 Betrag 1.234,50 EUR", "03.04. Lastschrift 12,50 1.234,50\n04.04. Gutschrift 99,00 1.333,50\n05.04. Überweisung 1,00", "Invoice total due"): self.assertTrue(L(t), t)
+        w = PdfWriter(); w.add_blank_page(595, 842); b = io.BytesIO(); w.write(b)
+        self.w.add(R + "/A/salat.pdf", doctext.add_text_layer(b.getvalue(), {0: "/x23/x253/x22/x23/x26/x104/x10" * 20})); self.e.sweep(); self.read()
+        self.assertNotIn("x253", str(self.e.index.q("SELECT text FROM parts"))); self.assertEqual(self.hits("salat"), ["salat.pdf"])
+
+    def test_search_failures(self):
+        from ki_ablage import search
+        self.w.add(R + "/A/eins.txt", b"Dachziegel"); self.w.add(R + "/A/kaputt.pdf", b"kein PDF"); self.e.sweep(); self.assertEqual(len(self.e.unread), 2)
+        self.cfg.update(active=False); self.assertEqual(self.e.read_one(), 0); self.cfg.update(active=True)
+        keep, search.vector = search.vector, lambda *a: 1 / 0
+        try: self.assertEqual(self.e.read_one(), 0)
+        finally: search.vector = keep
+        self.assertIn("nicht", self.e.deaf_search); self.assertEqual(self.e.unread, [])
+        self.e.sweep(); self.assertEqual(self.read(), 2); self.assertEqual(self.e.deaf_search, ""); self.assertEqual(self.hits("kaputt")[0], "kaputt.pdf")
+        self.e.index.db.close()
+        for p in Path(self.dir).glob("suche.db*"): p.unlink()
+        Path(self.dir, "suche.db").write_bytes(b"Muell" * 500); self.new(); self.assertEqual(self.e.index.count(), 0)
+        self.cfg.update(search=False); self.e.sweep(); self.assertEqual(self.e.unread, [])
+
     def test_subfolder_only_label_baseline_exclude(self):
         self.w.add(R + "/Alt/alt.txt", doc(provider="Alt")); self.w.add(R + "/Privat/p.txt", doc(provider="P")); self.e.sweep()
         self.assertEqual(len(self.w.haiku), 0)
@@ -752,6 +819,13 @@ class HubTest(unittest.TestCase):
         self.assertEqual((len(e.store.q("SELECT 1 FROM files")), len(e.store.q("SELECT 1 FROM roots")), len(e.store.examples("/mydrive/B"))), (1, 1, 1)); self.assertEqual(before, self.w.tree())
         self.call("chef", "save", **self.cfg("/mydrive/A", "/mydrive/B")); e.sweep(); self.assertEqual(self.call("chef", "state")["total"], 1); self.assertEqual(before, self.w.tree())
         self.assertEqual(self.call("chef", "save", **self.cfg(active=False)), {}); self.assertEqual(self.call("chef", "state")["total"], 0)
+
+    def test_search_switch(self):
+        self.app = web.App(hub.Hub(self.dir, start=False)); self.app.hub.glob.update(dsm_port=self.port, users=["Zoe"]); self.call("chef", "password", password="geheim")
+        c = dict(self.cfg("/mydrive/A", api_key="sk-gut")); self.assertEqual(self.call("chef", "save", **c), {}); e = self.app.hub.area("chef"); e.index.put("1", "/mydrive/A", "x", "Dach", "Dachziegel")
+        e.store.put("1", root="/mydrive/A", parent="/mydrive/A", name="Dach.txt", status="Einsortiert"); self.assertEqual(self.call("chef", "search", q="Dachziegel")["hits"][0]["name"], "Dach.txt")
+        self.assertEqual(self.call("chef", "state")["search"]["read"], 1); self.assertEqual(self.call("Zoe", "search", q="Dachziegel").get("hits", []), [])
+        self.call("chef", "save", **dict(c, search=False)); self.assertEqual(e.index.count(), 0); self.assertIn("ausgeschaltet", self.call("chef", "search", q="Dach")["error"])
 
     def test_people(self):
         import grp, pwd, types
