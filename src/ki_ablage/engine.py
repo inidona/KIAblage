@@ -10,7 +10,7 @@ import unicodedata
 
 from . import doctext, guard, photo, watch
 from .drive import Drive, DriveError, find_dsm, is_dir, item_id, item_mtime
-from .haiku import RULES_VERSION, Haiku, HaikuBad, HaikuPause
+from .haiku import RULES_VERSION, THEMES, THEMES_FREE, Haiku, HaikuBad, HaikuPause
 from .tree import Tree
 
 INBOX, BACKUP = "_Inbox", "_Backup"
@@ -1234,10 +1234,13 @@ class Engine:
             except HaikuBad as e:
                 return dict(folder=INBOX, name=None, labels=labels + [CHECK], reason=str(e))
             n, reason, folder = d["folder_number"], clean_name(d["reason"], 200), None
-            if d["confidence"] != "niedrig":
+            # Zoegert Haiku nur, weil der Ordner fehlt, steht das Thema trotzdem fest.
+            theme = d["new_folder"].split("/")[0].strip().casefold()
+            clear = not n and theme in {t.casefold() for t in (THEMES if yearly else THEMES_FREE)}
+            if d["confidence"] != "niedrig" or clear:
                 if 1 <= n <= len(choice):
                     folder = choice[n - 1]
-                elif conf.get("new_folders"):
+                elif conf.get("new_folders") or d["new_folder"].strip(" /").casefold() in existing:  # vorhanden, von Haiku uebersehen
                     parts = [clean_name(p, 40) for p in d["new_folder"].split("/")]
                     parts = [p for p in parts if p and p not in (INBOX, BACKUP) and not YEAR.match(p)][:2]
                     folder = "/".join(parts) or None
@@ -1256,6 +1259,7 @@ class Engine:
             if not folder and not n and not conf.get("new_folders"):
                 reason = (reason or "Kein Ordner passt") + " · „Fehlende Themenordner anlegen“ ist aus"
             if not folder:
+                self.store.log("%s kommt in die _Inbox. Zur Wahl standen in %s: %s" % (f["name"], root, ", ".join(choice[:60]) or "noch keine Ordner"))
                 return dict(folder=INBOX, name=None, labels=labels + [CHECK], reason=reason or "Kein Ordner passt")
         if yearly and folder.split("/")[-1].casefold() == "ärzte":  # jeder Arzt hat seinen eigenen Ordner
             doctor = clean_name(facts.get("doctor") or facts.get("provider"), 40)

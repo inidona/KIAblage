@@ -18,6 +18,10 @@ TAX = ["keine", "Handwerker", "Haushaltsnahe Dienste", "Spende", "Arbeitsmittel"
        "Sonstiges"]
 
 
+THEMES = ["Ärzte", "Versicherung", "Haus", "Auto", "Bank", "Arbeit", "Einkauf", "Familie", "Behörden"]
+THEMES_FREE = ["Finanzen", "Gesundheit", "Versicherung", "Haus", "Auto", "Arbeit", "Steuer", "Einkauf", "Familie", "Behörden"]
+
+
 class HaikuPause(Exception):
     """Liegt nicht am Dokument (Netz, Schluessel, Guthaben, Last). Spaeter erneut versuchen."""
 
@@ -203,8 +207,7 @@ class Haiku:
                        for e in examples) or "(noch keine)"
         new = ("Neue Ordner sind erlaubt, aber nur, wenn kein vorhandener passt. Uebliche Hauptordner: %s. Halte die "
                "Struktur einfach, ohne Jahreszahlen und Firmennamen."
-               % ("Ärzte, Versicherung, Haus, Auto, Bank, Arbeit, Einkauf, Familie, Behörden" if yearly else
-                  "Finanzen, Gesundheit, Versicherung, Haus, Auto, Arbeit, Steuer, Einkauf, Familie, Behörden")
+               % ", ".join(THEMES if yearly else THEMES_FREE)
                if allow_new
                else "Neue Ordner sind nicht erlaubt.")
         if yearly:
@@ -219,7 +222,7 @@ class Haiku:
             "confidence 'niedrig' heisst: Ein Mensch muss pruefen. Waehle es nur, wenn das Dokument kaum lesbar ist, wenn auch "
             "Anbieter und Branche kein Thema hergeben oder wenn zwei Ordner wirklich gleich gut passen. Dass noch kein "
             "Ordner vorhanden ist oder eine Einzelheit fehlt, ist kein Grund: Sind neue Ordner erlaubt, schlage einen vor "
-            "und waehle 'mittel'."
+            "und waehle 'mittel'. Kennst du das Thema, nenne es bei folder_number 0 immer in new_folder, auch bei 'niedrig'."
             % (filename, json.dumps(facts, ensure_ascii=False), lines, ex, TOPICS, new))}], DECIDE, "medium", 6000)
 
     def ocr(self, pdf, count):

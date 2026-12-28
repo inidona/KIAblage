@@ -133,6 +133,14 @@ class T(unittest.TestCase):
         a, b = [json.dumps(x, ensure_ascii=False) for x in self.w.haiku[-2:]]
         self.assertIn("Branche des Anbieters", a); self.assertIn("Name und Branche des Anbieters", b); self.assertIn("waehle 'mittel'", b)
 
+    def test_missing_folder_is_no_doubt(self):
+        self.cfg.update(roots=[dict(path=R, new_folders=True, layout="thema")]); add = lambda n, s: self.w.add(R + "/%s.txt" % n, doc(provider="Muster " + n, subject=s, doc_type="Brief", title="Stand"))
+        add("a", "zaghaft"); add("b", "zaghaft exotisch"); self.e.sweep(); p = self.paths()
+        self.assertIn("2026/Versicherung/Briefe/Muster a Stand 2026-05-04.txt", p); self.assertIn("_Inbox/b.txt", p)
+        self.assertEqual(len([l for l in self.st.q("SELECT * FROM log") if "Zur Wahl standen" in l["text"] and l["text"].endswith(": Versicherung")]), 1)
+        self.cfg.update(roots=[dict(path=R, new_folders=False, layout="thema")]); add("c", "zaghaft"); self.e.sweep(); self.assertIn("2026/Versicherung/Briefe/Muster c Stand 2026-05-04.txt", self.paths())  # vorhanden, nur uebersehen
+        self.w.items[self.w.find(R + "/2026/Versicherung")]["name"] = "Reise"; add("d", "zaghaft"); self.e.rescan(); self.e.sweep(); self.assertIn("_Inbox/d.txt", self.paths())
+
     def test_theme_before_type(self):
         from ki_ablage.engine import split_layout
         for p, want in (("2026/Rechnungen/Haus/Garten", ("Rechnungen", "Haus/Garten")), ("2026/Haus/Garten/Rechnungen", ("Rechnungen", "Haus/Garten")), ("2026/Haus", (None, "Haus")), ("2026/Rechnungen", ("Rechnungen", ""))):
