@@ -395,9 +395,23 @@ class T(unittest.TestCase):
         for n in "ab": self.w.add(F + "/Handy/%s.jpg" % n, self.picture("beleg"))
         self.w.add(F + "/urlaub.jpg", self.picture("foto")); self.w.add(F + "/film.mp4", b"x"); self.w.add(F + "/r.txt", json.dumps(i).encode()); self.w.add(F + "/notiz.txt", json.dumps(dict(i, is_document=False)).encode())
         self.e.sweep(); self.e.sweep(); p, q = self.paths(), {k[len(F) + 1:]: 1 for k in self.w.tree() if k.startswith(F + "/")}
-        m = time.strftime("_Backup/%Y-%m/"); self.assertEqual({x for x in q if "." in x}, {"2025/alt.jpg", "urlaub.jpg", "film.mp4", "notiz.txt", m + "a.jpg", m + "b.jpg", m + "r.txt"})
+        m = time.strftime("_Backup/%Y-%m/"); self.assertEqual({x for x in q if "." in x}, {"2025/alt.jpg", "urlaub.jpg", "film.mp4", "notiz.txt"}); self.assertFalse([k for k in self.w.tree() if k.startswith(F + "/_Backup")])
+        self.assertEqual({x for x in p if x.startswith("_Backup/")}, {m + "a.jpg", m + "b.jpg", m + "r.txt"})  # sonst zeigt Synology Photos sie weiter
         self.assertEqual(sorted(x for x in p if x.startswith("2026/Rechnungen/")), ["2026/Rechnungen/Haus/Strom/Muster Rechnung 2026-05-04.txt", "2026/Rechnungen/Haus/Strom/Stadtwerke Stromrechnung 2026-12-20.pdf"])
         n = len(self.w.haiku); self.e.sweep(); self.assertEqual((n, p), (len(self.w.haiku), self.paths()))
+
+    def test_photo_backup_moves_to_target(self):
+        F, m = "/mydrive/Fotos", time.strftime("_Backup/%Y-%m/"); self.w.add(F + "/_Backup/2026-11/alt.jpg", b"alt"); self.w.add(R)
+        self.cfg.update(roots=[dict(path=R, new_folders=True), dict(path=F, target=R)]); log = lambda t: [l for l in self.st.q("SELECT * FROM log") if t in l["text"]]
+        self.e.sweep(); self.e.sweep(); self.assertIn("_Backup/Aus Fotos/2026-11/alt.jpg", self.paths()); self.assertEqual(len(log("damit Synology Photos")), 1)
+        inside = lambda: {k[len(F) + 1:] for k in self.w.tree() if k.startswith(F + "/")}; self.assertEqual(inside(), set())
+        self.assertFalse([s for s in self.e.selftest(F) if not s["ok"] and not s.get("optional")]); self.assertEqual(inside(), set())  # auch der Selbsttest legt dort nichts an
+        d, mv = self.e.drive(), self.e.drive().move
+        def no(fid, dest):
+            if dest.startswith(R + "/_Backup"): raise DriveError("nicht erlaubt")
+            return mv(fid, dest)
+        d.move = no; self.w.add(F + "/a.jpg", self.picture("beleg")); self.e.sweep(); self.e.sweep()  # Drive lehnt den Wechsel ab: Original bleibt erhalten
+        self.assertIn(m + "a.jpg", inside()); self.assertEqual(len(log("ließ sich nicht nach")), 1); self.assertEqual(len([x for x in self.paths() if x.startswith("2026/Rechnungen/")]), 1)
 
     def test_subfolders_switch(self):
         i = dict(provider="Muster", subject="Strom", title="Rechnung"); put = lambda p, **k: self.w.add(p, json.dumps(dict(i, **k)).encode())

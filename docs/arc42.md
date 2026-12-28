@@ -198,15 +198,18 @@ flowchart LR
     subgraph Q["Fotos (Ziel: Dokumente)"]
         A[Neue Datei] --> B{"Dokument?"}
         B -->|nein| C["bleibt liegen"]
-        B -->|ja| D["Original: Fotos/_Backup/JJJJ-MM"]
     end
     B -->|"ja, Fotos als PDF"| E
+    B -->|ja| D
     subgraph Z["Dokumente"]
+        D["Original: Dokumente/_Backup/JJJJ-MM"]
         E["liegt kurz direkt im Ordner"] --> F["2026/Rechnungen/Haus/Garten"]
         E --> G["_Inbox, wenn der Ordner unklar ist"]
         F --> H["Kopie in 2026/Steuer, falls relevant"]
     end
 ```
+
+Die Originale liegen im `_Backup` des Ziels, weil Synology Photos sonst jedes abfotografierte Dokument weiter zeigt. Ein älteres `_Backup` im Fotoordner zieht einmalig nach `_Backup/Aus …` um. Lehnt Drive das Verschieben ab, bleibt das Original im `_Backup` des Fotoordners, und es steht im Protokoll.
 
 Ob das auch für neue Dateien in Unterordnern gilt, regelt pro Root-Ordner der Schalter „Auch neue Dateien in Unterordnern einsortieren“ (`recursive`). Wählt man ein anderes Ziel, geht er von selbst an, beim gleichen Ordner ist er aus. Ist er dort an, holt die App ein lesbares Dokument zuerst in den Root-Ordner und sortiert es dann normal ein. `_Inbox` und `JJJJ/Steuer` sind ausgenommen. Was beim Hinzufügen schon in Unterordnern lag, bleibt liegen, bis der Benutzer „Ältere Dateien einsortieren“ wählt (`adopt`). „Rückgängig“ legt das Dokument in den Zielordner, nicht zurück zu den Fotos.
 

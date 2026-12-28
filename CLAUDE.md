@@ -5,7 +5,7 @@ Natives Synology-Paket (DSM 7, `x86_64`, ohne Docker), das Dokumente in Synology
 ## Arbeitsweise
 - Antworten, Oberfläche, Protokolltexte und Commits auf Deutsch.
 - Direkt auf `main` arbeiten ist erlaubt. Vor jedem Push müssen die Tests durchlaufen.
-- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.4-0035` → `0.7.5-0036`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
+- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.5-0036` → `0.7.6-0037`), auch in `ANLEITUNG.md`. Ein Push auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release.
 - Keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten ins Repo. In Tests nur Erfundenes.
 - Klar sagen, was nur im Nachbau und was auf einer echten NAS geprüft ist.
 
@@ -31,7 +31,7 @@ Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpfleg
 - Fotos prüft nur `photo.py` lokal. Klar normale Fotos gehen nie an Haiku und bleiben liegen. Im Zweifel (ab 30 %) entscheidet Haiku.
 - DSM liest Parameter als JSON: `2025-09-30 X.pdf` wird sonst zur Zahl 2025. Namen immer durch `as_text()` schicken.
 - Jede Änderung in Drive durch erneutes Auflisten prüfen. Scheitert das Umbenennen, den alten Namen wiederherstellen.
-- Nie löschen: Originale und alte Kopien kommen nach `_Backup`.
+- Nie löschen: Originale und alte Kopien kommen nach `_Backup`, bei Fotoordnern mit anderem Ziel in das `_Backup` des Ziels.
 - Nach jedem bezahlten oder ändernden Schritt speichern, damit nach einem Abbruch nichts doppelt läuft.
 - `index.cgi` antwortet immer mit HTTP 200, weil DSM Fehlerantworten durch eigene Seiten ersetzt. Den Benutzer bestimmt nur `authenticate.cgi`, nie der Browser.
 - Das SynoToken holt der Browser über `/webman/login.cgi`, der Paketbenutzer darf diese Datei nicht ausführen.

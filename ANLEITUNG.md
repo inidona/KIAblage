@@ -1,9 +1,9 @@
-# KI-Ablage 0.7.4 – Installation und Probe
+# KI-Ablage 0.7.5 – Installation und Probe
 
 Voraussetzung: NAS mit Intel- oder AMD-Prozessor (64 Bit), DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst. Auf Modellen mit ARM-Prozessor lässt sich das Paket nicht installieren.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.4-0035.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.5-0036.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator unter „Berechtigungen“ die Benutzer anhaken, die die App benutzen dürfen, und speichern. Administratoren dürfen immer. Wer eine DSM-Gruppe oder Domänenbenutzer hat, trägt sie dort unter „Domänenbenutzer oder DSM-Gruppe“ ein.
 
@@ -58,7 +58,7 @@ Ränder um das Blatt schneidet die App weg und zieht es gerade. Erkennt sie das 
 
 **Root-Ordner entfernen:** Seine Einträge verschwinden aus „Dokumente“, die Dateien bleiben in Drive. Fügst du ihn später wieder hinzu, gilt der Inhalt seiner Unterordner als älter.
 
-**Eigener Fotoordner:** Trage unter „Root-Ordner“ den Fotoordner und den Dokumentenordner ein und wähle beim Fotoordner unter „Dokumente einsortieren“ den Dokumentenordner. Dann wandern nur Dokumente hinüber. Das Originalfoto liegt danach in `_Backup` im Fotoordner. Ein gemeinsamer Ordner ist nur auswählbar, wenn er in der Drive-Adminkonsole als Teamordner aktiviert ist.
+**Eigener Fotoordner:** Trage unter „Root-Ordner“ den Fotoordner und den Dokumentenordner ein und wähle beim Fotoordner unter „Dokumente einsortieren“ den Dokumentenordner. Dann wandern nur Dokumente hinüber. Das Originalfoto liegt danach in `_Backup` im Dokumentenordner, damit Synology Photos es nicht mehr zeigt. Ein älteres `_Backup` im Fotoordner zieht von selbst nach `_Backup/Aus …` um. Ein gemeinsamer Ordner ist nur auswählbar, wenn er in der Drive-Adminkonsole als Teamordner aktiviert ist.
 
 ## Steuerordner
 Bei beiden Strukturen mit Jahr kommt von jedem steuerlich relevanten Dokument eine Kopie nach `JJJJ/Steuer`, sortiert nach Steuerjahr. Das Original bleibt am normalen Platz. Als Steuerbeleg zählen z. B. Handwerkerrechnungen, Spenden und Lohnsteuerbescheinigungen, nicht aber Arztrechnungen. Früher falsch markierte Dokumente korrigiert „Neu einsortieren“ (liest sie neu aus, kostet etwas). Kopien passen sich nicht an, wenn du das Original später bearbeitest. Nicht mehr passende Kopien liegen in `_Backup/Alte Steuerkopien`.

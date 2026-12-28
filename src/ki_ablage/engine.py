@@ -9,7 +9,7 @@ import time
 import unicodedata
 
 from . import doctext, guard, photo, watch
-from .drive import Drive, DriveError, find_dsm, item_id, item_mtime
+from .drive import Drive, DriveError, find_dsm, is_dir, item_id, item_mtime
 from .haiku import RULES_VERSION, Haiku, HaikuBad, HaikuPause
 from .tree import Tree
 
@@ -201,6 +201,7 @@ class Engine:
         self.again = []
         self.first_seen, self.arrival, self.sorted_images = {}, {}, {}
         self.gone, self.plain_photos = set(), 0
+        self.cleared = set()  # Fotoordner, deren altes Backup schon umgezogen ist
         self.tell, self.skipped = False, 0
         self.missing, self.looked = {}, 0.0
         self.epoch = 0  # zaehlt Eingriffe aus der Oberflaeche, die eine laufende Dateiliste veralten lassen
@@ -439,6 +440,8 @@ class Engine:
             if excluded(root, self.cfg["exclude"]):
                 self.store.log("Root-Ordner ist zugleich ausgenommen: " + root, "warnung")
                 continue
+            if source:
+                self.clear_photo_backup(conf, source)
             with self.lock:
                 epoch = self.epoch
                 files, dirs = self.walk(root)
@@ -963,9 +966,9 @@ class Engine:
                        taken=data.get("taken") or f["mtime"])
             new["from"] = {"parent": target, "name": name}
             self.store.put(item_id(item), root=target, parent=target, name=name, status="Offen", data=new, tries=0, retry=0)
-        box = d.ensure_folder(root, BACKUP + "/" + time.strftime("%Y-%m"))
+        box = d.ensure_folder(target, BACKUP + "/" + time.strftime("%Y-%m"))  # nicht in den Fotoordner: Synology Photos zeigt sonst alles weiter
         for x in pages + [f]:  # die erste Seite zuletzt: Sie weiss nach einem Abbruch, was noch fehlt
-            d.move(x["id"], box)
+            self.stow(x, box, root)
             self.store.q("DELETE FROM files WHERE id=?", x["id"])
             self.gone.add(x["id"])
         if done:  # nach einer Unterbrechung: das Dokument ist laengst eigenstaendig
@@ -977,6 +980,48 @@ class Engine:
         data.clear()
         data.update(new)
         return True
+
+    def stow(self, x, box, root):
+        """Legt ein Original ins Backup des Ziels. Laesst Drive das nicht zu, bleibt es im Backup des eigenen Root-Ordners."""
+        d = self.drive()
+        try:
+            d.move(x["id"], box)
+        except DriveError as e:
+            if e.login or e.down or box.startswith(root + "/"):
+                raise
+            if not d._wait(x["parent"], x["id"], timeout=0):  # ist weg, beim Wechsel zwischen Ablagen mit neuer Nummer
+                if d.find(box, x["name"]):
+                    return
+                raise
+            d.move(x["id"], d.ensure_folder(root, BACKUP + "/" + time.strftime("%Y-%m")))
+            self.store.log("%s ließ sich nicht nach %s verschieben (%s), das Original liegt im Backup von %s" % (x["name"], box, e, root), "warnung")
+
+    def clear_photo_backup(self, conf, target):
+        """Frueher lagen die Originale im Fotoordner und damit weiter in Synology Photos. Der ganze Ordner zieht einmal um."""
+        root, d = conf["path"], self.drive()
+        if (root, target) in self.cleared:
+            return
+        with self.lock:
+            old = d.find(root, BACKUP)
+            self.cleared.add((root, target))
+            if not old or not is_dir(old):
+                return
+            fid = str(old.get("file_id") or old.get("id") or "")
+            try:
+                box = d.ensure_folder(target, BACKUP)
+                d.move(fid, box)
+                name = self.free_name(box, "Aus " + root.split("/")[-1])
+                d.rename(box, fid, name)
+            except DriveError as e:
+                if e.login or e.down:
+                    self.cleared.discard((root, target))
+                    raise
+                self.store.log("Das Backup in %s ließ sich nicht nach %s verschieben: %s" % (root, target, e), "warnung")
+                return
+            self.store.log("Backup aus %s nach %s/%s verschoben, damit Synology Photos die Originale nicht mehr zeigt" % (root, box, name))
+            stamp = os.path.join(self.var, "last_backup")
+            if os.path.exists(stamp):  # die Datenbanksicherung lag vielleicht mit darin: gleich eine neue anlegen
+                os.remove(stamp)
 
     def force_document(self, fid):
         """Der Nutzer sagt: Das Foto ist doch ein Dokument."""
@@ -1452,7 +1497,8 @@ class Engine:
     def selftest(self, root):
         """Spielt alle Drive-Aufrufe mit einer eigenen Testdatei durch, ohne Haiku."""
         steps, d = [], self.drive()
-        name, box = "KI-Selbsttest.txt", root + "/" + BACKUP
+        base = self.target(next(r for r in self.cfg["roots"] if r["path"] == root)) or root  # im Fotoordner kein Backup anlegen
+        name, box = "KI-Selbsttest.txt", base + "/" + BACKUP
 
         def step(title, fn):
             try:
@@ -1471,7 +1517,7 @@ class Engine:
             self.probe = [self.key(box, ""), time.time(), None]
             try:
                 step("Ordner lesen", lambda: d.list(root))
-                step("Ordner anlegen", lambda: d.ensure_folder(root, BACKUP + "/Selbsttest"))
+                step("Ordner anlegen", lambda: d.ensure_folder(base, BACKUP + "/Selbsttest"))
                 self.probe = [self.key(box, ""), time.time(), None]
                 step("Datei hochladen", lambda: d.upload(box, name, b"Test 1", "autorename"))
                 item = step("Datei finden", lambda: d.find(box, name) or check(False, "Datei nicht gefunden"))
