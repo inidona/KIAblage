@@ -211,7 +211,7 @@ flowchart LR
     end
 ```
 
-Die Originale liegen im `_Backup` des Ziels, weil Synology Photos sonst jedes abfotografierte Dokument weiter zeigt. Ein älteres `_Backup` im Fotoordner zieht einmalig nach `_Backup/Aus …` um. Lehnt Drive das Verschieben ab, bleibt das Original im `_Backup` des Fotoordners, und es steht im Protokoll.
+Die Originale liegen im `_Backup` des Ziels, weil Synology Photos sonst jedes abfotografierte Dokument weiter zeigt. Ein älteres `_Backup` im Fotoordner zieht einmalig nach `_Backup/Aus …` um. Bleibt dabei der alte Name stehen (`_Backup/_Backup`), benennt die App ihn später um. Lehnt Drive das Verschieben ab, bleibt das Original im `_Backup` des Fotoordners, und es steht im Protokoll.
 
 Ob das auch für neue Dateien in Unterordnern gilt, regelt pro Root-Ordner der Schalter „Auch neue Dateien in Unterordnern einsortieren“ (`recursive`). Wählt man ein anderes Ziel, geht er von selbst an, beim gleichen Ordner ist er aus. Ist er dort an, holt die App ein lesbares Dokument zuerst in den Root-Ordner und sortiert es dann normal ein. `_Inbox` und `JJJJ/Steuer` sind ausgenommen. Was beim Hinzufügen schon in Unterordnern lag, bleibt liegen, bis der Benutzer „Ältere Dateien einsortieren“ wählt (`adopt`). „Rückgängig“ legt das Dokument in den Zielordner, nicht zurück zu den Fotos.
 

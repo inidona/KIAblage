@@ -459,6 +459,19 @@ class T(unittest.TestCase):
         d.move = no; self.w.add(F + "/a.jpg", self.picture("beleg")); self.e.sweep(); self.e.sweep()  # Drive lehnt den Wechsel ab: Original bleibt erhalten
         self.assertIn(m + "a.jpg", inside()); self.assertEqual(len(log("ließ sich nicht nach")), 1); self.assertEqual(len([x for x in self.paths() if x.startswith("2026/Rechnungen/")]), 1)
 
+    def test_no_backup_inside_backup(self):
+        F = "/mydrive/Fotos"; two = [dict(path=R, new_folders=True), dict(path=F, target=R)]; self.w.add(R + "/_Backup/_Backup/2026-11/alt.jpg", b"alt"); self.w.add(F)
+        nested = lambda: [k for k in self.w.tree() if "_Backup/_Backup" in k]; self.cfg.update(roots=two); self.e.sweep()
+        self.assertFalse(nested()); self.assertIn("_Backup/Aus Fotos/2026-11/alt.jpg", self.paths())  # bestehender Fall
+        d, mv, rn = self.e.drive(), self.e.drive().move, self.e.drive().rename
+        def late(fid, dest):  # kommt an, Drive meldet es aber nicht rechtzeitig
+            mv(fid, dest); raise DriveError("kam nicht an")
+        d.move = late; self.w.add(F + "/_Backup/2026-12/neu.jpg", b"neu"); self.e.cleared.clear(); self.e.sweep(); d.move = mv
+        self.assertFalse(nested()); self.assertEqual(len([x for x in self.paths() if x.endswith("2026-12/neu.jpg") and x.startswith("_Backup/Aus Fotos")]), 1)
+        def no(*a): raise DriveError("geht gerade nicht")
+        d.rename = no; self.w.add(F + "/_Backup/2026-10/drei.jpg", b"drei"); self.e.cleared.clear(); self.e.sweep(); self.assertTrue(nested()); d.rename = rn
+        self.e.nested.clear(); self.e.sweep(); self.assertFalse(nested()); self.assertEqual(len([x for x in self.paths() if x.startswith("_Backup/") and x.endswith(".jpg")]), 3)  # nichts verloren
+
     def test_subfolders_switch(self):
         i = dict(provider="Muster", subject="Strom", title="Rechnung"); put = lambda p, **k: self.w.add(p, json.dumps(dict(i, **k)).encode())
         self.w.add(R + "/Eigenes/alt.txt", b"{}"); self.cfg.update(roots=[dict(path=R, new_folders=True, recursive=True)]); self.e.sweep()

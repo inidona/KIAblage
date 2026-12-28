@@ -220,6 +220,7 @@ class Engine:
         self.again = []
         self.first_seen, self.arrival, self.sorted_images = {}, {}, {}
         self.gone, self.plain_photos = set(), 0
+        self.nested = {}  # Root-Ordner -> wann wieder nach _Backup/_Backup sehen
         self.cleared = set()  # Fotoordner, deren altes Backup schon umgezogen ist
         self.tell, self.skipped = False, 0
         self.missing, self.looked = {}, 0.0
@@ -461,6 +462,8 @@ class Engine:
                 continue
             if source:
                 self.clear_photo_backup(conf, source)
+            else:
+                self.unnest(root)
             with self.lock:
                 epoch = self.epoch
                 files, dirs = self.walk(root)
@@ -1029,9 +1032,14 @@ class Engine:
             fid = str(old.get("file_id") or old.get("id") or "")
             try:
                 box = d.ensure_folder(target, BACKUP)
-                d.move(fid, box)
+                try:
+                    d.move(fid, box)
+                except DriveError as e:  # zu spaet gemeldet oder mit neuer Nummer angekommen?
+                    if e.login or e.down or d.find(root, BACKUP) or not d.find(box, BACKUP):
+                        raise
                 name = self.free_name(box, "Aus " + root.split("/")[-1])
-                d.rename(box, fid, name)
+                self.nested.pop(target, None)  # scheitert das Umbenennen, holt unnest() es nach
+                d.rename(box, item_id(d.find(box, BACKUP) or old), name)
             except DriveError as e:
                 if e.login or e.down:
                     self.cleared.discard((root, target))
@@ -1042,6 +1050,28 @@ class Engine:
             stamp = os.path.join(self.var, "last_backup")
             if os.path.exists(stamp):  # die Datenbanksicherung lag vielleicht mit darin: gleich eine neue anlegen
                 os.remove(stamp)
+
+    def unnest(self, root):
+        """Ein umgezogenes Backup, dessen Umbenennen gescheitert ist, heisst noch _Backup/_Backup."""
+        if time.time() < self.nested.get(root, 0):
+            return
+        d = self.drive()
+        with self.lock:
+            self.nested[root] = time.time() + 3600
+            try:
+                box = d.find(root, BACKUP) and root + "/" + BACKUP
+                inner = box and d.find(box, BACKUP)
+                if not inner or not is_dir(inner):
+                    return
+                names = {r["path"].split("/")[-1] for r in self.cfg["roots"] if self.target(r) == root}
+                name = self.free_name(box, "Aus " + (names.pop() if len(names) == 1 else "Fotos"))
+                d.rename(box, item_id(inner), name)
+                self.store.log("%s/%s heißt jetzt %s" % (box, BACKUP, name))
+            except DriveError as e:
+                if e.login or e.down:
+                    self.nested.pop(root, None)
+                    raise
+                self.store.log("Das doppelte %s in %s ließ sich nicht umbenennen, nächster Versuch in einer Stunde: %s" % (BACKUP, root, e), "warnung")
 
     def force_document(self, fid):
         """Der Nutzer sagt: Das Foto ist doch ein Dokument."""
