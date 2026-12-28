@@ -6,7 +6,7 @@ Natives Synology-Paket (DSM 7, `x86_64`, ohne Docker), das Dokumente in Synology
 - Antworten, Oberfläche, Protokolltexte und Commits auf Deutsch.
 - Immer über Pull Requests entwickeln, nie direkt auf `main` pushen: eigener Branch, Pull Request als Entwurf. Gemergt wird erst, wenn der Benutzer es sagt. Vor jedem Push müssen die Tests durchlaufen.
 - Testversionen (`.spk`) direkt im Chat bereitstellen, nicht über Release oder Paketquelle. Jede bekommt eine höhere Nummer als die vorige, sonst erkennt DSM sie nicht als Update.
-- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.11-0042` → `0.7.12-0043`). Ein Merge auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release und erneuert danach die Paketquelle auf GitHub Pages (`tools/paketquelle.py`). Jede neue Version geht damit an alle, die die Quelle eingetragen haben.
+- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.12-0043` → `0.7.13-0044`). Ein Merge auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release und erneuert danach die Paketquelle auf GitHub Pages (`tools/paketquelle.py`). Jede neue Version geht damit an alle, die die Quelle eingetragen haben.
 - Keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten ins Repo. In Tests nur Erfundenes.
 - Die Anleitung für Benutzer steht in `README.md`, ohne Versionsnummer. Ändert sich die Bedienung, dort mitpflegen, Bilder in `docs/bilder` nur mit erfundenen Daten.
 - Klar sagen, was nur im Nachbau und was auf einer echten NAS geprüft ist.
@@ -23,7 +23,7 @@ pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8
 Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpflegen.
 
 - `src/ki_ablage/engine.py`: Ablauf pro Dokument, Ordnerwahl, Lernen, Rückgängig, Steuerkopien
-- `drive.py`: Drive über die offizielle API (`/api/SynologyDrive/default/v3` bis `v1`, eigener Login), ersatzweise interne Aufrufe; `official()` übersetzt, die Tests laufen mit beiden · `haiku.py`: Anfragen an Haiku · `doctext.py`: PDF, Office, Textebene · `photo.py`: Foto oder Dokument
+- `drive.py`: Drive über die offizielle API (`/api/SynologyDrive/default/v3` bis `v1`, eigener Login), ersatzweise interne Aufrufe; `official()` übersetzt, die Tests laufen mit beiden · `haiku.py`: Anfragen an Haiku · `doctext.py`: PDF, Office, Textebene · `photo.py`: Foto oder Dokument · `search.py`: Suche nach Wörtern und Sinn, eigene Datei `suche.db`
 - `store.py`: Einstellungen und SQLite · `vault.py`: verschlüsselte Zugangsdaten · `watch.py`: inotify · `tree.py`: gemerkte Dateilisten · `hub.py`: ein getrennter Bereich pro Benutzer
 - `web.py`: Befehle der Oberfläche über den Unix-Socket `var/app.sock` · `ui.html`: die Seite
 - `spk/ui/index.cgi`: Brücke zwischen DSM und Socket · `spk/ui/kiablage.js` und `config`: DSM-Fenster
@@ -49,4 +49,5 @@ Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpfleg
 - `recursive` pro Root-Ordner: neue Dateien in Unterordnern mit einsortieren. Vorgabe: an bei anderem Ziel, sonst aus. „Bestand“ bleibt liegen, bis der Benutzer „Ältere Dateien einsortieren“ wählt. „Jetzt prüfen“ schreibt immer ins Protokoll, was warum liegen bleibt.
 - Zurück in den Root-Ordner heißt neu einsortieren, außer nach „Rückgängig“. In einen anderen Ordner heißt lernen.
 - Zugriff: Benutzer in der App anhaken, wahlweise eine vorhandene DSM-Gruppe. Nicht über die Anwendungsberechtigungen: Deren Regeln dürfen nur Administratoren lesen.
-- Für später: Ordner aus Synology Photos, Fragen an die Dokumente im Chat mit Vektorsuche.
+- Suche rechnet nur lokal, ohne Haiku und ohne zweiten Anbieter. Ausgenommene Ordner und Inhalte mit Passwörtern kommen nicht in den Index. Modell neu erzeugen: `tools/suchmodell.py`.
+- Für später: Ordner aus Synology Photos, Antworten auf Fragen aus den gefundenen Textstellen.

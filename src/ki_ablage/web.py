@@ -8,6 +8,7 @@ import os
 import socketserver
 import threading
 
+from . import search
 from .drive import Drive, DriveError, find_dsm, is_dir
 from .engine import layout
 from .haiku import Haiku, HaikuBad, HaikuPause
@@ -54,11 +55,21 @@ class App:
         counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM files WHERE root IN (%s) GROUP BY status" % known, *paths)}
         admin = is_admin(user)
         return dict(config=dict(roots=[dict(r, layout=layout(r)) for r in c["roots"]], exclude=c["exclude"], budget=c["budget"], rename=c["rename"],
-                                text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"], crop=c["crop"], merge=c["merge"], guard=c["guard"],
+                                text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"], crop=c["crop"], merge=c["merge"], guard=c["guard"], search=c["search"],
                                 has_password=bool(c["password"]), has_key=bool(c["api_key"])),
                     user=user, admin=dict(everyone=g["everyone"], users=g["users"], group=g["group"]) if admin else None,
                     state=e.state, watch=e.watch_ok, cost=s.cost(), files=files, total=total, recent=recent, counts=counts,
-                    log=logs, log_total=log_total)
+                    log=logs, log_total=log_total,
+                    search=dict(read=e.index.count(), open=len(e.unread), why=e.deaf_search or ("" if search.ready() else "Die Suche läuft auf dieser NAS nicht, weil Bibliotheken fehlen.")))
+
+    def search(self, e, user, b):
+        if not e.cfg["search"]:
+            raise ValueError("Die Suche ist unter Einstellungen ausgeschaltet.")
+        if not search.ready():
+            raise ValueError("Die Suche läuft auf dieser NAS nicht, weil Bibliotheken fehlen.")
+        hits = e.find(str(b.get("q") or "")[:300])
+        search.release_later()
+        return dict(hits=hits)
 
     def people(self, e, user, b):
         if not is_admin(user):
@@ -116,7 +127,7 @@ class App:
         interval = int(b.get("interval", 5))
         if interval not in (5, 15, 60, 360, 1440):
             raise ValueError("Ungültiger Prüfabstand.")
-        new = dict(interval=interval, photos=bool(b.get("photos", True)), crop=bool(b.get("crop", True)), merge=bool(b.get("merge", True)), guard=bool(b.get("guard", True)), roots=roots, exclude=[str(x).strip() for x in b["exclude"] if str(x).strip()], budget=budget,
+        new = dict(interval=interval, photos=bool(b.get("photos", True)), crop=bool(b.get("crop", True)), merge=bool(b.get("merge", True)), guard=bool(b.get("guard", True)), search=bool(b.get("search", True)), roots=roots, exclude=[str(x).strip() for x in b["exclude"] if str(x).strip()], budget=budget,
                    rename=bool(b["rename"]), text_layer=bool(b["text_layer"]), db_backup=bool(b["db_backup"]),
                    active=bool(b["active"]))
         if b.get("api_key"):
@@ -132,6 +143,9 @@ class App:
                     raise ValueError("Diesen Teamordner verwaltet schon ein anderer Benutzer: " + r["path"])
             again = new["photos"] and not e.cfg["photos"]
             e.cfg.update(**new)
+        if not new["search"]:
+            e.unread = []
+            e.index.clear()
         if again:
             e.recheck_photos()
         threading.Thread(target=e.forget_roots, daemon=True).start()  # wartet, bis das laufende Dokument fertig ist
@@ -197,7 +211,7 @@ class App:
 
 
 COMMANDS = {"state", "access", "people", "password", "forget", "save", "testkey", "browse", "undo", "redo", "isdoc", "allow",
-            "redoall", "selftest", "scan", "adopt", "look", "restore"}
+            "redoall", "selftest", "scan", "adopt", "look", "restore", "search"}
 
 
 def answer(app, msg):
