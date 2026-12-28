@@ -3,6 +3,9 @@
 Voraussetzung: NAS mit Intel- oder AMD-Prozessor (64 Bit), DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst. Auf Modellen mit ARM-Prozessor lässt sich das Paket nicht installieren.
 
 ## Installieren oder aktualisieren
+**Über die Paketquelle:** Paketzentrum → „Einstellungen“ → „Paketquellen“ → „Hinzufügen“, Name `KI-Ablage`, Adresse `https://inidona.github.io/KIAblage/index.json`. Danach steht KI-Ablage unter „Community“, neue Versionen erscheinen als Update. DSM warnt vor einem Paket von Dritten, weil es nicht von Synology signiert ist. Weiter bei Schritt 2.
+
+**Von Hand:**
 1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.10-0041.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator unter „Berechtigungen“ die Benutzer anhaken, die die App benutzen dürfen, und speichern. Administratoren dürfen immer. Wer eine DSM-Gruppe oder Domänenbenutzer hat, trägt sie dort unter „Domänenbenutzer oder DSM-Gruppe“ ein.

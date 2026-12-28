@@ -229,6 +229,8 @@ flowchart LR
     S -->|HTTPS| AN[Anthropic API]
     M[Mac, Windows, Handy] <-->|Synchronisation| DR
     G[GitHub Actions] -->|Release .spk| B
+    G -->|index.json| Q[Paketquelle auf GitHub Pages]
+    Q -->|Updates im Paketzentrum| B
 ```
 
 ## 8. Übergreifende Konzepte

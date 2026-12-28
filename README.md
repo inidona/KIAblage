@@ -10,7 +10,7 @@ Natives Synology-Paket (DSM 7, ohne Docker), das Dokumente in Synology Drive mit
 - **Scans** werden durchsuchbar, das Original liegt in `_Backup`
 - **Mehrere Benutzer** im DSM-Fenster, jeder mit eigenem API-Key und Budget
 
-Installation und Einrichtung: [ANLEITUNG.md](ANLEITUNG.md). Aufbau und Ablauf mit Diagrammen: [docs/arc42.md](docs/arc42.md). Das fertige Paket (`.spk`) steht unter „Releases“, Zwischenstände unter „Actions“ beim jeweiligen Lauf.
+Installation und Einrichtung: [ANLEITUNG.md](ANLEITUNG.md). Aufbau und Ablauf mit Diagrammen: [docs/arc42.md](docs/arc42.md). Paketquelle für das Paketzentrum: `https://inidona.github.io/KIAblage/index.json`. Das fertige Paket (`.spk`) steht unter „Releases“, Zwischenstände unter „Actions“ beim jeweiligen Lauf.
 
 > Die App nutzt die offizielle API von Synology Drive (Office Suite API). Fehlt sie, etwa bei älteren Versionen, nutzt sie interne Aufrufe von Drive, die ein Update stören kann. Erst mit Kopien testen.
 

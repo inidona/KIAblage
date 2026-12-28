@@ -56,3 +56,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/release.py dist/*.spk ANLEITUNG.md
+
+  source:
+    # Paketquelle fuer das Paketzentrum auf GitHub Pages. Solange Pages im Repo aus ist, passiert nichts.
+    if: github.repository == 'inidona/KIAblage' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: release
+    runs-on: ubuntu
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v7
+      - name: Ist GitHub Pages eingeschaltet?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          [ "$code" != 404 ] || echo "::notice::GitHub Pages ist aus. Einschalten unter Settings > Pages > Source: GitHub Actions, danach diesen Lauf wiederholen."
+      - name: Paketquelle bauen
+        if: steps.pages.outputs.code != '404'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: rm -rf quelle && python3 tools/source.py quelle
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.pages.outputs.code != '404'
+        with:
+          path: quelle
+      - uses: actions/deploy-pages@v5
+        if: steps.pages.outputs.code != '404'
