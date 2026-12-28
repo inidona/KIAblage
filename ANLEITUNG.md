@@ -1,9 +1,9 @@
-# KI-Ablage 0.7.7 – Installation und Probe
+# KI-Ablage 0.7.8 – Installation und Probe
 
 Voraussetzung: NAS mit Intel- oder AMD-Prozessor (64 Bit), DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst. Auf Modellen mit ARM-Prozessor lässt sich das Paket nicht installieren.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.7-0038.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.8-0039.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator unter „Berechtigungen“ die Benutzer anhaken, die die App benutzen dürfen, und speichern. Administratoren dürfen immer. Wer eine DSM-Gruppe oder Domänenbenutzer hat, trägt sie dort unter „Domänenbenutzer oder DSM-Gruppe“ ein.
 
@@ -50,7 +50,7 @@ Ränder um das Blatt schneidet die App weg und zieht es gerade. Erkennt sie das 
 
 **Ausnahmen:** Pro Root-Ordner kannst du Unterordner ausnehmen, dazu gibt es Ausnahmen für alle Ordner. Aus beiden geht nichts an Haiku.
 
-**Passwörter und API-Keys:** Vor dem Senden sucht die App auf der NAS nach Passwörtern, PINs, API-Keys und privaten Schlüsseln. Treffer gehen nicht an Haiku, sondern mit Hinweis nach `_Inbox`. Bei einem Fehlalarm das Dokument markieren und „Trotzdem an Haiku senden“ wählen. Geprüft werden PDFs mit Text, Office- und Textdateien, nicht Fotos und Scans. Feste Muster finden nicht alles: Wirklich Geheimes gehört in einen ausgenommenen Ordner. Abschaltbar unter „Einstellungen“.
+**Passwörter und API-Keys:** Vor dem Senden sucht die App auf der NAS nach Passwörtern, PINs, API-Keys, Wiederherstellungscodes und privaten Schlüsseln. Treffer gehen nicht an Haiku, sondern mit Hinweis nach `_Inbox`. Bei einem Fehlalarm das Dokument markieren und „Trotzdem an Haiku senden“ wählen. Geprüft werden PDFs mit Text, Office- und Textdateien, nicht Fotos und Scans. Feste Muster finden nicht alles: Wirklich Geheimes gehört in einen ausgenommenen Ordner. Abschaltbar unter „Einstellungen“.
 
 **Es passiert nichts?** „Jetzt prüfen“ klicken und ins Protokoll schauen. Dort steht pro Root-Ordner, wie viele Dateien gefunden wurden, wie viele neu sind und warum der Rest liegen bleibt.
 

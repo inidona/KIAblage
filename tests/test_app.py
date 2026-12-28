@@ -133,6 +133,22 @@ class T(unittest.TestCase):
         a, b = [json.dumps(x, ensure_ascii=False) for x in self.w.haiku[-2:]]
         self.assertIn("Branche des Anbieters", a); self.assertIn("Name und Branche des Anbieters", b); self.assertIn("waehle 'mittel'", b)
 
+    def test_same_provider_decides_when_in_doubt(self):
+        self.cfg.update(roots=[dict(path=R, new_folders=True, layout="thema")]); add = lambda n, s="unklar", **k: self.w.add(R + "/%s.txt" % n, doc(provider="Muster Leben AG", subject=s, doc_type="Brief", title=n, date="2027-02-03", **k))
+        self.w.add(R + "/2026/Versicherung/Briefe/Muster Leben AG Stand 2026-05-04.txt", b"{}"); self.w.add(R + "/2026/Steuer/Muster Leben AG Beitrag.txt", b"{}"); self.w.add(R + "/2026/Haus/Briefe"); self.e.sweep()
+        i = add("a"); self.e.sweep(); self.assertIn("2027/Versicherung/Briefe/Muster Leben AG a 2027-02-03.txt", self.paths()); self.assertIn("dieses Anbieters", self.st.get(i)["note"])
+        self.w.add(R + "/2026/Haus/Briefe/Muster Leben AG x.txt", b"{}"); add("b"); self.e.sweep(); self.assertIn("_Inbox/b.txt", self.paths())  # zwei Themen: fragen
+
+    def test_recovery_codes_stay_local(self):
+        from ki_ablage import guard; t = guard.in_text
+        code = lambda n, k: "\n".join(("%x" % (7 ** (40 + i)))[3:3 + k] for i in range(n))  # erfundene Codes
+        self.assertIn("Wiederherstellungscodes", t(code(10, 16))); self.assertIn("Wiederherstellungscodes", t("Ihre Wiederherstellungscodes\nab12c-de34f gh56i-jk78l mn90o-pq12r"))
+        self.assertIn("Wiederherstellungscodes", t("Backup codes\n1234 5678\n2345 6789\n3456 7890"))
+        for x in ("Wiederherstellungscodes Muster.txt", "Muster eG Wiederherstellungscodes Zwei-Faktor.pdf", "recovery-codes.txt", "github_recovery_codes.txt", "Backup Codes.pdf"): self.assertTrue(guard.in_name(x), x)
+        for x in ("Datensicherung Rechnung.pdf", "Backup NAS Angebot.pdf", "Ersatzteile.pdf", "Notfallkontakt.pdf"): self.assertIsNone(guard.in_name(x), x)
+        for x in ("Rechnung 12345678 vom 2026-05-04\nKunde 87654321\nIBAN DE00 1234 5678 9012 3456 00", "Bitte notieren Sie den Wiederherstellungscode bei der Einrichtung.", "\n".join("2026-05-%02d" % n for n in range(1, 9)), "\n".join("100200%02d" % n for n in range(9))): self.assertIsNone(t(x), x)
+        n = len(self.w.haiku); self.w.add(R + "/codes.txt", code(10, 16).encode()); self.w.add(R + "/Wiederherstellungscodes X.txt", b"x"); self.e.sweep(); self.assertEqual(len(self.w.haiku), n); self.assertEqual({x for x in self.paths() if "." in x}, {"_Inbox/codes.txt", "_Inbox/Wiederherstellungscodes X.txt"})
+
     def test_missing_folder_is_no_doubt(self):
         self.cfg.update(roots=[dict(path=R, new_folders=True, layout="thema")]); add = lambda n, s: self.w.add(R + "/%s.txt" % n, doc(provider="Muster " + n, subject=s, doc_type="Brief", title="Stand"))
         add("a", "zaghaft"); add("b", "zaghaft exotisch"); self.e.sweep(); p = self.paths()

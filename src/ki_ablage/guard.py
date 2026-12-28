@@ -17,7 +17,11 @@ LABELED = re.compile(r"(?<![\w-])(?:%s)[ \t]*[:=][ \t]*\n?[ \t]*(\S+)([^\n]*)" %
 PIN = re.compile(r"(?<![\w-])(?:%s)[ \t]*[:=][ \t]*\n?[ \t]*\d{4,10}(?![\d.,/-]*\d)" % PINS, re.I)
 ALONE = re.compile(r"^[ \t]*(?:%s)[ \t]*\n[ \t]*(\S+)[ \t]*$" % WORDS, re.I | re.M)
 CELL = re.compile(r"^\s*[\"']?(?:%s)[\"']?\s*$" % WORDS, re.I)
-NAME = re.compile(r"passw(ort|örter|oerter|ord)|kennw(ort|örter)|zugangsdaten|api[-_ ]?keys?\b|private[-_ ]?key", re.I)
+RECOVERY = (r"(?:wiederherstellungs|rettungs|ersatz|notfall|backup|recovery|sicherungs)[-_ ]?(?:codes?|schlüssel|keys?)(?![a-zäöüß])"
+            r"|(?:2fa|zwei-?faktor|two-?factor)[-_ ]?(?:codes?|backup)")
+RECOVERY_TEXT = re.compile(r"(?<![a-zäöüß])(?:%s)" % RECOVERY, re.I)
+CODE = re.compile(r"(?<![\w-])(?=[a-z0-9-]*\d)(?:[a-z0-9]{8,64}|[a-z0-9]{4,8}(?:-[a-z0-9]{4,8}){1,7})(?![\w-])|(?<![\d ])\d{4} \d{4}(?![ \d])", re.I)
+NAME = re.compile(RECOVERY + r"|passw(ort|örter|oerter|ord)|kennw(ort|örter)|zugangsdaten|api[-_ ]?keys?\b|private[-_ ]?key", re.I)
 
 
 def _secret(value):
@@ -26,6 +30,14 @@ def _secret(value):
     if len(v) < 4 or len(set(v)) < 3 or re.match(r"(https?://|www\.)", v, re.I):
         return False
     return bool(re.search(r"\d", v) or re.search(r"[^\w\s/-]", v) or re.search(r"[a-zäöü][A-ZÄÖÜ]", v))
+
+
+def _code_list(text):
+    """Mindestens fuenf Zeilen, die jeweils nur aus einem gleich langen Zufallscode bestehen, auch ohne Ueberschrift."""
+    rows = [l.strip() for l in text.split("\n")]
+    rows = {l for l in rows if CODE.fullmatch(l) and len(l) >= 10 and re.search(r"[a-z]", l, re.I)}
+    sizes = [len(l) for l in rows]
+    return any(sizes.count(n) >= 5 for n in set(sizes))
 
 
 def in_name(name):
@@ -48,6 +60,9 @@ def in_text(text, ext=""):
         return MARK + "ein Passwort oder einen Schlüssel"
     if PIN.search(text):
         return MARK + "eine PIN oder PUK"
+    codes = [c for c in CODE.findall(text) if not re.match(r"\d{4}-\d\d-\d\d$", c)]
+    if len(set(codes)) >= 3 and RECOVERY_TEXT.search(text) or _code_list(text):
+        return MARK + "Wiederherstellungscodes"
     lines = text.split("\n")
     cells = lines if ext == "xlsx" else re.split(r"[;,\t]", next((l for l in lines if l.strip()), "")) if ext == "csv" else ()
     if any(CELL.match(c) for c in cells):  # Tabelle mit einer Spalte fuer Passwoerter

@@ -1256,6 +1256,10 @@ class Engine:
                 if not folder:
                     reason = "Ordner der Arztpraxis"
                 folder = own
+            if not folder:
+                same = self.same_provider(conf, facts, examples, files)
+                if same and (same.casefold() in existing or conf.get("new_folders")):
+                    folder, reason = same, "Dort liegen schon Dokumente dieses Anbieters"
             if not folder and not n and not conf.get("new_folders"):
                 reason = (reason or "Kein Ordner passt") + " · „Fehlende Themenordner anlegen“ ist aus"
             if not folder:
@@ -1290,6 +1294,19 @@ class Engine:
             if stem:
                 name = stem + (data.get("ext") or os.path.splitext(f["name"])[1].lower())
         return dict(folder=folder, name=name, labels=labels, reason=reason)
+
+    def same_provider(self, conf, facts, examples, files):
+        """Thema, unter dem alle bisherigen Dokumente dieses Anbieters liegen. None, wenn es keins oder mehrere gibt."""
+        who, root = norm(facts.get("provider")), conf["path"]
+        if len(who) < 5:
+            return None
+        found = {e["folder"] for e in examples if norm(e["facts"].get("provider")) == who}
+        for x in files:  # auch ohne Gelerntes: Die App stellt den Anbieter an den Anfang des Dateinamens
+            rel = x["parent"][len(root) + 1:]
+            if rel and rel != INBOX and not in_tax_folder(conf, rel) and norm(x["name"]).startswith(who):
+                found.add(topic(conf, rel))
+        found.discard("")
+        return found.pop() if len(found) == 1 else None
 
     def doctor_folder(self, conf, facts, existing):
         """Ordner des Arztes oder der Praxis: der vorhandene, sonst ein neuer, wenn neue Ordner erlaubt sind."""
