@@ -1,9 +1,9 @@
-# KI-Ablage 0.7.2 – Installation und Probe
+# KI-Ablage 0.7.3 – Installation und Probe
 
 Voraussetzung: NAS mit Intel- oder AMD-Prozessor (64 Bit), DSM 7, Synology Drive Server, aktivierter Benutzer-Home-Dienst. Auf Modellen mit ARM-Prozessor lässt sich das Paket nicht installieren.
 
 ## Installieren oder aktualisieren
-1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.2-0033.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
+1. Paketzentrum → „Manuelle Installation“ → `KIAblage-0.7.3-0034.spk`. Eine ältere Version wird aktualisiert, Einstellungen und Gelerntes bleiben erhalten.
 2. DSM im Browser neu laden und „KI-Ablage“ im Hauptmenü öffnen. Eine eigene Anmeldung gibt es nicht mehr.
 3. Als Administrator unter „Berechtigungen“ die Benutzer anhaken, die die App benutzen dürfen, und speichern. Administratoren dürfen immer. Wer eine DSM-Gruppe oder Domänenbenutzer hat, trägt sie dort unter „Domänenbenutzer oder DSM-Gruppe“ ein.
 
@@ -17,6 +17,8 @@ Voraussetzung: NAS mit Intel- oder AMD-Prozessor (64 Bit), DSM 7, Synology Drive
 Der Paketbenutzer `KIAblage` braucht Leserecht auf den Ordner. Der Selbsttest nennt den ersten Ordner, an dem es fehlt.
 - **Teamordner:** Systemsteuerung → Freigegebener Ordner → Bearbeiten → Berechtigungen → „Interner Systembenutzer“ → `KIAblage` auf „Nur Lesen“.
 - **Meine Ablage:** `KIAblage` unter Freigegebener Ordner → `homes` ebenso auf „Nur Lesen“ setzen. Die Ordner darunter erben das Recht normalerweise. Damit kann die App alle Benutzerordner lesen.
+
+**So schnell geht es:** Meist ist ein Dokument etwa eine Minute nach dem Ablegen einsortiert. Drive muss die Datei selbst erst bemerken, das kann länger dauern. Fotos warten 90 Sekunden auf weitere Seiten, gerade geänderte Office-Dateien 10 Minuten. Der Selbsttest misst, ob die Meldung ankommt. Im Protokoll steht je Dokument, nach wie vielen Sekunden Drive es kannte und wann es fertig war.
 
 Danach „Jetzt prüfen“ klicken. Ohne das Recht gilt der Abstand aus den Einstellungen. Dann muss die App jedes Mal alle Unterordner durchsehen. Mit dem Recht liest sie nur Ordner neu, in denen sich etwas geändert hat, und einmal am Tag zur Sicherheit alle. Gerade beim Fotoordner lohnt sich das.
 

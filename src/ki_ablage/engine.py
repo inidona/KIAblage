@@ -6,6 +6,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 
 from . import doctext, guard, photo, watch
 from .drive import Drive, DriveError, find_dsm, item_id, item_mtime
@@ -24,6 +25,10 @@ YEAR = re.compile(r"^(19|20)\d\d$")
 CLASSIFY_PAGES, OCR_PAGES, OCR_CHUNK, MAX_LABELS = 15, 60, 6, 60
 FAST, NIGHTLY = 60, 86400
 PHOTO_WAIT, BURST, PAGES = 90, 300, 12  # auf weitere Fotos warten, groesster Abstand und Seitenzahl eines Dokuments
+COLLECT, COLLECT_MAX = 5, 30  # nach einer Meldung kurz sammeln, bei Dauerbetrieb hoechstens so lange
+CLOSED = 20  # Ruhezeit einer Datei, deren Ende der Kernel gemeldet hat; sonst FAST
+PROBE = 10  # so lange wartet der Selbsttest auf die Meldung
+POLL, POLL_FOR = 10, 300  # gemeldete Datei fehlt noch in Drive: so oft und so lange nachsehen
 AGAIN = (60, 180, 600, 3600)  # Drive kennt neue Dateien oft erst nach der Sofortmeldung: noch einmal nachsehen
 
 
@@ -166,7 +171,9 @@ class Engine:
         self.cfg, self.store, self.var = cfg, store, var
         self.lock = threading.RLock()  # schuetzt alle Aenderungen in Drive
         self.wake = threading.Event()
-        self.dirty_at = 0.0
+        self.dirty_at = self.dirty_since = 0.0
+        self.heard, self.heard_lock = {}, threading.Lock()  # (Ordner, Name) -> [erste Meldung, letzte Meldung, in Drive gesehen]
+        self.probe, self.deaf = None, False  # Messung im Selbsttest; Meldungen kommen nachweislich nicht an
         self.state, self.pause_until, self.watch_ok = "Noch nicht eingerichtet", 0.0, False
         self._drive = self._watcher = None
         self._watch_key, self.tree = None, Tree()
@@ -203,16 +210,69 @@ class Engine:
     def changed_on_disk(self, folder):
         if folder is None:
             self.tree.lost()
-        for path, local in self._watch_key or ():
-            if folder and local and (folder + "/").startswith(local + "/"):
-                self.tree.touch(path + folder[len(local):])
+        else:
+            self.deaf = False
+        for path in self.drive_paths(folder):
+            self.tree.touch(path)
+            if self.probe and self.probe[2] is None and self.key(path, "") == self.probe[0]:
+                self.probe[2] = time.time()
         self.poke()
+
+    def drive_paths(self, folder):
+        return [path + folder[len(local):] for path, local in self._watch_key or ()
+                if folder and local and (folder + "/").startswith(local + "/")]
+
+    @staticmethod
+    def key(folder, name):
+        return unicodedata.normalize("NFC", folder).casefold(), unicodedata.normalize("NFC", name)
+
+    def file_on_disk(self, folder, name):
+        """Der Kernel meldet eine fertige Datei. Drive kennt sie oft erst spaeter."""
+        now = time.time()
+        for path in self.drive_paths(folder):
+            root = next(p for p, local in self._watch_key if local and (folder + "/").startswith(local + "/"))
+            if JUNK.search(name) or BACKUP in path.split("/") or self.hidden(root, path + "/" + name):
+                continue
+            with self.heard_lock:
+                if len(self.heard) > 5000:  # riesiger Kopiervorgang: die Messung ist dann verzichtbar
+                    self.heard.clear()
+                h = self.heard.setdefault(self.key(path, name), [now, now, None])
+                h[1] = now
+
+    def note_seen(self, path, items):
+        if self.heard:
+            with self.heard_lock:
+                for i in items:
+                    h = self.heard.get(self.key(path, i["name"]))
+                    if h and h[2] is None:
+                        h[2] = time.time()
+
+    def waiting_for_drive(self):
+        """Gemeldete Dateien, die Drive noch nicht kennt. Raeumt nebenbei Altes weg."""
+        now = time.time()
+        with self.heard_lock:
+            self.heard = {k: h for k, h in self.heard.items() if now - h[1] < 7200}
+            return sum(h[2] is None and now - h[1] < POLL_FOR for h in self.heard.values())
+
+    def due_at(self):
+        """Wann nach einer Meldung nachgesehen wird. Staendig neue Meldungen duerfen das nicht endlos verschieben."""
+        return max(min(self.dirty_at + COLLECT, (self.dirty_since or self.dirty_at) + COLLECT_MAX), self.pause_until)
+
+    def next_look(self, soon):
+        # Viele Ordner: seltener pruefen, um die NAS zu schonen. Die Arbeit an Dokumenten zaehlt nicht mit.
+        now = time.time()
+        gap = NIGHTLY if self.watch_ok else max(60 * self.cfg["interval"], 20 * self.walk_time)
+        self.again = [t for t in self.again if t > now]
+        if self.waiting_for_drive():
+            gap = min(gap, max(POLL, 5 * self.walk_time))
+        return min([now + gap, soon or 9e18] + self.again)
 
     def haiku(self):
         return Haiku(self.cfg["api_key"], self.store.add_cost)
 
     def poke(self):
         self.dirty_at = time.time()
+        self.dirty_since = self.dirty_since or self.dirty_at
         self.wake.set()
 
     def rescan(self, tell=False):
@@ -235,7 +295,7 @@ class Engine:
             self.wake.clear()
             now = time.time()
             if self.dirty_at:
-                due = max(self.dirty_at + 20, self.pause_until)  # kurz sammeln
+                due = self.due_at()
                 if now < due:
                     next_at = due
                     continue
@@ -243,7 +303,7 @@ class Engine:
                 continue
             if self.dirty_at:
                 self.again = [now + s for s in AGAIN]
-            self.dirty_at = 0
+            self.dirty_at = self.dirty_since = 0
             if not self.allowed():
                 self.state, next_at = "Für dieses Konto ist die KI-Ablage nicht freigegeben.", now + 600
                 continue
@@ -258,14 +318,11 @@ class Engine:
                 self.watch_folders()
                 self.state, self.walk_time = "Arbeitet", 0.0
                 soon = self.sweep()
-                # Viele Ordner: seltener pruefen, um die NAS zu schonen. Die Arbeit an Dokumenten zaehlt nicht mit.
-                gap = NIGHTLY if self.watch_ok else max(60 * self.cfg["interval"], 20 * self.walk_time)
                 self.backup_db()
                 if self.state_error:
                     self.store.log("Drive ist wieder erreichbar, es geht weiter")
                     self.state_error = None
-                self.again = [t for t in self.again if t > time.time()]
-                next_at = min([time.time() + gap, soon or 9e18] + self.again)
+                next_at = self.next_look(soon)
                 self.state = "Bereit, nächste Prüfung um " + time.strftime("%H:%M", time.localtime(next_at))
             except HaikuPause as e:
                 self.state = str(e)
@@ -299,14 +356,14 @@ class Engine:
         key = tuple((path, local) for path, (local, _) in found.items())
         w = self._watcher
         if key == self._watch_key and w and w.is_alive() and (w.ok or not asked and time.time() - w.began < 3600):
-            self.watch_ok = w.ok
+            self.watch_ok = w.ok and not self.deaf
             return
         if w:
             w.stop()
         self._watch_key, self.tree.complete_at = key, 0
-        self._watcher = w = watch.Watcher([local for _, local in key], self.changed_on_disk)
+        self._watcher = w = watch.Watcher([local for _, local in key], self.changed_on_disk, self.file_on_disk)
         w.start()
-        self.watch_ok = w.ok
+        self.watch_ok = w.ok and not self.deaf
         why = next(("Leserecht fehlt auf %s" % blocked for _, blocked in found.values() if blocked), w.why)
         text = "Sofortmeldung aktiv" if w.ok else "Keine Sofortmeldung möglich (%s), prüfe die Root-Ordner alle %d Minuten" % (
             why or "das System unterstützt sie nicht", self.cfg["interval"])
@@ -330,7 +387,9 @@ class Engine:
         self.skipped = 0
         while todo:
             path, depth = todo.pop()
-            for i in self.tree.list(self.drive(), path, self.watch_ok):
+            items = self.tree.list(self.drive(), path, self.watch_ok)
+            self.note_seen(path, items)
+            for i in items:
                 name = i["name"]
                 full = path + "/" + name
                 if self.hidden(root, full):
@@ -559,7 +618,8 @@ class Engine:
             return None
         else:
             ext = f["name"].rsplit(".", 1)[-1].lower()
-            quiet = f["mtime"] + (600 if ext in OFFICE else FAST)
+            h = self.heard.get(self.key(f["parent"], f["name"]))
+            quiet = f["mtime"] + (600 if ext in OFFICE else CLOSED if h else FAST)
             if f["mtime"] <= time.time() < quiet:
                 return quiet
             wait = self.arrival.get(f["parent"], 0) + PHOTO_WAIT
@@ -567,7 +627,7 @@ class Engine:
                 return wait
             rec = dict(data={}, tries=0)
             self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Offen", data={})
-        self.state = "Arbeitet an " + f["name"]
+        self.state, came = "Arbeitet an " + f["name"], (f["parent"], f["name"])  # f aendert sich beim Einsortieren
         try:
             self.process(conf, f, rec["data"], files, dirs)
         except DriveError as e:
@@ -582,6 +642,10 @@ class Engine:
             self.store.put(f["id"], tries=tries, retry=retry, note=str(e))
             return retry
         rec = self.store.get(f["id"])
+        h = self.heard.pop(self.key(*came), None)
+        if h and rec and rec["status"] not in ("Offen", PHOTO):
+            self.store.log("%s war %d Sekunden nach der Sofortmeldung fertig, Drive kannte die Datei nach %d Sekunden"
+                           % (came[1], time.time() - h[0], (h[2] or time.time()) - h[0]))
         return rec["retry"] if rec and rec["status"] == "Offen" and rec["retry"] > time.time() else None
 
     def back_to_root(self, root, rec, f):
@@ -1350,9 +1414,11 @@ class Engine:
                 raise DriveError(msg)
         with self.lock:
             d.recheck()
+            self.probe = [self.key(box, ""), time.time(), None]
             try:
                 step("Ordner lesen", lambda: d.list(root))
                 step("Ordner anlegen", lambda: d.ensure_folder(root, BACKUP + "/Selbsttest"))
+                self.probe = [self.key(box, ""), time.time(), None]
                 step("Datei hochladen", lambda: d.upload(box, name, b"Test 1", "autorename"))
                 item = step("Datei finden", lambda: d.find(box, name) or check(False, "Datei nicht gefunden"))
                 fid = item_id(item)
@@ -1374,9 +1440,24 @@ class Engine:
         self._mine = None
         loc, blocked = self.on_disk(root)
         blocked = blocked or watch.unreadable(loc)
-        limit = "" if blocked or self.watch_ok or not self._watcher else self._watcher.why
+        w, limit, info = self._watcher, "", ""
+        if not blocked and w and not w.ok:
+            limit = w.why
+        elif not blocked and w and w.is_alive() and all(s["ok"] for s in steps):  # echte Messung mit der Testdatei
+            end = time.time() + PROBE
+            while self.probe[2] is None and time.time() < end:
+                time.sleep(0.1)
+            if self.probe[2] is None:
+                self.deaf, self.watch_ok = True, False
+                limit = "Die Testdatei wurde nicht gemeldet. Die App prüft die Root-Ordner im eingestellten Abstand."
+                self.wake.set()
+            else:
+                info = "Testdatei nach %s Sekunden gemeldet" % ("%.1f" % max(0, self.probe[2] - self.probe[1])).replace(".", ",")
+        elif not blocked:
+            info = "Nur das Leserecht geprüft. Gemessen wird, wenn die App eingeschaltet ist."
+        self.probe = None
         problem = photo.check()
         steps.append(dict(title="Fotoerkennung", ok=not problem, optional=True, info=problem))
         steps.append(dict(title="Sofortmeldung bei neuen Dateien", ok=not blocked and not limit, optional=True,
-                          info=limit if not blocked else "Dem Paketbenutzer KIAblage fehlt das Leserecht auf %s. Die App prüft die Root-Ordner im eingestellten Abstand." % blocked))
+                          info=(limit or info) if not blocked else "Dem Paketbenutzer KIAblage fehlt das Leserecht auf %s. Die App prüft die Root-Ordner im eingestellten Abstand." % blocked))
         return steps

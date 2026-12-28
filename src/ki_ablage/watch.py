@@ -65,9 +65,10 @@ def unreadable(path):
 class Watcher(threading.Thread):
     """Ruft on_change(Ordner) bei jeder Aenderung auf, on_change(None), wenn Meldungen verloren gingen. ok ist False, wenn etwas nicht ueberwacht werden kann."""
 
-    def __init__(self, folders, on_change):
+    def __init__(self, folders, on_change, on_file=None):
         super().__init__(daemon=True)
         self.on_change, self.ok, self._stop_flag = on_change, True, False
+        self.on_file = on_file or (lambda folder, name: None)  # Datei fertig geschrieben oder hineingeschoben
         self.why, self.began = "", time.time()
         self.libc = ctypes.CDLL(None, use_errno=True)
         self.fd = self.libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
@@ -117,6 +118,8 @@ class Watcher(threading.Thread):
                 if mask & ISDIR and mask & (0x100 | 0x80) and wd in self.dirs:
                     self._add(os.path.join(self.dirs[wd], os.fsdecode(name)), new=True)
                 if wd in self.dirs:
+                    if mask & (0x8 | 0x80) and not mask & ISDIR:
+                        self.on_file(self.dirs[wd], os.fsdecode(name))
                     self.on_change(self.dirs[wd])
         if self.fd >= 0:
             os.close(self.fd)

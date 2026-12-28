@@ -540,6 +540,32 @@ class T(unittest.TestCase):
         n = len(hits); os.makedirs(self.dir + "/neu/@eaDir/a.jpg"); time.sleep(.3); open(self.dir + "/neu/@eaDir/a.jpg/SYNOPHOTO_THUMB_M.jpg", "w").close(); time.sleep(.3); self.assertEqual(len(hits), n)  # Vorschaubilder
         os.rename(self.dir + "/neu", self.dir + "/alt"); time.sleep(.3); open(self.dir + "/alt/b", "w").close(); time.sleep(.3); self.assertEqual(hits[-1], self.dir + "/alt"); w.stop()
 
+    def test_new_file_is_found_soon(self):
+        """Echter Kernel, Drive kennt die Datei erst spaeter: kurze Abstaende, Messung im Protokoll."""
+        e, v = self.e, self.dir + "/v"; os.makedirs(v + "/_Backup"); self.cfg.update(roots=[dict(path=R, new_folders=True)]); e.sweep()
+        def until(f):
+            for _ in range(50):
+                if f(): return True
+                time.sleep(.1)
+        w = watch.Watcher([v], e.changed_on_disk, e.file_on_disk); e._watch_key, e._watcher = ((R, v),), w; w.start(); self.addCleanup(w.stop); e.watch_ok = True
+        with open(v + "/neu.txt", "w") as f: f.write("x")
+        open(v + "/_Backup/b.txt", "w").close(); open(v + "/rest.tmp", "w").close()
+        self.assertTrue(until(lambda: e.heard)); time.sleep(.3); self.assertEqual([k[1] for k in e.heard], ["neu.txt"]); self.assertLessEqual(e.due_at() - time.time(), 5)
+        e.sweep(); self.assertEqual(e.waiting_for_drive(), 1); self.assertLessEqual(e.next_look(None) - time.time(), 11)  # in Drive noch unbekannt
+        self.w.add(R + "/neu.txt", doc(provider="Muster", subject="Strom")); self.w.items[self.w.find(R + "/neu.txt")]["mtime"] = int(time.time())
+        due = e.sweep(); self.assertTrue(10 < due - time.time() <= 20, due and due - time.time()); self.assertEqual(e.waiting_for_drive(), 0); self.assertGreater(e.next_look(None) - time.time(), 80000)
+        self.w.items[self.w.find(R + "/neu.txt")]["mtime"] = 1000; e.sweep(); self.assertEqual(len([l for l in self.st.q("SELECT * FROM log") if "neu.txt war" in l["text"] and "Sofortmeldung" in l["text"]]), 1); self.assertFalse(e.heard)
+        e.dirty_since = time.time() - 60; e.dirty_at = time.time(); self.assertLess(e.due_at(), time.time())  # Dauerbetrieb verschiebt nicht endlos
+        # Selbsttest misst wirklich: einmal kommt die Meldung an, einmal nicht
+        line = lambda: [s for s in e.selftest(R) if s["title"].startswith("Sofortmeldung")][0]
+        d, up = e.drive(), e.drive().upload; e.on_disk = lambda root: (v, None)
+        def real(folder, name, *a, **k):
+            open(v + folder[len(R):] + "/" + name, "w").close(); return up(folder, name, *a, **k)
+        d.upload = real; r = line(); self.assertTrue(r["ok"]); self.assertIn("Sekunden gemeldet", r["info"])
+        time.sleep(.5); d.upload = up; old, engine.PROBE = engine.PROBE, 1; self.addCleanup(setattr, engine, "PROBE", old); r = line()
+        self.assertFalse(r["ok"]); self.assertIn("nicht gemeldet", r["info"]); self.assertFalse(e.watch_ok); self.assertLess(e.next_look(None) - time.time(), 400)
+        e.changed_on_disk(v); self.assertFalse(e.deaf)
+
     def test_only_changed_folders_are_listed(self):
         from ki_ablage import tree
         F, d = "/mydrive/Fotos", dict(provider="Muster", subject="Strom", title="Rechnung"); self.w.add(F)
