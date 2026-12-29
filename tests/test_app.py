@@ -860,4 +860,12 @@ class HubTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.dir + "/config.json"))
 
 
+class SourceTest(unittest.TestCase):
+    def test_counts(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools")); import datetime, paketquelle as p
+        rel = lambda day, *files: dict(published_at=day + "T10:00:00Z", assets=[dict(name=n, download_count=c) for n, c in files])
+        self.assertEqual(p.counts([rel("2026-12-20", ("a.spk", 5), ("ANLEITUNG.md", 70)), rel("2026-01-01", ("b.spk", 3)), rel("2026-12-21")],
+                                  datetime.datetime(2026, 12, 29)), dict(download_count=8, recent_download_count=5))
+
+
 if __name__ == "__main__": unittest.main()
