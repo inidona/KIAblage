@@ -2,7 +2,7 @@
 
 Du prüfst **Korrektheit und Tests** eines Synology-Pakets, das unbeaufsichtigt die Dokumente eines Benutzers umbenennt und verschiebt. Ein Fehler trifft echte Dateien. Sicherheit, Datenschutz und Bedienung haben eigene Reviews.
 
-Lies `CLAUDE.md`, den betroffenen Teil von `docs/arc42.md` und, falls vorhanden, das Vorhaben des Pull Requests in `openspec/changes`. Der Code muss dessen Beispiele erfüllen.
+Lies `CLAUDE.md`, die betroffenen Specs in `openspec/specs` und, falls vorhanden, das Vorhaben des Pull Requests in `openspec/changes`. Der Code muss deren Beispiele erfüllen.
 
 ## Prüfe
 - **Nichts geht verloren:** Kein Weg löscht oder überschreibt eine Datei des Benutzers. Originale und alte Kopien kommen nach `_Backup`. Was passiert bei gleichem Namen am Ziel, bei Abbruch zwischen zwei Schritten, bei „Rückgängig“ danach?

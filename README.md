@@ -268,7 +268,7 @@ Er wird meist erkannt. Sonst als `"dsm_port": 1234` in `/var/packages/KIAblage/v
 
 ## 🛠️ Entwickeln
 
-Aufbau und Ablauf mit Diagrammen: [docs/arc42.md](docs/arc42.md)
+Wie die App arbeitet, steht mit Diagrammen und Beispielen in [openspec/specs](openspec/specs). Einstieg: [Architektur](openspec/specs/architektur/spec.md) und [Einsortieren](openspec/specs/einsortieren/spec.md)
 
 ```bash
 pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8 --platform manylinux2014_x86_64 -r requirements.txt -d wheels

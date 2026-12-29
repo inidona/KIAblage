@@ -7,7 +7,8 @@ Natives Synology-Paket (DSM 7, `x86_64`, ohne Docker), das Dokumente in Synology
 - Immer über Pull Requests entwickeln, nie direkt auf `main` pushen: eigener Branch, Pull Request als Entwurf. Gemergt wird erst, wenn der Benutzer es sagt. Vor jedem Push müssen die Tests durchlaufen.
 - Erst Review, dann Build: Das Claude-Review auf GitHub läuft nur im Entwurf, der Build erst ab „Ready for review“. Funde gesammelt beheben und einmal pushen. Auf „Ready“ erst, wenn Review und lokale Tests erledigt sind, danach den grünen Build abwarten.
 - Vor jedem Push lokal gegenlesen lassen, außer bei einem reinen Merge von `main`: je Schwerpunkt aus `.github/claude-review/*.md` ein eigener Subagent, nur lesend, mit `git diff origin/main...HEAD`, vorher `git fetch origin main`. Welche Schwerpunkte betroffen sind, sagt `.github/scripts/claude-review-areas.sh origin/main HEAD`. Vor dem ersten Push und nach größerem Umbau alle betroffenen, nach einer kleinen Korrektur nur die passenden. Funde beheben, dann einmal pushen.
-- Größere Vorhaben: erst Spec, dann Code. Neue Funktionen, neue Tabellen oder Schnittstellen und alles, was Datenschutz oder Kosten berührt, beginnen als OpenSpec-Vorhaben in `openspec/changes/<nr>-<name>`. Kein Code, bevor der Benutzer es freigegeben hat. Fehlerbehebungen, Texte und Kleines gehen ohne. Ablauf und Nummern: `docs/arc42.md`, „Vorhaben mit OpenSpec“.
+- Größere Vorhaben: erst Spec, dann Code. Neue Funktionen, neue Tabellen oder Schnittstellen und alles, was Datenschutz oder Kosten berührt, beginnen als OpenSpec-Vorhaben in `openspec/changes/<nr>-<name>`. Kein Code, bevor der Benutzer es freigegeben hat. Fehlerbehebungen, Texte und Kleines gehen ohne. Ablauf und Nummern: `openspec/specs/entwicklung/spec.md`.
+- `openspec/specs` beschreibt, wie die App heute arbeitet, und ist die einzige Entwickler-Doku. Ändert sich Verhalten oder Aufbau, die passende Spec im selben Pull Request anpassen: bei einem Vorhaben durch das Archivieren, sonst direkt. Prüfen mit `npx @fission-ai/openspec@2 validate --specs`.
 - Testversionen (`.spk`) direkt im Chat bereitstellen, nicht über Release oder Paketquelle. Jede bekommt eine höhere Nummer als die vorige, sonst erkennt DSM sie nicht als Update.
 - Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.17-0047` → `0.7.18-0048`). Ein Merge auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release und erneuert danach die Paketquelle auf GitHub Pages (`tools/paketquelle.py`). Jede neue Version geht damit an alle, die die Quelle eingetragen haben.
 - Keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten ins Repo. In Tests nur Erfundenes.
@@ -23,14 +24,14 @@ pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8
 `tests/fake.py` bildet Drive und Haiku nach. Verhält sich die echte NAS anders, zuerst den Nachbau anpassen, bis ein Test scheitert, dann den Code ändern.
 
 ## Aufbau
-Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpflegen.
+Ausführlich mit Diagrammen: `openspec/specs`, Einstieg `architektur/spec.md`.
 
 - `src/ki_ablage/engine.py`: Ablauf pro Dokument, Ordnerwahl, Lernen, Rückgängig, Steuerkopien
 - `drive.py`: Drive über die offizielle API (`/api/SynologyDrive/default/v3` bis `v1`, eigener Login), ersatzweise interne Aufrufe; `official()` übersetzt, die Tests laufen mit beiden · `haiku.py`: Anfragen an Haiku · `doctext.py`: PDF, Office, Textebene · `photo.py`: Foto oder Dokument · `search.py`: Suche nach Wörtern und Sinn, eigene Datei `suche.db`
 - `store.py`: Einstellungen und SQLite · `vault.py`: verschlüsselte Zugangsdaten · `watch.py`: inotify · `tree.py`: gemerkte Dateilisten · `hub.py`: ein getrennter Bereich pro Benutzer
 - `web.py`: Befehle der Oberfläche über den Unix-Socket `var/app.sock` · `ui.html`: die Seite
 - `spk/ui/index.cgi`: Brücke zwischen DSM und Socket · `spk/ui/kiablage.js` und `config`: DSM-Fenster
-- `.github/claude-review/*.md`: Prüfaufträge je Schwerpunkt · `.github/scripts/claude-review-areas.sh`: welche Dateien zu welchem Schwerpunkt gehören, ein neuer Schwerpunkt braucht beides · `openspec/`: Vorhaben
+- `.github/claude-review/*.md`: Prüfaufträge je Schwerpunkt · `.github/scripts/claude-review-areas.sh`: welche Dateien zu welchem Schwerpunkt gehören, ein neuer Schwerpunkt braucht beides
 
 ## Regeln, die leicht kaputtgehen
 - Python 3.8, Standardbibliothek und die Pakete aus `requirements.txt`. Mit Binärteil nur als `manylinux2014` für cp38, neuere laufen nicht auf jedem DSM 7. Fehlt so ein Teil, muss die App ohne Fotoerkennung weiterlaufen.
