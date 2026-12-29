@@ -8,22 +8,23 @@ Auf „Wofür gebe ich mein Geld aus?“ kommt heute nur eine allgemeine Antwort
 
 - Bei Fragen nach den eigenen Ausgaben liest Haiku die Kontoauszüge des gefragten Zeitraums vollständig und ordnet jede Buchung einer Kategorie zu.
 - Die App rechnet selbst und zeigt die Kategorien von groß nach klein, mit Betrag und Anteil. Ein Klick auf eine Kategorie zeigt die Buchungen mit Link zum Auszug.
-- Nachfragen wie „Was ist Sonstiges genau?“ beantwortet die App aus den gespeicherten Buchungen, nach Empfänger zusammengefasst.
+- Nachfragen wie „Was ist Sonstiges genau?“ beantwortet die App aus den gespeicherten Buchungen, nach Empfänger zusammengefasst und ohne Haiku.
 - Die App vergleicht ihr Ergebnis mit Anfangs- und Endsaldo und nennt Abweichungen.
-- Es zählen nur Kontoauszüge, keine Rechnungen. Sonst wäre dieselbe Ausgabe doppelt drin.
+- Es zählen nur Kontoauszüge und Kreditkartenabrechnungen als PDF, keine Rechnungen. Sonst wäre dieselbe Ausgabe doppelt drin.
 - Umbuchungen auf eigene Konten zählen nicht. Sparen steht in einer eigenen Zeile.
 
 **Gehört nicht dazu:** Verbindung zur Bank, CSV-Import, Diagramme, Budgets je Kategorie, eigene Kategorien und das Ändern einzelner Zuordnungen.
 
 ## Datenschutz und Kosten
 
-- **An Haiku:** der ganze Text der passenden Kontoauszüge mit Empfängern und Verwendungszwecken, auch von älteren, die Haiku noch nie gelesen hat. Nur auf „Frage beantworten“ hin.
-- **Gespeichert:** die Buchungen mit Datum, Empfänger, kurzem Zweck, Betrag und Kategorie, unverschlüsselt im geschützten Verzeichnis des Pakets wie der eingelesene Text der Suche. Nicht in der Sicherung.
-- **Kosten:** geschätzt meist unter einem Cent je Auszug, nur beim ersten Mal. Es zählt zum Monatsbudget.
+- **An Haiku:** der ganze Text der passenden Kontoauszüge mit Empfängern und Verwendungszwecken, auch von älteren, die Haiku noch nie gelesen hat. Auch IBAN und Kontostände stehen darin. Nur auf „Frage beantworten“ hin. Bei einem Teamordner können das auch Auszüge anderer Personen sein.
+- **Nicht an Haiku:** Scans ohne lesbaren Text, die Haiku noch nicht kennt, denn darin kann die App nicht nach Zugangsdaten suchen. Die Auswertung nennt sie.
+- **Gespeichert:** je Auszug Zeitraum, Salden und die letzten vier Stellen des Kontos, dazu die Buchungen mit Datum, Empfänger, kurzem Zweck, Betrag und Kategorie, unverschlüsselt im geschützten Verzeichnis des Pakets wie der eingelesene Text der Suche. Nicht in der Sicherung.
+- **Kosten:** geschätzt meist unter einem Cent je Auszug, nur beim ersten Mal. Jede neue Frage kostet wie bisher zusätzlich die Auswahl der Dokumente. Alles zählt zum Monatsbudget.
 
 ## Impact
 
-- Specs: neu `ausgaben`, geändert `suche`
+- Specs: neu `ausgaben`, geändert `suche`, dazu das Risiko zu `suche.db` in `datenschutz`
 - `README.md`: Abschnitte „Suche“ und „Datenschutz und Sicherheit“
 
 ## Offene Fragen

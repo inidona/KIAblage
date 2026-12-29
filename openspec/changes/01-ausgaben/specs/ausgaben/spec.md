@@ -4,7 +4,7 @@ Die App beantwortet Fragen nach den eigenen Ausgaben aus Kontoauszügen: nach Ka
 ## ADDED Requirements
 
 ### Requirement: Ausgaben nach Kategorien
-Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoauszüge im gefragten Zeitraum genau einer Kategorie aus einer festen Liste zuordnen. Sie muss die Kategorien nach Betrag absteigend zeigen, mit Anteil an den Ausgaben. Beträge, Anteile und Reihenfolge muss die App berechnen, nicht Haiku. Zeitraum und benutzte Auszüge stehen dabei.
+Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoauszüge und Kreditkartenabrechnungen (nur PDF) im gefragten Zeitraum genau einer Kategorie aus einer festen Liste zuordnen. Sie muss die Kategorien nach Betrag absteigend zeigen, mit Anteil an den Ausgaben. Beträge, Anteile und Reihenfolge muss die App berechnen, nicht Haiku. Zeitraum und benutzte Auszüge stehen dabei.
 
 #### Scenario: Frage nach allen Ausgaben
 - **WHEN** der Benutzer fragt „Wofür gebe ich mein Geld aus?“ und Auszüge vorhanden sind
@@ -26,28 +26,36 @@ Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoaus
 - **WHEN** es für den Zeitraum keinen lesbaren Kontoauszug gibt
 - **THEN** sagt die App das und nennt keine Ausgaben
 
+#### Scenario: Noch nicht alles eingelesen
+- **WHEN** die Suche noch nicht alle Dokumente eingelesen hat
+- **THEN** steht bei der Auswertung, dass Auszüge fehlen können
+
 ### Requirement: Nachfragen zu einer Kategorie
-Die App muss Fragen nach einer einzelnen Kategorie beantworten und deren Buchungen nach Empfänger zusammengefasst zeigen, den größten Betrag zuerst. Nennt die Frage keinen Zeitraum, gilt der der zuletzt gezeigten Auswertung. Schon ausgewertete Auszüge dürfen dafür nicht erneut an Haiku gehen.
+Die App muss Fragen nach einer einzelnen Kategorie beantworten und deren Buchungen nach Empfänger zusammengefasst zeigen, den größten Betrag zuerst. Nennt die Frage keinen Zeitraum, gilt der der zuletzt gezeigten Auswertung. Nach einer Auswertung muss die App eine Nachfrage mit dem Namen einer Kategorie selbst erkennen und ohne Haiku beantworten, auch bei erreichtem Monatsbudget.
 
 #### Scenario: Was steckt in Sonstiges
 - **WHEN** der Benutzer nach einer Auswertung fragt „Was ist Sonstiges genau?“
 - **THEN** sieht er die Empfänger in „Sonstiges“ mit Anzahl und Summe für denselben Zeitraum, aufklappbar bis zur einzelnen Buchung
-- **AND** kein Auszug geht erneut an Haiku
+- **AND** nichts geht an Haiku
 
 #### Scenario: Kategorie ohne vorherige Auswertung
 - **WHEN** der Benutzer als Erstes fragt „Wofür gebe ich beim Auto Geld aus?“
 - **THEN** wertet die App die Auszüge aus und zeigt nur die Kategorie „Auto“
 
 ### Requirement: Auszüge vollständig lesen
-Die App muss einen Kontoauszug vollständig auswerten, bis zu 60 Seiten. Fehlen Seiten oder lässt sich ein Auszug nicht lesen, muss sie ihn nennen. Fehlen im Zeitraum Monate, muss sie auch diese nennen.
+Die App muss einen Kontoauszug vollständig auswerten, bis zu 60 Seiten. Fehlen Seiten, lässt sich ein Auszug nicht lesen oder hält die App ihn zurück, muss sie ihn mit Grund nennen. Fehlen im Zeitraum Monate, muss sie diese je Konto nennen.
 
 #### Scenario: Langer Auszug
 - **WHEN** ein Auszug mehr Buchungen enthält, als in eine Anfrage passen
 - **THEN** sind trotzdem alle Buchungen in der Auswertung
 
 #### Scenario: Monat fehlt
-- **WHEN** für ein Jahr der Auszug vom März fehlt
-- **THEN** steht bei der Auswertung, dass der März fehlt
+- **WHEN** für eines von zwei Konten der Auszug vom März fehlt
+- **THEN** steht bei der Auswertung, bei welchem Konto der März fehlt
+
+#### Scenario: Seite ohne lesbaren Text
+- **WHEN** sich eine Seite eines Auszugs nicht lesen lässt
+- **THEN** nennt die Auswertung den Auszug als unvollständig
 
 ### Requirement: Mit dem Kontostand vergleichen
 Die App muss je Auszug prüfen, ob Anfangssaldo plus alle Buchungen den Endsaldo ergibt. Abweichungen und fehlende Salden muss sie anzeigen.
@@ -71,43 +79,67 @@ Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Übe
 - **WHEN** die Abrechnung der Kreditkarte und deren Abbuchung vom Girokonto vorliegen
 - **THEN** zählen die einzelnen Umsätze der Karte, die Sammelabbuchung nicht
 
-### Requirement: Umbuchungen, Sparen und Eingänge
-Die App darf Umbuchungen auf eigene Konten und Eingänge nicht als Ausgabe zählen. Sparen und Geldanlage stehen in einer eigenen Zeile außerhalb der Gesamtausgaben. Eine Erstattung muss die Kategorie mindern, zu der sie gehört.
+#### Scenario: Abrechnung der Kreditkarte fehlt
+- **WHEN** nur die Sammelabbuchung vom Girokonto vorliegt
+- **THEN** zählt sie unter „Sonstiges“, mit dem Hinweis, dass die Abrechnung fehlt
 
-#### Scenario: Umbuchung aufs Tagesgeld
-- **WHEN** Geld auf ein eigenes Konto geht
-- **THEN** zählt es nicht zu den Ausgaben
+### Requirement: Umbuchungen, Sparen und Eingänge
+Die App darf Umbuchungen auf eigene Konten und Eingänge nicht als Ausgabe zählen. Tagesgeld, Sparplan, Depot und andere Geldanlagen stehen in einer eigenen Zeile außerhalb der Gesamtausgaben. Eine Erstattung muss die Kategorie mindern, zu der sie gehört.
+
+#### Scenario: Umbuchung auf ein anderes Girokonto
+- **WHEN** Geld auf ein anderes eigenes Girokonto geht
+- **THEN** taucht es in der Auswertung nicht auf
+
+#### Scenario: Sparplan
+- **WHEN** 100 € in einen Sparplan gehen
+- **THEN** stehen sie in der Zeile „Sparen“ und nicht in den Gesamtausgaben
 
 #### Scenario: Ware zurückgeschickt
 - **WHEN** ein Händler 30 € von einem Einkauf über 100 € erstattet
 - **THEN** stehen beim Einkauf 70 €
 
 ### Requirement: Jeden Auszug nur einmal bezahlen
-Die App muss die Buchungen eines Auszugs speichern, sobald er fertig ausgewertet ist, und darf ihn erst nach einer Änderung der Datei oder der Regeln erneut an Haiku schicken. Vor jedem Auszug muss sie das Monatsbudget prüfen. Solange sie auswertet, zeigt die Seite, wie viele Auszüge fertig sind.
+Die App muss nach jeder bezahlten Antwort speichern und darf einen Auszug erst erneut an Haiku schicken, wenn sich sein Inhalt oder die Regeln zum Auslesen der Buchungen geändert haben. Das gilt auch für gescheiterte Auszüge. Vor jedem Aufruf muss sie das Monatsbudget prüfen. Solange sie auswertet, zeigt die Seite, wie viele Auszüge fertig sind.
 
 #### Scenario: Zweite Frage
 - **WHEN** der Benutzer nach denselben Monaten noch einmal fragt
 - **THEN** geht kein Auszug erneut an Haiku
+
+#### Scenario: Auszug umbenannt oder verschoben
+- **WHEN** ein ausgewerteter Auszug einen neuen Namen oder Ordner bekommt
+- **THEN** geht er nicht erneut an Haiku
+
+#### Scenario: Zwei Fragen gleichzeitig
+- **WHEN** während einer Auswertung eine zweite Frage dieselben Auszüge braucht
+- **THEN** geht kein Auszug doppelt an Haiku
 
 #### Scenario: Budget reicht nicht für alle
 - **WHEN** das Monatsbudget nach fünf von zwölf Auszügen erreicht ist
 - **THEN** zeigt die App die Auswertung der fünf und nennt die fehlenden
 
 #### Scenario: Neustart während der Auswertung
-- **WHEN** die App nach drei fertigen Auszügen neu startet und der Benutzer die Frage wiederholt
-- **THEN** werden diese drei nicht noch einmal bezahlt
+- **WHEN** die App mitten in einem langen Auszug neu startet und der Benutzer die Frage wiederholt
+- **THEN** geht es beim ersten fehlenden Teil weiter
 
 ### Requirement: Schutz der Kontodaten
-Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten, nichts aus ausgenommenen Ordnern und keine Auszüge mit erkannten Zugangsdaten. Gespeicherte Buchungen gelten wie der Text im Suchindex: Sie sind nicht in der Sicherung, und sie verschwinden mit dem Dokument, seinem Root-Ordner, der Freigabe des Benutzers und beim Ausschalten der Suche. Buchungen dürfen nicht im Protokoll stehen.
+Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten und nichts aus ausgenommenen Ordnern. Genau den Text, den sie sendet, muss sie unmittelbar vorher auf Zugangsdaten prüfen. Vor jedem Senden und Speichern muss sie Freigabe, Suche, Root-Ordner und Ausnahmen neu prüfen. Gespeicherte Buchungen dürfen nicht in der Sicherung stehen. Sie werden gelöscht, wenn das Dokument oder sein Root-Ordner wegfällt, sein Ordner ausgenommen wird, ein Administrator die Freigabe unter „Berechtigungen“ entzieht oder der Benutzer die Suche ausschaltet. Buchungen dürfen nicht im Protokoll stehen.
 
 #### Scenario: Ordner nachträglich ausgenommen
 - **WHEN** der Benutzer den Ordner mit den Auszügen ausnimmt und dann fragt
-- **THEN** zählen dessen gespeicherte Buchungen nicht mehr, und nichts daraus geht an Haiku
+- **THEN** zählen dessen gespeicherte Buchungen sofort nicht mehr, nichts daraus geht an Haiku, und bei der nächsten Prüfung sind sie gelöscht
+
+#### Scenario: Scan, den Haiku noch nicht kennt
+- **WHEN** ein Auszug keinen lesbaren Text hat und Haiku ihn noch nie gelesen hat
+- **THEN** geht er nicht an Haiku, und die Auswertung nennt ihn
+
+#### Scenario: Auszug mit erkannten Zugangsdaten
+- **WHEN** die App in einem Auszug Zugangsdaten vermutet und der Benutzer ihn nicht freigegeben hat
+- **THEN** geht er nicht an Haiku, die Auswertung nennt ihn ohne den Fund, und er lässt sich mit „Trotzdem an Haiku senden“ freigeben
 
 #### Scenario: Zweiter Benutzer
 - **WHEN** ein anderer Benutzer nach Ausgaben fragt
 - **THEN** sieht er keine Buchungen des ersten
 
 #### Scenario: Suche ausgeschaltet
-- **WHEN** der Benutzer die Suche ausschaltet
-- **THEN** sind auch die gespeicherten Buchungen gelöscht
+- **WHEN** der Benutzer die Suche ausschaltet, auch während einer Auswertung
+- **THEN** endet die Auswertung, und danach sind keine Buchungen gespeichert
