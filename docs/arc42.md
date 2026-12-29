@@ -234,6 +234,8 @@ flowchart LR
     Q -->|Updates im Paketzentrum| B
 ```
 
+**Vom Pull Request zum Release:** Im Entwurf prüft Claude die Änderung nach Schwerpunkten (`claude-code-review.yml`, Aufträge in `.github/claude-review`). Es laufen nur die Schwerpunkte, deren Dateien betroffen sind, und nach einem weiteren Push nur für das Geänderte. Ab „Ready for review“ baut und testet `build.yml` das Paket. Ein Merge auf `main` mit neuer Nummer erzeugt das Release und erneuert die Paketquelle.
+
 ## 8. Übergreifende Konzepte
 
 - **Anmeldung:** Wer die Seite öffnet, bestimmt allein DSM. Für die Arbeit im Hintergrund speichert jeder Benutzer einmal sein DSM-Passwort. Passwort, API-Key und Gerätekennung liegen verschlüsselt in `config.json`, der Schlüssel getrennt davon im Home-Verzeichnis des Pakets (`secret.key`). Das schützt eine einzeln kopierte Einstellungsdatei, nicht vor Root. Einen dokumentierten Passwortspeicher für fremde Pakete haben wir bei DSM nicht gefunden.

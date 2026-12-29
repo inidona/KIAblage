@@ -278,7 +278,7 @@ pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8
 
 Die Tests brauchen keine NAS und keinen API-Key, `tests/fake.py` bildet Drive und Haiku nach. DSM bringt Python 3.8 mit.
 
-GitHub Actions testet und baut bei jedem Push auf `main` und bei Pull-Requests aus diesem Repo, nicht bei solchen aus Forks. Eine höhere Versionsnummer in `build.sh` ergibt auf `main` ein neues Release und erneuert die Paketquelle. Die Downloadzahlen für das Paketzentrum kommen von GitHub und werden dort einmal am Tag erneuert (`downloadzahlen.yml`). Die App selbst meldet nichts. Zwischenstände liegen unter „Actions“ beim jeweiligen Lauf.
+GitHub Actions testet und baut bei jedem Push auf `main` und bei Pull-Requests aus diesem Repo, sobald sie „Ready for review“ sind. Im Entwurf prüft stattdessen Claude den Code nach den Aufträgen in `.github/claude-review`. Für Pull-Requests aus Forks läuft beides nicht. Eine höhere Versionsnummer in `build.sh` ergibt auf `main` ein neues Release und erneuert die Paketquelle. Die Downloadzahlen für das Paketzentrum kommen von GitHub und werden dort einmal am Tag erneuert (`downloadzahlen.yml`). Die App selbst meldet nichts. Zwischenstände liegen unter „Actions“ beim jeweiligen Lauf.
 
 ## 📜 Lizenz
 
