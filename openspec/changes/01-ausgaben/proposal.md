@@ -21,7 +21,7 @@ Fragen nach den Kosten eines Themas, z. B. „Gesundheitskosten 2024“, beantwo
 
 - **An Haiku:** der ganze Text der passenden Kontoauszüge mit Empfängern und Verwendungszwecken, auch von älteren, die Haiku noch nie gelesen hat. IBANs kürzt die App vorher auf die letzten vier Stellen, Kontostände gehen mit. Bei Scans, die Haiku schon kennt, geht das Kürzen und die Suche nach Zugangsdaten nicht. Nur auf „Frage beantworten“ hin. Bei einem Teamordner können das auch Auszüge anderer Personen sein.
 - **Nicht an Haiku:** Seiten ohne lesbaren Text, die Haiku noch nicht kennt, denn darin kann die App nicht nach Zugangsdaten suchen. Die Auswertung nennt sie. Ist nicht sicher, ob ein älteres Dokument ein Auszug ist, geht zuerst nur die erste Seite hinaus.
-- **Gespeichert:** je Auszug Zeitraum, Salden und die letzten vier Stellen und eine Prüfsumme der Kontonummer, dazu die Buchungen mit Datum, Empfänger, kurzem Zweck, Betrag und Kategorie, unverschlüsselt im geschützten Verzeichnis des Pakets wie der eingelesene Text der Suche. Nicht in der Sicherung.
+- **Gespeichert:** je Auszug Zeitraum, Salden und die letzten vier Stellen und ein mit geheimem Schlüssel gebildetes Kennzeichen der Kontonummer, dazu die Buchungen mit Datum, Empfänger, kurzem Zweck, Betrag und Kategorie, unverschlüsselt im geschützten Verzeichnis des Pakets wie der eingelesene Text der Suche. Nicht in der Sicherung.
 - **Kosten:** geschätzt meist unter einem Cent je Auszug, nur beim ersten Mal. Jede neue Frage kostet wie bisher zusätzlich die Auswahl der Dokumente. Alles zählt zum Monatsbudget.
 
 ## Impact

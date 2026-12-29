@@ -69,7 +69,7 @@ Die App muss je Auszug prüfen, ob Anfangssaldo plus alle Buchungen den Endsaldo
 - **THEN** steht beim Auszug, dass 50 € fehlen
 
 ### Requirement: Nichts doppelt zählen
-Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Überschneiden sich Auszüge desselben Kontos, zählt eine Buchung nur einmal. Zwei gleiche Buchungen im selben Auszug sind zwei Ausgaben. Es zählt also, wie oft eine Buchung in einem Auszug höchstens vorkommt. Konten muss die App an der ganzen Kontonummer unterscheiden, speichern darf sie davon nur eine Prüfsumme und die letzten vier Stellen.
+Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Überschneiden sich Auszüge desselben Kontos, zählt eine Buchung nur einmal. Zwei gleiche Buchungen im selben Auszug sind zwei Ausgaben. Es zählt also, wie oft eine Buchung in einem Auszug höchstens vorkommt. Konten muss die App an der ganzen Kontonummer unterscheiden, speichern darf sie davon nur die letzten vier Stellen und ein Kennzeichen, aus dem sich die Nummer ohne den geheimen Schlüssel des Pakets nicht zurückrechnen lässt.
 
 #### Scenario: Rechnung und Abbuchung
 - **WHEN** es eine Werkstattrechnung und die passende Abbuchung im Auszug gibt
@@ -138,7 +138,7 @@ Die App muss nach jeder bezahlten Antwort speichern und darf einen Auszug erst e
 - **THEN** geht es beim ersten fehlenden Teil weiter
 
 ### Requirement: Schutz der Kontodaten
-Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten und nichts aus ausgenommenen Ordnern. Den ganzen Text darf sie nur von Dokumenten senden, die als Kontoauszug oder Kreditkartenabrechnung feststehen. Von Scans ohne lesbaren Text dürfen nur Seiten hinausgehen, die Haiku schon vom Einsortieren kennt. Genau den Text, den sie sendet, muss sie unmittelbar vorher auf Zugangsdaten prüfen. Vor jedem Senden und Speichern muss sie Freigabe, Suche, Root-Ordner und Ausnahmen neu prüfen. Gespeicherte Buchungen dürfen nicht in der Sicherung stehen. Sie werden gelöscht, wenn kein Dokument mit diesem Inhalt mehr in einem überwachten, nicht ausgenommenen Ordner liegt, ein Administrator die Freigabe unter „Berechtigungen“ entzieht oder der Benutzer die Suche ausschaltet. Buchungen dürfen nicht im Protokoll stehen.
+Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten und nichts aus ausgenommenen Ordnern. Den ganzen Text darf sie nur von Dokumenten senden, die als Kontoauszug oder Kreditkartenabrechnung feststehen. Von Scans ohne lesbaren Text dürfen nur Seiten hinausgehen, die Haiku schon vom Einsortieren kennt. Genau den Text, den sie sendet, muss sie unmittelbar vorher auf Zugangsdaten prüfen. Bei Seiten, die als Bild hinausgehen, ist das nicht möglich. Vor jedem Senden und Speichern muss sie Freigabe, Suche, Root-Ordner und Ausnahmen neu prüfen. Gespeicherte Buchungen dürfen nicht in der Sicherung stehen. Sie werden gelöscht, wenn kein Dokument mit diesem Inhalt mehr in einem überwachten, nicht ausgenommenen Ordner liegt, ein Administrator die Freigabe unter „Berechtigungen“ entzieht oder der Benutzer die Suche ausschaltet. Buchungen dürfen nicht im Protokoll stehen.
 
 #### Scenario: Ordner nachträglich ausgenommen
 - **WHEN** der Benutzer den Ordner mit den Auszügen ausnimmt und dann fragt

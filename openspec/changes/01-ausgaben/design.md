@@ -12,6 +12,7 @@
 | Auswertung läuft im Dienst, die Seite fragt den Stand ab | Zwölf Auszüge können mehrere Minuten dauern. `index.cgi` wartet höchstens 10 Minuten, ob DSM früher abbricht, ist nicht geprüft. | Alles in einer Anfrage |
 | Die Seite schickt den Zeitraum der gezeigten Auswertung bei einer Nachfrage mit | So bleibt „Was ist Sonstiges genau?“ verständlich, ohne einen Gesprächsverlauf zu speichern | Chat mit Verlauf |
 | IBANs vor dem Senden kürzen, eigene Konten markiert die App selbst | Haiku braucht für die Kategorie nur Empfänger, Zweck und Betrag | Vollständige IBANs senden |
+| Kennzeichen des Kontos ist ein HMAC, der Schlüssel liegt außerhalb von `suche.db` | Eine einfache Prüfsumme ließe sich mit Bankleitzahl und Endziffern in Sekunden zurückrechnen | Prüfsumme ohne Schlüssel |
 | Feste Kategorien | Ergebnisse bleiben vergleichbar, auch zwischen Auszügen, die zu verschiedenen Zeiten gelesen wurden | Haiku erfindet Kategorien |
 
 ## Nach einem Update
