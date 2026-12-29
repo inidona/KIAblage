@@ -1,7 +1,7 @@
-import functools, io, json, os, re, shutil, sys, tempfile, time, unittest
+import datetime, functools, io, json, os, re, shutil, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.dirname(__file__))
 import fake
-from ki_ablage import engine, haiku, doctext, hub, watch, web
+from ki_ablage import engine, haiku, doctext, hub, spending, watch, web
 from ki_ablage.drive import DriveError
 from ki_ablage.engine import Engine, tax_labels
 from ki_ablage.store import Config, Store
@@ -912,6 +912,28 @@ class SpendingTest(unittest.TestCase):
         self.put("Kontoauszug A 2026-11.pdf", self.month("2026-11", [(3, "Max", -600, "Umbuchung"), (4, "Max", -70, "Umbuchung"), (5, "Kino", -9, "Freizeit")])); self.on(); r = self.ask()
         self.assertEqual((r["total"], r["moved"]["euro"], len(r["moved"]["items"])), (9, 670, 2)); self.assertIn("Umbuchungen über 670,00 €", " ".join(r["notes"])); self.assertIsNone(self.ask("Was ist Freizeit genau?", last=r)["moved"])
         self.put("Kontoauszug B 2026-11.pdf", self.month("2026-11", [(4, "Max", 600, "Umbuchung")], own=self.B)); r = self.ask(); self.assertEqual(r["moved"]["euro"], 670); self.assertIn("Umbuchungen über 70,00 €", " ".join(r["notes"]))
+
+    def test_transfers_without_statement(self):
+        D, s = datetime.date, spending
+        def st(mark, *rows, a="2026-11-01", b="2026-11-30", name=""):
+            return dict(s.blank(1, "k"), kind="Girokonto", mark=mark, start=a, end=b, done=1, ref=dict(id=name or mark, name=name or mark), items=[dict(d=d, who=who, what="", c=c * 100, cat=cat, to=to) for d, who, c, cat, to in rows])
+        def left(*x): return [n.split(" €")[0].split()[-1] for n in s.evaluate(list(x), D(2026, 11, 1), D(2026, 11, 30))["notes"] if n.startswith("Umbuchungen")]
+        out = lambda day, who="Max", to="": ("2026-11-%02d" % day, who, -600, "Umbuchung", to)
+        got = lambda day, who="Max", cat="Umbuchung": ("2026-11-%02d" % day, who, 600, cat, "")
+        self.assertEqual(left(st("a", out(3), out(5, "Tom")), st("b", got(3))), ["600,00"])  # ein Eingang deckt nur einen Abgang
+        self.assertEqual(left(st("a", out(3)), st("b", got(5, "Mieter", "Eingang"))), ["600,00"])
+        self.assertEqual(left(st("a", out(3)), st("b", got(5, "Max", "Eingang"))), [])
+        self.assertEqual(left(st("", out(3), name="x"), st("", got(3), name="y")), [])
+        self.assertEqual(left(st("a", out(3, to="a"))), ["600,00"])
+        self.assertEqual(left(st("a", out(3, to="b")), st("b", ("2026-01-05", "Kino", -9, "Freizeit", ""), a="2026-01-01", b="2026-01-31")), ["600,00"])
+        self.assertEqual(left(st("a", out(3, to="b")), st("b", ("2026-11-05", "Kino", -9, "Freizeit", ""))), [])
+
+    def test_long_numbers_are_shortened(self):
+        for text, want in (("DE12-3456-7890-1234-5678-90", "DE…7890"), ("DE12.3456.7890.1234", "DE…1234"), ("DE12  3456\xa07890 1234", "DE…1234"), ("4111-1111-1111-1112", "…1112"),
+                           ("Kto 1234567890 03.11.2026", "Kto …7890 03.11.2026"), ("Miete 2026-11-03", "Miete 2026-11-03"), ("Rg. 11918 - 262548", "Rg. 11918 - 262548")):
+            st = spending.blank(1, "k")
+            spending.take(st, dict(kind="Girokonto", account=0, account_text="", bank="", start="", end="", opening="", closing="", bookings=[dict(date="2026-10-01", payee=text, purpose="", euro=-1, category="Sonstiges", account=0)]), [], b"k" * 32, "u")
+            self.assertEqual(st["items"][0]["who"], want)
 
     def test_credit_card(self):
         self.put("Kontoauszug 2026-12.pdf", self.month("2026-12", [(3, "Kartenbank", -80, "Kreditkarte"), (4, "Markthalle", -10, "Lebensmittel")])); self.on()

@@ -23,8 +23,8 @@ FOLLOW = set("""und was wer wie viel hoch ist sind war waren steckt stecken steh
     wofür woraus besteht einzeln einzelnen einzelne liste posten schlüssel schlüssele schlüssle geld gebe ich""".split())
 PERIOD = re.compile(r"\d|(?<![a-zäöüß])(?:%s|jahr|monat|woche|quartal|sommer|winter|weihnacht|heute|gestern|bisher|seit)" % "|".join(m.lower() for m in MONTHS))
 CARD = re.compile(r"(?<!\d)(?:[3-6]\d{3}(?:[\s.-]{0,2}\d{4}){3}|3[47]\d\d[\s.-]{0,2}\d{6}[\s.-]{0,2}\d{5})(?!\d)")
-LONG = re.compile(r"\d(?: ?\d){7,}")
 DAY = re.compile(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.((?:19|20)\d\d)(?!\d)|(?<!\d)((?:19|20)\d\d)-(\d\d)-(\d\d)(?!\d)")
+LONG = re.compile(DAY.pattern + r"|\d(?:(?![\s.-]{1,2}(?:%s))[\s.-]{0,2}\d){7,}" % DAY.pattern)  # lange Nummern, ein Datum bleibt lesbar
 NONE = ("anderes", "unklar")  # kein Auszug / Haikus Antwort auf diese Frage war unbrauchbar
 OFF = "Die Auswertung wurde beendet, weil sich Einstellungen geändert haben."
 
@@ -132,7 +132,7 @@ def take(st, r, numbers, key, user):
     if not st["mark"]:
         number = real(r["account"]) or printed(r["account_text"])
         st["mark"], st["last4"] = mark(key, user, number), re.sub(r"\D", "", number)[-4:]
-    short = lambda t, n: LONG.sub(lambda m: "…" + re.sub(r"\D", "", m.group())[-4:], mask(t.strip())[0])[:n]  # volle Nummern werden nie gespeichert, auch falsch abgelesene nicht
+    short = lambda t, n: LONG.sub(lambda m: m.group() if m.group(1) or m.group(4) else "…" + re.sub(r"\D", "", m.group())[-4:], mask(t.strip())[0])[:n]  # volle Nummern werden nie gespeichert, auch falsch abgelesene nicht
     st["bank"] = st["bank"] or short(r["bank"], 60)
     st["start"] = st["start"] or (r["start"] if day(r["start"]) else "")
     st["end"] = r["end"] if day(r["end"]) else st["end"]
@@ -302,8 +302,15 @@ def evaluate(stmts, start, end, category=None, others=()):
     show = lambda i: dict(date=i["d"].isoformat(), payee=i["who"], purpose=i["what"], euro=-i["c"] / 100, id=i["st"]["ref"]["id"], name=i["st"]["ref"]["name"])
 
     # Kam das Geld auf einem Konto an, dessen Auszuege da sind? Viele Banken drucken die IBAN dazu nicht.
-    came = lambda i: any(x["c"] == -i["c"] and x["st"]["mark"] != i["st"]["mark"] and abs((x["d"] - i["d"]).days) <= 5 for x in items)
-    away = sum(-i["c"] for i in moved if id(i) not in paid and i["to"] not in own and not came(i))
+    words, used_in, away = lambda i: set(re.findall(r"\w+", i["who"].casefold())), set(), 0
+    for i in sorted((i for i in moved if id(i) not in paid), key=lambda i: i["d"]):
+        st = i["st"]
+        there = [x for x in items if x["c"] == -i["c"] and id(x) not in used_in and x["st"] is not st and (x["st"]["mark"] != st["mark"] or not st["mark"])
+                 and abs((x["d"] - i["d"]).days) <= 5 and (x["cat"] in ("Umbuchung", "Sparen") or st["mark"] and x["to"] == st["mark"] or words(x) & words(i))]
+        if there:  # jeder Eingang deckt nur einen Abgang
+            used_in.add(id(min(there, key=lambda x: abs((x["d"] - i["d"]).days))))
+        elif not (i["to"] and i["to"] != st["mark"] and any(s["mark"] == i["to"] and None not in span(s) and span(s)[0] <= i["d"] <= span(s)[1] for s in stmts)):
+            away -= i["c"]
     if away and not category:
         notes.append("Umbuchungen über %s gehen auf Konten, zu denen kein Auszug passt. Was von dort bezahlt wurde, fehlt hier." % money(away))
     if moved:

@@ -134,7 +134,7 @@ Die App darf Umbuchungen auf eigene Konten und Eingänge nicht als Ausgabe zähl
 - **THEN** stehen beim Einkauf 70 €
 
 ### Requirement: Jeden Auszug nur einmal bezahlen
-Die App muss nach jeder bezahlten Antwort speichern und darf einen Auszug erst erneut an Haiku schicken, wenn sich sein Inhalt oder die Regeln zum Auslesen der Buchungen geändert haben. Das gilt auch, wenn die bezahlte Antwort unbrauchbar war. Fehler, die nichts gekostet haben, versucht sie bei der nächsten Frage erneut. Vor jedem Aufruf muss sie das Monatsbudget prüfen. Solange sie auswertet, zeigt die Seite, wie viele Auszüge fertig sind.
+Die App muss nach jeder bezahlten Antwort speichern und darf einen Auszug erst erneut an Haiku schicken, wenn sich sein Inhalt oder die Regeln zum Auslesen der Buchungen geändert haben. Das gilt auch, wenn die bezahlte Antwort unbrauchbar war. Fehler, die nichts gekostet haben, versucht sie bei der nächsten Frage erneut. Vor jedem Aufruf muss sie das Monatsbudget prüfen. Solange sie auswertet, zeigt die Seite, wie viele der möglichen Auszüge geprüft sind.
 
 #### Scenario: Zweite Frage
 - **WHEN** der Benutzer nach denselben Monaten noch einmal fragt

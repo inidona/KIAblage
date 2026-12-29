@@ -47,7 +47,7 @@ Die App muss DSM-Passwort, API-Key und Gerätekennung verschlüsselt speichern u
 |---|---|
 | Fotos lokal prüfen | Private Bilder sollen die NAS nicht verlassen |
 | Feste Muster in `guard.py` statt eines Modells | Läuft auf der NAS ohne weiteres Modell |
-| Schlüssel in `secret.key` im Home-Verzeichnis des Pakets, ersatzweise in `var` | Schützt eine einzeln kopierte Einstellungsdatei, nicht vor Root. Einen dokumentierten Passwortspeicher für fremde Pakete haben wir bei DSM nicht gefunden. |
+| Schlüssel in `secret.key` im Home-Verzeichnis des Pakets, ersatzweise in `var` | Schützt eine einzeln kopierte Einstellungsdatei, nicht vor Root. Bildet auch das Kennzeichen der Konten für die Ausgaben. Einen dokumentierten Passwortspeicher für fremde Pakete haben wir bei DSM nicht gefunden. |
 
 ## Risiken
 
