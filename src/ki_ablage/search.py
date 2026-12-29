@@ -23,7 +23,7 @@ WHOLE = 7  # bis zu so vielen Abschnitten bekommt Haiku ein Dokument ganz
 STOP = set("aber als am an auf aus bei bin bis das dass dem den der des die dies diese dieser doch ein eine einem einen einer eines er es "
            "für habe haben hat ich ihr im in ist ja kann man mein meine meinem meinen meiner mich mir mit nach nicht noch nur ob oder "
            "sich sie sind so um und uns unser unsere vom von vor wann war was welche welcher welches wenn wer wie wir wird wo wurde "
-           "zu zum zur alle gibt steht viel wieviel kostet gekostet bezahlt".split())
+           "zu zum zur alle gibt steht viel wieviel kostet gekostet bezahlt hoch waren hatte hatten wurden insgesamt".split())
 _lock, _model, _timer = threading.Lock(), {}, None
 
 
@@ -189,15 +189,20 @@ class Index:
     def count(self):
         return self.q("SELECT COUNT(*) FROM docs")[0][0]
 
-    def find(self, question, allowed):
-        """Beste Dokumente zuerst: [(Nummer, Textstelle, gefundene Woerter)]. allowed(Nummer) entscheidet, was sichtbar ist."""
+    def known(self):
+        """Dokumente, von denen es etwas zu finden gibt. Zurueckgehaltene mit Passwoertern haben keinen Abschnitt."""
+        return {d for d, in self.q("SELECT DISTINCT doc FROM parts")}
+
+    def find(self, question, allowed, where=None):
+        """Beste Dokumente zuerst: [(Nummer, Textstelle, gefundene Woerter)]. allowed(Nummer) entscheidet, was sichtbar ist.
+        where: {Nummer: Ordner und Name}, damit auch „2024“ oder „Ärzte“ aus dem Ordner zaehlen."""
         words = terms(question)
         rows = self.q("SELECT rowid,doc,vec FROM parts")
         seen = {d: allowed(d) for d in {r[1] for r in rows}}
         rows = [r for r in rows if seen[r[1]]]
         if not rows or not question.strip():
             return []
-        np = photo.numpy
+        np, where = photo.numpy, {d: clean(t).casefold() for d, t in (where or {}).items()}
         hits, weight = {}, {}
         for w in words:
             found = {r for r, in self.q("SELECT rowid FROM parts WHERE instr(low,?)", w)}
@@ -207,7 +212,8 @@ class Index:
         near = np.frombuffer(b"".join(r[2] for r in rows), np.float16).reshape(len(rows), -1).astype(np.float32) @ vector(question[:1000], "query")
         by_word, by_sense = {}, {}
         for (rid, doc, _), s in zip(rows, near):
-            points = sum(weight[w] for w in hits.get(rid, ()))
+            path = where.get(doc, "")
+            points = sum(weight[w] for w in words if w in hits.get(rid, ()) or w in path)
             if points > by_word.get(doc, (0,))[0]:
                 by_word[doc] = (points, rid)
             if s > by_sense.get(doc, (-1,))[0]:
