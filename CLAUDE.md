@@ -6,7 +6,7 @@ Natives Synology-Paket (DSM 7, `x86_64`, ohne Docker), das Dokumente in Synology
 - Antworten, Oberfläche, Protokolltexte und Commits auf Deutsch.
 - Immer über Pull Requests entwickeln, nie direkt auf `main` pushen: eigener Branch, Pull Request als Entwurf. Gemergt wird erst, wenn der Benutzer es sagt. Vor jedem Push müssen die Tests durchlaufen.
 - Testversionen (`.spk`) direkt im Chat bereitstellen, nicht über Release oder Paketquelle. Jede bekommt eine höhere Nummer als die vorige, sonst erkennt DSM sie nicht als Update.
-- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.16-0046` → `0.7.17-0047`). Ein Merge auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release und erneuert danach die Paketquelle auf GitHub Pages (`tools/paketquelle.py`). Jede neue Version geht damit an alle, die die Quelle eingetragen haben.
+- Jede neue Version braucht eine höhere Nummer in `build.sh` (`0.7.17-0047` → `0.7.18-0048`). Ein Merge auf `main` mit neuer Nummer erzeugt automatisch ein GitHub-Release und erneuert danach die Paketquelle auf GitHub Pages (`tools/paketquelle.py`). Jede neue Version geht damit an alle, die die Quelle eingetragen haben.
 - Keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten ins Repo. In Tests nur Erfundenes.
 - Die Anleitung für Benutzer steht in `README.md`, ohne Versionsnummer. Ändert sich die Bedienung, dort mitpflegen, Bilder in `docs/bilder` nur mit erfundenen Daten.
 - Klar sagen, was nur im Nachbau und was auf einer echten NAS geprüft ist.

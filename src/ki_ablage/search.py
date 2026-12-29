@@ -15,7 +15,7 @@ import unicodedata
 from . import photo
 
 HERE = os.path.dirname(__file__)
-VERSION = 2  # erhoehen, wenn vorhandene Eintraege neu gelesen werden muessen
+VERSION = 3  # erhoehen, wenn vorhandene Eintraege neu gelesen werden muessen
 PART, PARTS, TOKENS = 900, 40, 254  # Zeichen je Abschnitt, Abschnitte je Dokument, Grenze des Modells
 LIKE = 0.83  # Aehnlichkeit, ab der ein Dokument ohne gemeinsames Wort als passend gilt. Gemessen: 92 % der richtigen liegen darueber
 FOUND, NEAR = 20, 0.04  # Treffer je Suche; so weit darf ein Treffer ohne gemeinsames Wort hinter dem besten liegen
@@ -187,11 +187,12 @@ class Index:
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def count(self):
-        return self.q("SELECT COUNT(*) FROM docs")[0][0]
+        return self.q("SELECT COUNT(*) FROM docs WHERE stamp LIKE ?", "%d|%%" % VERSION)[0][0]
 
     def known(self):
-        """Dokumente, von denen es etwas zu finden gibt. Zurueckgehaltene mit Passwoertern haben keinen Abschnitt."""
-        return {d for d, in self.q("SELECT DISTINCT doc FROM parts")}
+        """Dokumente, von denen es etwas zu finden gibt. Zurueckgehaltene mit Passwoertern haben keinen Abschnitt.
+        Eintraege einer aelteren Version zaehlen erst wieder, wenn sie mit den heutigen Regeln geprueft sind."""
+        return {d for d, in self.q("SELECT DISTINCT doc FROM parts JOIN docs ON docs.id=doc WHERE stamp LIKE ?", "%d|%%" % VERSION)}
 
     def find(self, question, allowed, where=None):
         """Beste Dokumente zuerst: [(Nummer, Textstelle, gefundene Woerter)]. allowed(Nummer) entscheidet, was sichtbar ist.

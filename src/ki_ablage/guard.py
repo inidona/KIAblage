@@ -10,8 +10,10 @@ TOKENS = (
                       r"|\bSG\.[\w-]{16,}\.[\w-]{16,}|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}"),
     ("einen Wiederherstellungsschlüssel", r"\b(?:\d{6}-){7}\d{6}\b"),
 )
+ACCESS = (r"(?:geheim|aktivierungs|freischalt(?:ungs)?|einladungs|registrierungs|zugangs|zugriffs|einmal|anmelde|verifizierungs|bestätigungs|lizenz|produkt)[- ]?"
+          r"(?:schlüssel|codes?|keys?|pins?)|(?:activation|invitation|invite|registration|verification|licen[sc]e|product)[-_ ](?:codes?|keys?)")
 WORDS = (r"(?:[a-zäöüß0-9]+[- ]?)?(?:passw(?:ort|örter|oerter|ord|ords|d)|kennw(?:ort|örter)|pwd|passphrase|zugangscode|(?:netzwerk|wlan|wpa2?|wi-?fi|sicherheits)[- ]?"
-         r"(?:schlüssel|key)|api[-_ ]?(?:key|schlüssel|token|secret)|(?:client|access|secret)[-_ ]?(?:secret|key|token))")
+         r"(?:schlüssel|key)|api[-_ ]?(?:key|schlüssel|token|secret)|(?:client|access|secret)[-_ ]?(?:secret|key|token)|" + ACCESS + ")")
 PINS = r"(?:[a-zäöü]+[- ])?(?:pin|puk)[12]?(?:-?code)?"
 LABELED = re.compile(r"(?<![\w-])(?:%s)[ \t]*[:=][ \t]*\n?[ \t]*(\S+)([^\n]*)" % WORDS, re.I)
 PIN = re.compile(r"(?<![\w-])(?:%s)[ \t]*[:=][ \t]*\n?[ \t]*\d{4,10}(?![\d.,/-]*\d)" % PINS, re.I)
@@ -21,7 +23,11 @@ RECOVERY = (r"(?:wiederherstellungs|rettungs|ersatz|notfall|backup|recovery|sich
             r"|(?:2fa|zwei-?faktor|two-?factor)[-_ ]?(?:codes?|backup)")
 RECOVERY_TEXT = re.compile(r"(?<![a-zäöüß])(?:%s)" % RECOVERY, re.I)
 CODE = re.compile(r"(?<![\w-])(?=[a-z0-9-]*\d)(?:[a-z0-9]{8,64}|[a-z0-9]{4,8}(?:-[a-z0-9]{4,8}){1,7})(?![\w-])|(?<![\d ])\d{4} \d{4}(?![ \d])", re.I)
-NAME = re.compile(RECOVERY + r"|passw(ort|örter|oerter|ord)|kennw(ort|örter)|zugangsdaten|api[-_ ]?keys?\b|private[-_ ]?key", re.I)
+NEAR = re.compile(r"(?<![a-zäöüß])(?:%s)(?![a-zäöüß])(.{0,200})" % ACCESS, re.I | re.S)
+NUMBERED = re.compile(r"(?:nummer|nr\.?|iban|bic|telefon|tel\.?|fax|hrb)[ \t]*:?[ \t]*$", re.I)
+TWO_FACTOR = re.compile(r"zwei-?(?:faktor|stufen)|two-?factor|\b2fa\b", re.I)
+ASKED = re.compile(r"(?<![\w-])(?:%s|%s|%s)(?![a-zäöüß])" % (WORDS, PINS, RECOVERY), re.I)
+NAME = re.compile(ACCESS + "|" + RECOVERY + r"|passw(ort|örter|oerter|ord)|kennw(ort|örter)|zugangsdaten|api[-_ ]?keys?\b|private[-_ ]?key", re.I)
 
 
 def _secret(value):
@@ -38,6 +44,22 @@ def _code_list(text):
     rows = {l for l in rows if CODE.fullmatch(l) and len(l) >= 10 and re.search(r"[a-z]", l, re.I)}
     sizes = [len(l) for l in rows]
     return any(sizes.count(n) >= 5 for n in set(sizes))
+
+
+def _code_near(text):
+    """Steht kurz hinter „Aktivierungscode“ und Aehnlichem etwas Zufaelliges, auch ohne Doppelpunkt?"""
+    for m in NEAR.finditer(text):
+        for t in re.finditer(r"(?<![\w@./-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?![\w@/-]|\.\w)", m.group(1)):
+            v = t.group()
+            mixed = re.search(r"\d", v) and re.search(r"[A-Za-z]", v) or len(re.findall(r"[a-z][A-Z]", v)) >= 2
+            if 6 <= len(v) <= 64 and mixed and not NUMBERED.search(m.group(1)[:t.start()]):
+                return True
+    return False
+
+
+def asks(question):
+    """Fragt jemand nach einem Passwort oder Code? Dafuer wird Haiku gar nicht erst gefragt."""
+    return bool(ASKED.search(unicodedata.normalize("NFC", question)))
 
 
 def in_name(name):
@@ -58,6 +80,8 @@ def in_text(text, ext=""):
             return MARK + "ein Passwort oder einen Schlüssel"
     if any(_secret(m.group(1)) for m in ALONE.finditer(text)):
         return MARK + "ein Passwort oder einen Schlüssel"
+    if _code_near(text) or re.search(r"geheimschlüssel", text, re.I) and TWO_FACTOR.search(text):
+        return MARK + "einen Zugangscode"
     if PIN.search(text):
         return MARK + "eine PIN oder PUK"
     codes = [c for c in CODE.findall(text) if not re.match(r"\d{4}-\d\d-\d\d$", c)]
