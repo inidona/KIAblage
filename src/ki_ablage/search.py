@@ -195,15 +195,14 @@ class Index:
 
     def clear(self):
         with self.lock:
-            self.db.execute("DELETE FROM parts")
-            self.db.execute("DELETE FROM docs")
-            self.forget_statements()
+            n = sum(self.db.execute("DELETE FROM " + x).rowcount for x in ("parts", "docs"))
+            self.forget_statements(n)
 
     # -- Buchungen aus Kontoauszuegen (spending.py) --------------------------
-    def forget_statements(self):
+    def forget_statements(self, more=0):
         with self.lock:
-            self.db.execute("DELETE FROM links")
-            self.db.execute("DELETE FROM statements")
+            if not more + sum(self.db.execute("DELETE FROM " + x).rowcount for x in ("links", "statements")):
+                return  # VACUUM schreibt die ganze Datei neu und haelt solange alles auf
             self.db.execute("VACUUM")
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 

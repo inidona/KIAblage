@@ -1126,8 +1126,18 @@ class HubTest(unittest.TestCase):
         self.call("chef", "save", **dict(c, spending=True, search=False)); self.assertFalse(state()); self.call("chef", "save", **dict(c, spending=True)); self.assertTrue(state()); self.assertFalse(self.app.hub.area("Zoe").spending.on())
         full = lambda: (e.index.link("1", "/mydrive/A", "s", "p"), e.index.save_statement("p", {})); count = lambda: len(e.index.q("SELECT 1 FROM links UNION ALL SELECT 1 FROM statements"))
         full(); self.assertEqual(count(), 2); self.call("chef", "save", **c); self.assertEqual(count(), 0)
+        # Speichern ohne Buchungen schreibt die Datei der Suche nicht neu
+        seen = []; vac = lambda: [x for x in seen if "VACUUM" in x]; e.index.db.set_trace_callback(seen.append); self.assertNotIn("error", self.call("chef", "save", **c)); self.assertEqual(vac(), [])
+        full(); self.assertNotIn("error", self.call("chef", "save", **c)); e.index.db.set_trace_callback(None); self.assertTrue(vac())
         full(); e.cfg.update(roots=[]); e.forget_roots(); self.assertEqual(count(), 0); full(); self.admins.clear(); self.app.hub.set_access(False, []); self.assertEqual(count(), 0)
         self.admins.add("chef"); self.assertIn("beendet", self.call("chef", "spending", job=9)["error"])
+
+    def test_spending_of_others(self):
+        self.app = web.App(hub.Hub(self.dir, start=False)); self.app.hub.glob.update(dsm_port=self.port, users=["Zoe"]); e = self.app.hub.area("chef")
+        for u in ("chef", "Zoe"): self.app.hub.area(u).cfg.update(search=True, spending=True)
+        e.cfg.update(roots=[dict(path="/mydrive/A")]); e.spending.jobs[1] = dict(id=1, total=1, done=1, waiting=False, result=dict(total=5), error=None)
+        r = self.call("Zoe", "spending", job=1); self.assertIn("unterbrochen", r["error"]); self.assertNotIn("result", r)
+        self.assertIn("Diesen Root-Ordner gibt es nicht mehr", self.call("Zoe", "search", q="Haus", root="/mydrive/A")["error"]); self.assertEqual(self.call("chef", "spending", job=1)["result"], dict(total=5))
 
     def test_people(self):
         import grp, pwd, types
