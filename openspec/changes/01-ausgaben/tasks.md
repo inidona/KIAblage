@@ -14,7 +14,8 @@
 
 - [ ] 3.1 Der erste Schritt erkennt Fragen nach Ausgaben und den Zeitraum. Test: andere Fragen laufen wie bisher
 - [ ] 3.2 Passende Auszüge finden, ausgenommene Ordner und Auszüge mit Zugangsdaten auslassen. Test
-- [ ] 3.3 Fortschritt und Tabelle mit aufklappbaren Kategorien auf der Seite „Suche“. Test der Befehle, Bild im Browser
+- [ ] 3.3 Nachfragen zu einer Kategorie aus den gespeicherten Buchungen beantworten, mit Zeitraum der letzten Auswertung. Test mit gezählten Aufrufen
+- [ ] 3.4 Fortschritt und Tabelle mit aufklappbaren Kategorien auf der Seite „Suche“. Test der Befehle, Bild im Browser
 
 ## 4. Auf der NAS
 

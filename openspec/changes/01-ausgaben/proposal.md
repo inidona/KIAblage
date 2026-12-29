@@ -8,6 +8,7 @@ Auf „Wofür gebe ich mein Geld aus?“ kommt heute nur eine allgemeine Antwort
 
 - Bei Fragen nach den eigenen Ausgaben liest Haiku die Kontoauszüge des gefragten Zeitraums vollständig und ordnet jede Buchung einer Kategorie zu.
 - Die App rechnet selbst und zeigt die Kategorien von groß nach klein, mit Betrag und Anteil. Ein Klick auf eine Kategorie zeigt die Buchungen mit Link zum Auszug.
+- Nachfragen wie „Was ist Sonstiges genau?“ beantwortet die App aus den gespeicherten Buchungen, nach Empfänger zusammengefasst.
 - Die App vergleicht ihr Ergebnis mit Anfangs- und Endsaldo und nennt Abweichungen.
 - Es zählen nur Kontoauszüge, keine Rechnungen. Sonst wäre dieselbe Ausgabe doppelt drin.
 - Umbuchungen auf eigene Konten zählen nicht. Sparen steht in einer eigenen Zeile.

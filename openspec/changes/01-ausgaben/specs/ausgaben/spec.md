@@ -26,6 +26,18 @@ Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoaus
 - **WHEN** es für den Zeitraum keinen lesbaren Kontoauszug gibt
 - **THEN** sagt die App das und nennt keine Ausgaben
 
+### Requirement: Nachfragen zu einer Kategorie
+Die App muss Fragen nach einer einzelnen Kategorie beantworten und deren Buchungen nach Empfänger zusammengefasst zeigen, den größten Betrag zuerst. Nennt die Frage keinen Zeitraum, gilt der der zuletzt gezeigten Auswertung. Schon ausgewertete Auszüge dürfen dafür nicht erneut an Haiku gehen.
+
+#### Scenario: Was steckt in Sonstiges
+- **WHEN** der Benutzer nach einer Auswertung fragt „Was ist Sonstiges genau?“
+- **THEN** sieht er die Empfänger in „Sonstiges“ mit Anzahl und Summe für denselben Zeitraum, aufklappbar bis zur einzelnen Buchung
+- **AND** kein Auszug geht erneut an Haiku
+
+#### Scenario: Kategorie ohne vorherige Auswertung
+- **WHEN** der Benutzer als Erstes fragt „Wofür gebe ich beim Auto Geld aus?“
+- **THEN** wertet die App die Auszüge aus und zeigt nur die Kategorie „Auto“
+
 ### Requirement: Auszüge vollständig lesen
 Die App muss einen Kontoauszug vollständig auswerten, bis zu 60 Seiten. Fehlen Seiten oder lässt sich ein Auszug nicht lesen, muss sie ihn nennen. Fehlen im Zeitraum Monate, muss sie auch diese nennen.
 

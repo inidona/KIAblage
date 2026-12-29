@@ -8,6 +8,7 @@
 | Der Text kommt frisch aus der Datei, nicht aus dem Suchindex | Der Index hält je Dokument höchstens 36.000 Zeichen | Grenze des Index erhöhen, das macht die Suche langsamer |
 | Buchungen liegen in `suche.db` | Dort gelten schon die passenden Regeln fürs Löschen, und die Datei ist nicht in der Sicherung auf Drive | `ki-ablage.db`, deren Sicherung in Drive liegt |
 | Auswertung läuft im Dienst, die Seite fragt den Stand ab | Zwölf Auszüge dauern länger, als eine Anfrage an DSM offen bleiben darf | Alles in einer Anfrage |
+| Die Seite schickt den Zeitraum der gezeigten Auswertung bei einer Nachfrage mit | So bleibt „Was ist Sonstiges genau?“ verständlich, ohne einen Gesprächsverlauf zu speichern | Chat mit Verlauf |
 | Feste Kategorien | Ergebnisse bleiben vergleichbar, auch zwischen Auszügen, die zu verschiedenen Zeiten gelesen wurden | Haiku erfindet Kategorien |
 
 ## Nach einem Update
