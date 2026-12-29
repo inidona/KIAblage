@@ -194,7 +194,9 @@ Bei Bildern (JPG, PNG, WEBP, HEIC vom iPhone) prüft die App **auf der NAS**, ob
 
 Unter „Suche“ gibst du ein, was du suchst, z. B. `neue Heizung` oder `Handyvertrag`. Die App vergleicht Wörter und Sinn und zeigt die passende Textstelle. Ein Klick auf den Namen öffnet das Dokument in Drive.
 
-**Fragen beantworten:** Mit „Frage beantworten“ statt „Suchen“ bekommst du auf `Was hat die Haustür gekostet?` eine kurze Antwort mit Quelle. Dafür schickt die App Text aus bis zu acht besten Treffern an Haiku. Das können auch ältere Dokumente sein, die sonst nie an Haiku gehen. Es zählt zum Monatsbudget. Prüfe Wichtiges im Dokument.
+**Fragen beantworten:** Mit „Frage beantworten“ statt „Suchen“ bekommst du auf `Was hat die Haustür gekostet?` eine kurze Antwort mit Quelle. Auch Summen gehen, z. B. `Wie hoch waren meine Gesundheitskosten 2024?`. Dann stehen alle Beträge einzeln da, und die App rechnet sie selbst zusammen.
+
+Dafür bekommt Haiku zuerst die Liste deiner Dokumente mit Ordner und Name, bei Treffern samt Textstelle, und wählt aus. Danach liest es den Text von höchstens 30 Dokumenten. Das können auch ältere sein, die sonst nie an Haiku gehen. Es zählt zum Monatsbudget. Die Antwort kann nur berücksichtigen, was in den Root-Ordnern liegt, und Haiku kann etwas übersehen. Prüfe Wichtiges im Dokument.
 
 - **Was gefunden wird:** alle Dokumente der Root-Ordner, auch ältere. Bei PDFs zählen die ersten 60 Seiten, bei sehr langen Texten nur der Anfang. Von Scans ohne Textebene und PDFs, deren Text sich nicht auslesen lässt, kennt die Suche nur den Namen und die Angaben von Haiku.
 - **Was nicht:** ausgenommene Ordner, `_Backup`, die Kopien für Steuer und Krankenkasse, Fotos und der Inhalt von Dokumenten, in denen vermutlich Passwörter stehen.

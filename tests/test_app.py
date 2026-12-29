@@ -94,16 +94,26 @@ class T(unittest.TestCase):
         self.w.add(R + "/Privat/Haustür.txt", "Haustür Geheimcode im Blumentopf".encode()); self.w.add(R + "/A/Zugang.txt", b"Haust\xc3\xbcr Portal\nPasswort: Xk9!mmQ2-tollz")
         self.e.sweep(); self.read(); n = len(self.w.haiku)
         r = self.e.answer("Was hat die Haustür gekostet?"); self.assertEqual((r["answer"]["text"], [s["name"] for s in r["answer"]["sources"]]), ("Laut Dokument 1.", ["Angebot Haustür.txt"]))
-        sent = json.dumps(self.w.haiku[-1], ensure_ascii=False); self.assertEqual(len(self.w.haiku), n + 1); self.assertGreater(self.st.cost(), 0)
+        sent = json.dumps(self.w.haiku[-1], ensure_ascii=False); self.assertEqual(len(self.w.haiku), n + 2); self.assertGreater(self.st.cost(), 0)
         for t in ("4.711,00", "[…]", "Was hat die Haustür gekostet?"): self.assertIn(t, sent)
-        for t in ("Blumentopf", "mmQ2"): self.assertNotIn(t, sent)
+        for t in ("Blumentopf", "mmQ2", "Privat", "Zugang.txt"): self.assertNotIn(t, json.dumps(self.w.haiku[n:], ensure_ascii=False))
         self.assertLess(len(sent), 12000)
-        self.assertIsNone(self.e.answer("Rezept für Apfelkuchen")["answer"]); self.assertEqual(len(self.w.haiku), n + 1)  # ohne Treffer keine Kosten
+        self.w.pick = "gibtsnicht"; self.assertIsNone(self.e.answer("Rezept für Apfelkuchen")["answer"]); self.assertEqual(len(self.w.haiku), n + 3)  # nur die Auswahl
         self.cfg.update(budget=0.0)
         with self.assertRaises(HaikuPause): self.e.answer("Haustür")
         self.cfg.update(budget=5.0, api_key="")
         with self.assertRaises(HaikuPause): self.e.answer("Haustür")
-        self.assertEqual(len(self.w.haiku), n + 1)
+        self.assertEqual(len(self.w.haiku), n + 3)
+
+    def test_answer_sum(self):
+        for y, name in ((2023, "Dr. Alt"), (2024, "Dr. Zahn"), (2024, "Labor Muster")): self.w.add(R + "/%d/Ärzte/%s.txt" % (y, name), ("Behandlung nach GOZ, Betrag 10,10 Euro, " + name).encode())
+        self.w.add(R + "/2024/Haus/Dach.txt", b"Dachziegel"); self.w.add(R + "/2024/Alt.pdf", scan()); self.e.sweep(); self.read()
+        self.assertEqual({h["name"] for h in self.e.find("Ärzte 2024")[:2]}, {"Dr. Zahn.txt", "Labor Muster.txt"})  # Ordner zaehlt mit
+        self.w.pick = r"2024/Ärzte|Alt\.pdf"; self.w.answer = dict(sources=[1, 2], amounts=[dict(document=1, label="Zahn", date="2024-01-12", euro=0.1), dict(document=2, label="Labor", date="", euro=0.2), dict(document=77, label="x", date="", euro=9)])
+        a = self.e.answer("wie hoch waren meine Gesungheitskosten 2024"); self.assertEqual((a["answer"]["total"], len(a["answer"]["amounts"]), a["answer"]["read"], len(a["hits"])), (0.3, 2, 3, 3))
+        self.assertFalse([c for c in self.w.haiku[-1]["messages"][0]["content"] if c["type"] == "document"])  # Scan aus dem Bestand kennt Haiku nicht
+        i = self.w.find(R + "/2024/Alt.pdf"); self.st.put(i, data=dict(facts=dict(provider="X"))); self.e.answer("Kosten 2024")
+        self.assertEqual(len([c for c in self.w.haiku[-1]["messages"][0]["content"] if c["type"] == "document"]), 1)
 
     def test_search_garbage(self):
         L = doctext.legible

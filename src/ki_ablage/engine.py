@@ -30,7 +30,7 @@ CLOSED = 20  # Ruhezeit einer Datei, deren Ende der Kernel gemeldet hat; sonst F
 PROBE = 10  # so lange wartet der Selbsttest auf die Meldung
 POLL, POLL_FOR = 10, 300  # gemeldete Datei fehlt noch in Drive: so oft und so lange nachsehen
 SEARCHABLE = ("Einsortiert", "Gelabelt", "Von dir abgelegt", "Inbox", "Bestand", "Rückgängig")
-ANSWER_DOCS = 8  # aus so vielen Treffern liest Haiku fuer eine Antwort
+ANSWER_DOCS, ANSWER_SCANS, ANSWER_LIST = 30, 5, 1500  # gelesene Dokumente je Antwort, davon ganze Scans, Laenge der Liste zur Auswahl
 READ_PAGES = 60  # so viele Seiten je PDF liest die Suche
 AGAIN = (60, 180, 600, 3600)  # Drive kennt neue Dateien oft erst nach der Sofortmeldung: noch einmal nachsehen
 
@@ -610,11 +610,17 @@ class Engine:
             return ""
         return None if not allow and guard.in_text(text, ext) else text
 
-    def matches(self, question):
-        known = {r["id"]: r for r in self.store.q("SELECT id,root,parent,name,status,note,updated FROM files")}
+    def visible(self):
+        """Was die Suche gerade zeigen darf."""
         roots = {r["path"] for r in self.cfg["roots"]}
-        hits = self.index.find(question, lambda i: i in known and known[i]["root"] in roots and self.searchable(known[i]))
-        return [(known[i], text, words) for i, text, words in hits]
+        rows = self.store.q("SELECT id,root,parent,name,status,note FROM files WHERE status IN (%s)" % ",".join("?" * len(SEARCHABLE)), *SEARCHABLE)
+        read = self.index.known()
+        return {r["id"]: r for r in rows if r["id"] in read and r["root"] in roots and self.searchable(r)}
+
+    def matches(self, question, known=None):
+        known = self.visible() if known is None else known
+        where = {i: r["parent"][len(r["root"]):] + "/" + r["name"] for i, r in known.items()}
+        return [(known[i], text, words) for i, text, words in self.index.find(question, known.__contains__, where)]
 
     @staticmethod
     def shown(hits):
@@ -624,19 +630,56 @@ class Engine:
         return self.shown(self.matches(question))
 
     def answer(self, question):
-        """Sucht auf der NAS und laesst Haiku die Frage aus den besten Treffern beantworten."""
+        """Sucht auf der NAS und laesst Haiku erst passende Dokumente waehlen, dann daraus antworten."""
         if not self.cfg["api_key"]:
             raise HaikuPause("Zum Beantworten fehlt noch der API-Key.")
         if self.store.cost() >= self.cfg["budget"]:
             raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.cfg["budget"], 3600)
-        hits = self.matches(question)
-        if not hits:
+        known = self.visible()
+        hits = self.matches(question, known)
+        parts = {r["id"]: (r, text, words) for r, text, words in hits}
+        listed = self.listing(question, known, [r["id"] for r, _, _ in hits])
+        if not listed:
             return dict(hits=[], answer=None)
-        best = hits[:ANSWER_DOCS]
-        text, found, sources = self.haiku().answer(question, [
-            (r["name"], r["parent"], self.index.passages(r["id"], part)) for r, part, _ in best])
-        return dict(hits=self.shown(hits), answer=dict(text=text, found=found, read=len(best),
-                    sources=[dict(id=best[n][0]["id"], name=best[n][0]["name"]) for n in sources]))
+        lines = ["%s/%s%s" % (known[i]["parent"], known[i]["name"], " (Textstelle: %s)" % search.excerpt(parts[i][1], parts[i][2]) if i in parts else "")
+                 for i in listed]
+        chosen = [listed[n] for n in self.haiku().pick(question, lines, ANSWER_DOCS)] or [r["id"] for r, _, _ in hits[:8]]
+        if not chosen:
+            return dict(hits=[], answer=None)
+        docs, scans = [], 0
+        for i in chosen:
+            r = known[i]
+            text, pdf = self.index.passages(i, parts[i][1] if i in parts else ""), None
+            if not text.strip() and scans < ANSWER_SCANS:
+                pdf = self.unread_scan(r)
+                scans += bool(pdf)
+            docs.append((r["name"], r["parent"], text, pdf))
+        text, found, sources, amounts = self.haiku().answer(question, docs)
+        ref = lambda n: dict(id=chosen[n], name=known[chosen[n]]["name"])
+        shown = self.shown([parts.get(i) or (known[i], self.index.passages(i, ""), []) for i in chosen])
+        return dict(hits=shown, answer=dict(text=text, found=found, read=len(chosen), sources=[ref(n) for n in sources],
+                    amounts=[dict(ref(a["document"]), label=a["label"], date=a["date"], euro=round(a["euro"], 2)) for a in amounts],
+                    total=round(sum(round(a["euro"] * 100) for a in amounts) / 100, 2)))
+
+    def listing(self, question, known, hits):
+        """Reihenfolge der Dokumentliste fuer Haiku. Bei sehr vielen zaehlen Treffer und genannte Jahre zuerst."""
+        years = re.findall(r"\b(?:19|20)\d\d\b", question)
+        first = {i: n for n, i in enumerate(hits)}
+        order = sorted(known, key=lambda i: (first.get(i, len(first)), not any(y in known[i]["parent"] + known[i]["name"] for y in years),
+                                             known[i]["parent"], known[i]["name"]))
+        return order[:ANSWER_LIST]
+
+    def unread_scan(self, r):
+        """Scan ohne Text: Haiku bekommt die PDF selbst, aber nur, wenn es sie beim Einsortieren schon gelesen hat."""
+        if not r["name"].lower().endswith(".pdf") or not (self.store.get(r["id"]) or {"data": {}})["data"].get("facts"):
+            return None
+        try:
+            content = self.drive().download(r["id"], r["name"])
+            pdf = doctext.open_pdf(content)
+            return doctext.subset(pdf, 0, 5) if len(pdf.pages) > 5 else content
+        except Exception as e:
+            self.store.log("%s: für die Antwort nicht lesbar (%s)" % (r["name"], e), "warnung")
+            return None
 
     def look(self):
         """Schneller Blick in die _Inbox, solange jemand die Liste ansieht. Wahr, wenn dort etwas fehlt."""

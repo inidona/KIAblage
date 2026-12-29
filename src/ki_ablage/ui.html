@@ -62,7 +62,7 @@ th{position:sticky;top:0;z-index:1;background:#fafbfc;text-align:left;font-weigh
 td{padding:7px 12px;border-bottom:1px solid #edf0f4;vertical-align:top;overflow-wrap:break-word}
 tbody tr:hover{background:#f6f9fc}tbody tr.on{background:var(--sel)}#docs tbody tr{cursor:default}
 td.t,td.s{white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums}td.k{width:36px}
-a{color:var(--acc2)}mark{background:#fff0b8;color:inherit;border-radius:2px}#hits td{overflow-wrap:anywhere}#hits td+td{min-width:200px}#fq{margin-left:0;max-width:560px}
+a{color:var(--acc2)}mark{background:#fff0b8;color:inherit;border-radius:2px}#fans{flex:none}#fans .body{max-height:50vh;overflow:auto}#fbox{min-height:120px}.eur{text-align:right}.sum td{font-weight:700;color:var(--strong)}#fasum a{font-size:12px}#hits td{overflow-wrap:anywhere}#hits td+td{min-width:200px}#fq{margin-left:0;max-width:560px}
 .empty{padding:28px 16px;text-align:center;color:var(--soft)}
 .more{padding-top:10px;display:flex;gap:12px;align-items:center;min-height:40px;flex-wrap:wrap}
 #foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 24px;border-top:1px solid var(--line);background:#fafbfc}
@@ -101,8 +101,8 @@ nav{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--
 <section class="view fill" data-v="find"><h1>Suche</h1>
 <form class="bar" id="ff"><input type="search" id="fq" maxlength="300" placeholder="Zum Beispiel: neue Heizung, Autoversicherung, Handyvertrag" aria-label="In deinen Dokumenten suchen"><button class="p">Suchen</button><button type="button" id="fa">Frage beantworten</button></form>
 <p class="soft" id="finfo"></p>
-<p class="soft">„Frage beantworten“ schickt zusätzlich Text aus den besten Treffern an Haiku, auch aus älteren Dokumenten, und zählt zum Monatsbudget.</p>
-<div class="card gap" id="fans" hidden aria-live="polite"><h2>Antwort</h2><div class="body"><p id="fatext"></p><p class="soft" id="fasrc"></p></div></div>
+<p class="soft">„Frage beantworten“ schickt die Namen und Ordner deiner Dokumente und den Text der passenden an Haiku, auch bei älteren Dokumenten. Es zählt zum Monatsbudget.</p>
+<div class="card gap" id="fans" hidden aria-live="polite"><h2>Antwort</h2><div class="body"><p id="fatext"></p><table id="fasum" hidden></table><p class="soft" id="fasrc"></p></div></div>
 <div class="tbl gap" id="fbox" hidden><table><thead><tr><th>Dokument</th><th class="hide">Ordner</th></tr></thead><tbody id="hits"></tbody></table></div>
 </section>
 
@@ -259,8 +259,10 @@ async function load(){const n=++seq,s=await api('state',{q:$('q').value,status:$
  clearInterval(timer);timer=setInterval(()=>{if(!document.hidden){load().catch(()=>{});look()}},10000)}
 function marked(t,words){const e=el('div',null,'soft');let low=t.toLowerCase(),at=0;for(;;){let p=-1,l=0;for(const w of words){const i=low.indexOf(w,at);if(i>=0&&(p<0||i<p||i==p&&w.length>l)){p=i;l=w.length}}if(p<0)break;e.append(t.slice(at,p),el('mark',t.slice(p,p+l)));at=p+l}e.append(t.slice(at));return e}
 const link=f=>{const a=el('a',f.name);a.href='/d/f/'+encodeURIComponent(f.id);a.target='_blank';a.rel='noopener';a.title='In Synology Drive öffnen';return a};
-let asked=0;function find(answer,b){const q=$('fq').value.trim();if(!q)return;const n=++asked;$('fans').hidden=!answer;$('fatext').textContent='Haiku liest die besten Treffer …';$('fasrc').textContent='';busy(b,async()=>{let r;try{r=await api('search',{q,answer})}catch(x){if(n==asked)$('fans').hidden=true;throw x}if(n!=asked)return;const h=r.hits,a=r.answer;$('fbox').hidden=false;$('fans').hidden=!a;
- if(a){$('fatext').textContent=a.text;$('fasrc').replaceChildren(...a.sources.flatMap((f,i)=>[i?', ':'Quelle: ',link(f)]),(a.sources.length?'. ':'')+(a.read==1?'Haiku hat ein Dokument gelesen':'Haiku hat Text aus '+a.read+' Dokumenten gelesen')+(reading?', '+reading.toLocaleString('de')+' sind noch nicht eingelesen':'')+'. Wichtiges bitte im Dokument prüfen.')}
+let asked=0;function find(answer,b){const q=$('fq').value.trim();if(!q)return;const n=++asked;$('fans').hidden=!answer;$('fatext').textContent='Haiku sucht die passenden Dokumente heraus und liest sie …';$('fasrc').textContent='';$('fasum').hidden=true;busy(b,async()=>{let r;try{r=await api('search',{q,answer})}catch(x){if(n==asked)$('fans').hidden=true;throw x}if(n!=asked)return;const h=r.hits,a=r.answer;$('fbox').hidden=false;$('fans').hidden=!a;
+ if(a){$('fatext').textContent=a.text;const sum=a.amounts.length>0,cell=(t,c)=>el('td',t,c),row=(d,l,v)=>{const r=el('tr');r.append(cell(d,'t'),l,cell(v.toLocaleString('de',{style:'currency',currency:'EUR'}),'t eur'));return r};$('fasum').hidden=!sum;
+ if(sum){const b=el('tbody');b.append(...a.amounts.map(x=>{const d=cell(x.label);d.append(' ',link(x));return row(x.date.split('-').reverse().join('.'),d,x.euro)}),...(a.amounts.length>1?[row('',cell('Summe'),a.total)]:[]));if(a.amounts.length>1)b.lastChild.className='sum';$('fasum').replaceChildren(b)}
+ $('fasrc').replaceChildren(...a.sources.flatMap((f,i)=>[i?', ':'Quelle: ',link(f)]),(a.sources.length?'. ':'')+(a.read==1?'Haiku hat ein Dokument gelesen':'Haiku hat Text aus '+a.read+' Dokumenten gelesen')+(reading?', '+reading.toLocaleString('de')+' sind noch nicht eingelesen':'')+'. Wichtiges bitte im Dokument prüfen.')}
  $('hits').replaceChildren(...(h.length?h.map(f=>{const r=el('tr'),d=el('td');d.append(link(f),marked(f.text,f.words));r.append(d,place(f.parent,'td','hide'));return r}):[blank(2,reading?'Bisher nichts Passendes gefunden. '+reading.toLocaleString('de')+' Dokumente sind noch nicht eingelesen, versuch es später noch einmal.':'Nichts Passendes gefunden.')]))})}
 $('ff').onsubmit=e=>{e.preventDefault();find(false,$('ff').querySelector('.p'))};$('fa').onclick=e=>find(true,e.target);
 let looking=false,reading=0;async function look(){if(looking||!hasPw||!['docs','start'].includes(view))return;looking=true;try{if((await api('look')).changed)for(const t of[0,2500,6000])setTimeout(()=>load().catch(()=>{}),t)}catch(e){}looking=false}
