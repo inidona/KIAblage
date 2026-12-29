@@ -643,6 +643,20 @@ class T(unittest.TestCase):
         self.assertTrue(g("Dienst\nBenutzer\nPasswort\nanna", "xlsx")); self.assertTrue(g("Dienst;Login;Passwort\nx;y;z", "csv")); self.assertIsNone(g("Datum;Betrag\n1;2", "csv"))
         self.assertTrue(guard.in_name("Passwo\u0308rter.xlsx")); self.assertTrue(guard.in_name("Meine Zugangsdaten.pdf")); self.assertIsNone(guard.in_name("Reisepass.pdf")); self.assertIsNone(guard.in_name("Rechnung Schlüsseldienst.pdf"))
 
+    def test_access_codes(self):  # alles erfunden
+        from ki_ablage import guard; g = guard.in_text
+        for x in ("Muster Mail Geheimschlüssel Zwei-Faktor 2025.pdf", "Musterkasse Aktivierungsschlüssel Postbox.pdf", "Muster Aktivierungscode.pdf", "Portal Einladungscode Umstellung.pdf", "Freischaltcode.txt", "activation-code.txt"): self.assertTrue(guard.in_name(x), x)
+        for x in ("Schlüsseldienst Rechnung.pdf", "Einladung Elternabend.pdf", "Aktivierung Tarif.pdf", "Produktinformation.pdf", "Freischaltung Anschluss.pdf", "Lizenzvertrag.pdf"): self.assertIsNone(guard.in_name(x), x)
+        for x in ("Ihr Aktivierungsschlüssel für die Postbox lautet\nQ7RT-9XKD-22LM", "Am Ende muss folgender Einladungscode eingegeben werden\n\nzK4mQx81", "Freischaltcode: 83920174", "Geheimschlüssel für die Zwei-Faktor-Authentifizierung\na b Cd-efgH -ijk", "Einladungscode für die Umstellung kQzRtLmWx"): self.assertIn("vermutlich", g(x) or "", x)
+        for x in ("Den Aktivierungscode erhalten Sie mit getrennter Post. Kundennummer K1234567", "Ihr Einladungscode kommt per E-Mail an info2@beispiel1.test bis 04.05.2026", "Bitte Aktivierungscode in MeinMuster eingeben, siehe www.muster24.test/hilfe", "Produktschlüssel siehe Rückseite"): self.assertIsNone(g(x), x)
+        for x in ("zeig mal den API Key", "Wie lautet mein WLAN-Passwort?", "aktivierungscode postbox", "meine PIN"): self.assertTrue(guard.asks(x), x)
+        for x in ("Was hat der Schlüsseldienst gekostet?", "Was kostet der Passwortmanager?", "Rechnung Pinsel", "was hat das auto dieses jahr gekostet"): self.assertFalse(guard.asks(x), x)
+        self.w.add(R + "/A/Muster Aktivierungscode.txt", b"Postbox Willkommen"); i = self.w.add(R + "/A/Brief.txt", "Postbox: Ihr Aktivierungsschlüssel lautet Q7RT-9XKD-22LM".encode()); self.w.add(R + "/A/Postbox Info.txt", b"Postbox Hinweise"); self.e.sweep(); self.read()
+        self.assertEqual({h["name"] for h in self.e.find("Postbox")}, {"Postbox Info.txt"}); n = len(self.w.haiku)
+        a = self.e.answer("zeig mal den Aktivierungscode"); self.assertEqual((a["hits"], a["answer"]["read"], len(self.w.haiku)), ([], 0, n))
+        self.e.index.q("UPDATE docs SET stamp='2|' || substr(stamp,3)"); self.assertEqual((self.e.find("Postbox"), self.e.index.count()), ([], 0))  # alter Stand zaehlt nicht
+        self.e.sweep(); self.read(); self.assertEqual(len(self.e.find("Postbox")), 1)
+
     def test_guard_keeps_from_haiku(self):
         pw = "Geheim" + "Wort99"; mk = lambda **k: self.w.add(R + "/" + k.pop("n"), json.dumps(dict(provider="Muster", subject="Strom", **k), indent=1).encode())
         a = mk(n="a.txt", title="Login", note="Passwort: " + pw); b = mk(n="Zugangsdaten.txt", title="Zugang"); mk(n="c.txt", title="Rechnung"); self.w.add(R + "/U"); 
@@ -832,7 +846,7 @@ class HubTest(unittest.TestCase):
 
     def test_search_switch(self):
         self.app = web.App(hub.Hub(self.dir, start=False)); self.app.hub.glob.update(dsm_port=self.port, users=["Zoe"]); self.call("chef", "password", password="geheim")
-        c = dict(self.cfg("/mydrive/A", api_key="sk-gut")); self.assertEqual(self.call("chef", "save", **c), {}); e = self.app.hub.area("chef"); e.index.put("1", "/mydrive/A", "x", "Dach", "Dachziegel")
+        c = dict(self.cfg("/mydrive/A", api_key="sk-gut")); self.assertEqual(self.call("chef", "save", **c), {}); e = self.app.hub.area("chef"); e.index.put("1", "/mydrive/A", Engine.stamp(dict(mtime=1, name="Dach.txt")), "Dach", "Dachziegel")
         e.store.put("1", root="/mydrive/A", parent="/mydrive/A", name="Dach.txt", status="Einsortiert"); self.assertEqual(self.call("chef", "search", q="Dachziegel")["hits"][0]["name"], "Dach.txt")
         self.assertEqual(self.call("chef", "state")["search"]["read"], 1); self.assertEqual(self.call("Zoe", "search", q="Dachziegel").get("hits", []), [])
         self.call("chef", "save", **dict(c, search=False)); self.assertEqual(e.index.count(), 0); self.assertIn("ausgeschaltet", self.call("chef", "search", q="Dach")["error"])

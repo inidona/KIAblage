@@ -631,6 +631,9 @@ class Engine:
 
     def answer(self, question):
         """Sucht auf der NAS und laesst Haiku erst passende Dokumente waehlen, dann daraus antworten."""
+        if guard.asks(question):
+            return dict(hits=[], answer=dict(text="Passwörter, PINs und Zugangscodes sucht die App nicht heraus, und deine Frage ging nicht an Haiku. Dokumente, in denen sie "
+                        "so etwas erkennt, fehlen auch in der Suche. Du findest sie unter „Dokumente“ über den Namen.", found=False, read=0, sources=[], amounts=[], total=0))
         if not self.cfg["api_key"]:
             raise HaikuPause("Zum Beantworten fehlt noch der API-Key.")
         if self.store.cost() >= self.cfg["budget"]:
