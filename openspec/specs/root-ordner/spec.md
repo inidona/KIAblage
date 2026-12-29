@@ -6,14 +6,14 @@ Ein Root-Ordner ist ein in der App eingetragener Ordner, den sie überwacht. Die
 ## Requirements
 
 ### Requirement: Neue Dateien in Unterordnern
-Die App muss je Root-Ordner den Schalter „Auch neue Dateien in Unterordnern einsortieren“ (`recursive`) anbieten. Beim gleichen Ordner als Ziel ist er aus. Wählt der Benutzer ein anderes Ziel, geht er von selbst an. `_Inbox` und die Ordner für Kopien sind immer ausgenommen.
+Die App muss je Root-Ordner den Schalter „Auch neue Dateien in Unterordnern einsortieren“ (`recursive`) anbieten. Beim gleichen Ordner als Ziel ist er aus. Wählt der Benutzer ein anderes Ziel, geht er von selbst an. `_Inbox` und die Ordner für Kopien sind beim gleichen Ordner ausgenommen, `_Backup` liest die App nie.
 
 #### Scenario: Schalter an, gleiches Ziel
 - **WHEN** ein lesbares neues Dokument in einem Unterordner landet
 - **THEN** holt die App es in den Root-Ordner und sortiert es normal ein
 
 ### Requirement: Ältere Dateien in Ruhe lassen
-Die App muss liegen lassen, was beim Hinzufügen schon in Unterordnern lag („Bestand“), bis der Benutzer „Ältere Dateien einsortieren“ wählt (`adopt`).
+Die App muss liegen lassen, was beim Hinzufügen schon in Unterordnern lag („Bestand“), bis der Benutzer „Ältere Dateien einsortieren“ wählt (`adopt`). Der Knopf erscheint, wenn der Schalter für Unterordner an ist, und erfasst auch Dateien, die dort bisher nur Labels bekamen.
 
 #### Scenario: Ältere Dateien einsortieren
 - **WHEN** der Benutzer „Ältere Dateien einsortieren“ wählt
@@ -27,7 +27,7 @@ Die App muss Unterordner je Root-Ordner oder für alle Root-Ordner ausnehmen kö
 - **THEN** bleibt sie liegen und wird nie gelesen
 
 ### Requirement: Anderes Ziel
-Die App muss einen anderen Root-Ordner als Ziel zulassen. Dann ist der Ordner nur Eingang: Klare Dokumente wandern in das Ziel, alles andere bleibt unangetastet. Die Originale liegen im `_Backup` des Ziels, weil Synology Photos sonst jedes abfotografierte Dokument weiter zeigt.
+Die App muss einen anderen Root-Ordner als Ziel zulassen. Dann ist der Ordner nur Eingang: Klare Dokumente wandern in das Ziel, alles andere bleibt unangetastet. Das Ziel darf selbst kein anderes Ziel haben, und Root-Ordner dürfen nicht ineinander liegen. Die Originale liegen im `_Backup` des Ziels, weil Synology Photos sonst jedes abfotografierte Dokument weiter zeigt.
 
 #### Scenario: Foto eines Briefs im Fotoordner
 - **WHEN** im Fotoordner ein abfotografierter Brief landet
@@ -46,7 +46,7 @@ Die App muss einen anderen Root-Ordner als Ziel zulassen. Dann ist der Ordner nu
 - **THEN** bleibt es im `_Backup` des Fotoordners, und das steht im Protokoll
 
 ### Requirement: Älteres Backup umziehen
-Die App muss ein vorhandenes `_Backup` im Fotoordner einmalig nach `_Backup/Aus …` im Ziel verschieben. Blieb dabei der alte Name stehen (`_Backup/_Backup`), benennt sie ihn später um.
+Die App muss ein vorhandenes `_Backup` im Fotoordner nach `_Backup/Aus …` im Ziel verschieben. Blieb dabei der alte Name stehen (`_Backup/_Backup`), benennt sie ihn später um.
 
 #### Scenario: Fotoordner mit altem Backup
 - **WHEN** ein Fotoordner mit eigenem `_Backup` ein anderes Ziel bekommt
@@ -60,7 +60,7 @@ Die App muss beim Entfernen eines Root-Ordners seine Einträge und seinen Teil d
 - **THEN** gilt der Inhalt seiner Unterordner als älter
 
 ### Requirement: Teamordner
-Die App muss einen Teamordner genau einem Benutzer zuordnen. Ein gemeinsamer Ordner ist nur auswählbar, wenn er in der Drive-Adminkonsole als Teamordner aktiviert ist.
+Die App muss einen Teamordner samt den Ordnern darüber und darunter genau einem Benutzer zuordnen. Ein gemeinsamer Ordner ist nur auswählbar, wenn er in der Drive-Adminkonsole als Teamordner aktiviert ist.
 
 #### Scenario: Zweiter Benutzer
 - **WHEN** ein zweiter Benutzer denselben Teamordner einträgt

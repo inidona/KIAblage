@@ -26,8 +26,8 @@ Im Entwurf muss Claude die Änderung nach Schwerpunkten prüfen (`claude-code-re
 - **WHEN** ein Entwurf einen neuen Stand bekommt
 - **THEN** laufen die betroffenen Reviews, aber kein Build
 
-### Requirement: Release durch höhere Nummer
-Ein Merge auf `main` mit höherer Nummer in `build.sh` muss ein Release erzeugen und die Paketquelle erneuern.
+### Requirement: Release durch neue Nummer
+Ein Merge auf `main` mit neuer Nummer in `build.sh` muss ein Release erzeugen und die Paketquelle erneuern. Die Nummer muss höher sein als die letzte, sonst erkennt DSM kein Update.
 
 #### Scenario: Nur Doku geändert
 - **WHEN** ein Pull Request die Nummer nicht ändert
@@ -35,7 +35,7 @@ Ein Merge auf `main` mit höherer Nummer in `build.sh` muss ein Release erzeugen
 
 ## Ablauf eines Vorhabens
 
-Alles geschieht auf einem Branch und in einem Pull Request. Der Befehl läuft ohne Installation: `npx @fission-ai/openspec@2 …`
+Alles geschieht auf einem Branch und in einem Pull Request. Dafür dient [OpenSpec](https://github.com/Fission-AI/OpenSpec), eingestellt in `openspec/config.yaml`. Der Befehl läuft ohne Installation: `npx @fission-ai/openspec@2 …`
 
 1. **Vorschlagen:** `openspec/changes/<nr>-<name>` mit `proposal.md` (warum und was), `specs/<spec>/spec.md` (geänderte Anforderungen), `tasks.md` (Schritte) und bei Bedarf `design.md` (Entscheidungen). Prüfen mit `openspec validate <nr>-<name>`.
 2. **Freigeben:** Der Benutzer liest und korrigiert.

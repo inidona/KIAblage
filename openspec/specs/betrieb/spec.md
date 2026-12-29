@@ -14,10 +14,10 @@ Die App muss mit Leserecht auf den Ordner sofort auf neue Dateien reagieren, son
 
 #### Scenario: Ohne Leserecht
 - **WHEN** dem Paketbenutzer das Leserecht fehlt
-- **THEN** gilt der eingestellte Abstand, und der Selbsttest nennt den ersten Ordner, an dem das Recht fehlt
+- **THEN** gilt der eingestellte Abstand, und der Selbsttest nennt im ersten Root-Ordner die Stelle, an der das Recht fehlt
 
 ### Requirement: Große Ordner schonen
-Die App muss nach einer Meldung nur den geänderten Ordner bei Drive abfragen. Vollständig liest sie nach dem Start, einmal am Tag, auf „Jetzt prüfen“ und wenn Meldungen verloren gingen. Vorschaubilder in `@eaDir` lösen nichts aus.
+Die App muss nach einer Meldung nur den geänderten Ordner bei Drive abfragen. Vollständig liest sie nach dem Start, einmal am Tag, auf „Jetzt prüfen“, nach „Übernehmen“ oder „Neu einsortieren“ und wenn Meldungen verloren gingen. Ohne Leserecht gibt es keine Meldungen, dann liest sie jedes Mal alles. Vorschaubilder in `@eaDir` lösen nichts aus.
 
 #### Scenario: Ein neues Foto in einem großen Fotoordner
 - **WHEN** in einem von vielen Unterordnern ein Foto dazukommt
@@ -31,14 +31,14 @@ Die App muss nach einer Meldung nur den geänderten Ordner bei Drive abfragen. V
 - **THEN** steht im Protokoll, warum die Dateien liegen bleiben
 
 ### Requirement: Abbruch und Neustart
-Die App muss nach jedem bezahlten oder ändernden Schritt speichern. Nach einem Abbruch darf sie nichts doppelt bezahlen und keine Datei doppelt anlegen.
+Die App muss nach jedem bezahlten oder ändernden Schritt speichern. Nach einem Abbruch darf sie keinen gespeicherten Schritt noch einmal bezahlen und keine Datei doppelt anlegen. Ausnahme: Die Texterkennung eines Scans beginnt nach einem Abbruch von vorn.
 
 #### Scenario: Stromausfall mitten im Verschieben
 - **WHEN** die NAS während des Verschiebens ausfällt
 - **THEN** geht es beim nächsten Start am letzten Schritt weiter
 
 ### Requirement: Änderungen in Drive prüfen
-Die App muss den Ordner nach jeder Änderung neu auflisten und das Ergebnis prüfen. Namen wie `2025-09-30 X.pdf` müssen bei den internen Aufrufen durch `as_text()`, weil DSM sie sonst als Zahl liest.
+Die App muss den Ordner nach jedem Anlegen, Umbenennen und Verschieben neu auflisten und das Ergebnis prüfen. Namen wie `2025-09-30 X.pdf` müssen bei den internen Aufrufen durch `as_text()`, weil DSM sie sonst als Zahl liest.
 
 #### Scenario: Drive macht aus dem Namen etwas anderes
 - **WHEN** ein Dateiname nach dem Umbenennen nicht stimmt
@@ -52,14 +52,14 @@ Die App muss Lesen sofort bis zu dreimal versuchen, danach alle 2 Minuten. Keine
 - **THEN** arbeitet die App danach von selbst weiter
 
 ### Requirement: Einzelne Fehler
-Die App muss eine gescheiterte Datei fünfmal mit wachsendem Abstand versuchen, danach einmal täglich. Die anderen laufen weiter.
+Scheitert Drive an einer einzelnen Datei, muss die App es fünfmal mit wachsendem Abstand versuchen, danach einmal täglich. Die anderen laufen weiter. Beschädigte Dateien kommen sofort nach `_Inbox`.
 
-#### Scenario: Eine beschädigte Datei
-- **WHEN** eine Datei fünfmal scheitert
+#### Scenario: Drive lehnt eine Datei ab
+- **WHEN** Drive die Änderung an einer Datei fünfmal ablehnt
 - **THEN** steht sie als Fehler unter „Dokumente“, alle anderen werden einsortiert
 
 ### Requirement: Monatsbudget
-Die App muss bei erreichtem Monatsbudget eines Benutzers für ihn pausieren. Nichts darf doppelt ausgelesen werden, solange sich die Datei nicht ändert und der Benutzer es nicht verlangt.
+Die App muss bei erreichtem Monatsbudget eines Benutzers für ihn pausieren. Eine ausgelesene Datei darf sie nur erneut auslesen, wenn der Benutzer „Neu einsortieren“ wählt und sich die Regeln der App seitdem geändert haben.
 
 #### Scenario: Budget erreicht
 - **WHEN** das Monatsbudget erreicht ist
@@ -75,10 +75,11 @@ Die App muss die offizielle Synology Office Suite API nutzen (`/api/SynologyDriv
 ## Hintergrund
 
 - Listen, die sich nicht geändert haben, merkt sich die App im Arbeitsspeicher (`tree.py`).
-- Der Selbsttest misst die Sofortmeldung mit einer echten Datei.
+- Der Selbsttest misst die Sofortmeldung mit einer echten Datei. Kommt keine an, gilt der eingestellte Abstand.
 - Die offizielle API hat einen eigenen Login-Aufruf mit demselben DSM-Konto, die Sitzung geht als Cookie mit.
 
 ## Risiken
 
-- Die internen Aufrufe kann ein DSM-Update ändern.
-- Vor der Ordnerwahl durch Haiku prüft die App das Budget nicht noch einmal. Es kann um diesen einen Aufruf überschritten werden.
+- Die offizielle Drive-API ist nach Synologys Beschreibung eingebaut. Die internen Aufrufe kann ein DSM-Update ändern.
+- Vor der Ordnerwahl und vor dem zweiten Schritt einer Frage prüft die App das Budget nicht noch einmal. Es kann um diesen Aufruf überschritten werden.
+- Ein unerwarteter Fehler außerhalb von Drive hält den ganzen Durchlauf 10 Minuten an, nicht nur die eine Datei.

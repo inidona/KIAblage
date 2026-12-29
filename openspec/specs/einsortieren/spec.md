@@ -14,36 +14,47 @@ Die App muss ein lesbares Dokument, das direkt im Root-Ordner liegt, auslesen, u
 - **AND** sie trägt Labels in Drive
 
 #### Scenario: Unterordner nicht mit einsortieren
-- **WHEN** eine neue Datei in einem Unterordner liegt und „Auch neue Dateien in Unterordnern einsortieren“ aus ist
-- **THEN** bleibt sie dort und bekommt nur Labels
+- **WHEN** eine lesbare neue Datei in einem Unterordner liegt, „Auch neue Dateien in Unterordnern einsortieren“ aus ist und der Root-Ordner kein anderes Ziel hat
+- **THEN** bleibt sie dort unter ihrem Namen und bekommt Labels, bei Bedarf auch eine Textebene und eine Kopie
 
 ### Requirement: Ordnerstruktur je Root-Ordner
-Die App muss je Root-Ordner drei Strukturen anbieten: „Jahr / Thema / Dokumentart“ (Vorgabe), „Jahr / Dokumentart / Thema“ und „Meine vorhandenen Ordner“. Es zählt das Jahr des Datums im Dokument, sonst das des Dateidatums. Bei den vorhandenen Ordnern entfallen Jahr und Dokumentart, und es gibt keine Steuerkopien.
+Die App muss je Root-Ordner drei Strukturen anbieten: „Jahr / Thema / Dokumentart“ (Vorgabe), „Jahr / Dokumentart / Thema“ und „Meine vorhandenen Ordner“. Es zählt das Jahr des Datums im Dokument, sonst bei Fotos das der Aufnahme, sonst das des Dateidatums. Bei den vorhandenen Ordnern entfällt die Dokumentart, ein Jahresordner kommt nur dazu, wo es schon welche gibt. Kopien für Steuer und Krankenkasse gibt es dort nicht.
 
 #### Scenario: Vorgabe
 - **WHEN** eine Rechnung zum Thema Haus vom März 2026 einsortiert wird
 - **THEN** liegt sie in `2026/Haus/Rechnungen`
 
-#### Scenario: Thema Steuer bei der Vorgabe
-- **WHEN** ein Dokument bei „Jahr / Thema / Dokumentart“ zum Thema Steuer gehört
-- **THEN** heißt der Themenordner „Finanzamt“, weil in `JJJJ/Steuer` die Steuerkopien liegen
+#### Scenario: Themen Steuer und Krankenkasse bei der Vorgabe
+- **WHEN** ein Dokument bei „Jahr / Thema / Dokumentart“ zum Thema Steuer oder Krankenkasse gehört
+- **THEN** heißt der Themenordner „Finanzamt“ oder „Krankenversicherung“, weil in `JJJJ/Steuer` und `JJJJ/Krankenkasse` die Kopien liegen
 
 #### Scenario: Struktur umstellen
-- **WHEN** der Benutzer die Struktur ändert und „Alle neu einsortieren“ wählt
-- **THEN** verschiebt die App alles Einsortierte, auch von Hand Verschobenes, ohne Haiku und ohne Kosten
+- **WHEN** der Benutzer zwischen den beiden Strukturen mit Jahr wechselt und „Alle neu einsortieren“ wählt
+- **THEN** zieht alles um, was in einem Ordner mit Jahr und Dokumentart liegt, auch von Hand Verschobenes, ohne Haiku und ohne Kosten
+
+#### Scenario: Alle neu einsortieren ohne Umzug
+- **WHEN** der Benutzer „Alle neu einsortieren“ wählt und nichts in eine andere Struktur umziehen muss
+- **THEN** entscheidet Haiku für alles neu, was die App einsortiert hat, und von Hand Verschobenes bleibt liegen
 
 ### Requirement: Ärzte getrennt ablegen
-Die App muss jedem Arzt einen eigenen Ordner geben und einer Gemeinschaftspraxis einen gemeinsamen. Schreiben einer Verrechnungsstelle gehören zur Praxis, nicht zur Verrechnungsstelle.
+Die App muss bei den Strukturen mit Jahr jedem Arzt einen eigenen Ordner geben und einer Gemeinschaftspraxis einen gemeinsamen, z. B. `2026/Ärzte/Dr. Muster Zahnarzt/Rechnungen`. Schreiben einer Verrechnungsstelle gehören zur Praxis, nicht zur Verrechnungsstelle.
 
 #### Scenario: Mahnung einer Verrechnungsstelle
 - **WHEN** eine Verrechnungsstelle im Auftrag einer Praxis mahnt
 - **THEN** liegt die Mahnung im Ordner der Praxis
 
+### Requirement: Fehlende Themenordner
+Die App muss je Root-Ordner den Schalter „Fehlende Themenordner anlegen“ (`new_folders`) anbieten. Er ist bei neuen Root-Ordnern aus. Dann legt die App keine Themen- und Arztordner an.
+
+#### Scenario: Passender Ordner fehlt, Schalter aus
+- **WHEN** kein vorhandener Themenordner passt und der Schalter aus ist
+- **THEN** kommt das Dokument nach `_Inbox`, und der Hinweis nennt den Schalter
+
 ### Requirement: Unklares in die Inbox
-Die App muss ein Dokument nach `_Inbox` legen und den Grund nennen, wenn sie das Format nicht lesen kann oder den Ordner nicht sicher kennt. Sie darf nicht raten.
+Die App muss ein Dokument nach `_Inbox` legen und den Grund nennen, wenn sie es nicht lesen kann (Format, leer, beschädigt, über 22 MB), wenn es kein Dokument ist, wenn Haiku ablehnt, wenn es vermutlich Zugangsdaten enthält oder wenn kein Ordner feststeht.
 
 #### Scenario: Haiku ist unsicher
-- **WHEN** kein Ordner sicher passt
+- **WHEN** Haiku keinen Ordner sicher nennt und auch Thema, Arztpraxis und frühere Dokumente des Anbieters keinen ergeben
 - **THEN** liegt das Dokument in `_Inbox`, und der Grund steht unter „Dokumente“ beim Hinweis
 
 #### Scenario: ZIP-Datei
@@ -51,25 +62,25 @@ Die App muss ein Dokument nach `_Inbox` legen und den Grund nennen, wenn sie das
 - **THEN** kommt sie nach `_Inbox` mit dem Label „Prüfen“
 
 ### Requirement: Nichts löschen
-Die App darf kein Dokument des Benutzers löschen. Originale von Scans und umgewandelten Fotos kommen nach `_Backup/JJJJ-MM`.
+Die App darf kein Dokument des Benutzers löschen. Bevor sie den Inhalt ändert, legt sie das Original nach `_Backup/JJJJ-MM`.
 
 #### Scenario: Durchsuchbarer Scan
 - **WHEN** ein Scan eine Textebene bekommt
 - **THEN** liegt das unveränderte Original in `_Backup/JJJJ-MM`
 
 ### Requirement: Aus Korrekturen lernen
-Die App muss lernen, wenn der Benutzer ein Dokument in einen anderen Ordner zieht. Verglichen werden Anbieter, Thema, Person und Kundennummer, nie nur der Absender. Gelernt wird das Thema, z. B. `Haus/Garten`.
+Die App muss lernen, wenn der Benutzer ein Dokument in einen anderen Ordner zieht. Verglichen werden Anbieter, Thema, Person und Kundennummer, nie nur der Absender. Gelernt werden das Thema, z. B. `Haus/Garten`, und bei den Strukturen mit Jahr die Dokumentart je Anbieter.
 
 #### Scenario: In einen Themenordner gezogen
 - **WHEN** der Benutzer ein Dokument in einen Themenordner zieht
-- **THEN** bleibt es dort, und das nächste passende Dokument kommt in denselben Ordner
+- **THEN** bleibt es dort, und das nächste passende Dokument kommt zum selben Thema, unter seinem eigenen Jahr
 
 #### Scenario: Gleiche Verrechnungsstelle, anderer Arzt
 - **WHEN** dieselbe Verrechnungsstelle für einen anderen Arzt schreibt
 - **THEN** übernimmt die App den gelernten Ordner nicht
 
 ### Requirement: Neu einsortieren und Rückgängig
-Die App muss ein in den Root-Ordner zurückgelegtes Dokument neu einsortieren. „Rückgängig“ muss Ort, Name und Labels wiederherstellen, und die Datei bleibt danach liegen.
+Die App muss ein in den Root-Ordner zurückgelegtes Dokument neu einsortieren. „Rückgängig“ muss Ort, Name und Labels wiederherstellen, und die Datei bleibt danach liegen. Eine ergänzte Textebene bleibt erhalten.
 
 #### Scenario: Zurück in den Root-Ordner
 - **WHEN** der Benutzer ein einsortiertes Dokument in den Root-Ordner zieht
@@ -77,7 +88,8 @@ Die App muss ein in den Root-Ordner zurückgelegtes Dokument neu einsortieren. �
 
 #### Scenario: Rückgängig
 - **WHEN** der Benutzer „Rückgängig“ wählt
-- **THEN** liegt die Datei mit altem Namen im Root-Ordner und wird nicht erneut einsortiert, bis er „Neu einsortieren“ wählt
+- **THEN** liegt die Datei mit altem Namen wieder dort, wo die App sie gefunden hat, meist im Root-Ordner
+- **AND** sie wird nicht erneut einsortiert, bis er „Neu einsortieren“ wählt
 
 #### Scenario: Rückgängig bei einem umgewandelten Foto
 - **WHEN** der Benutzer bei einem umgewandelten Foto „Rückgängig“ wählt
@@ -92,7 +104,7 @@ flowchart TD
     A[Neue Datei] --> X{Ausgenommener Ordner?}
     X -->|ja| X1["bleibt liegen, wird nie gelesen"]
     X -->|nein| B{Wo liegt sie?}
-    B -->|"im Unterordner, „Unterordner einsortieren“ aus"| L["bleibt dort, bekommt nur Labels"]
+    B -->|"im Unterordner, „Unterordner einsortieren“ aus"| L["bleibt dort, bekommt Labels"]
     B -->|"direkt im Root"| C{Welche Art?}
     C -->|"Format nicht lesbar, z. B. ZIP"| I["Root/_Inbox<br/>Label Prüfen"]
     C -->|Bild| F{"Lokal geprüft:<br/>Dokument?"}
@@ -123,11 +135,11 @@ flowchart TD
 
 | Ort | Was dort liegt |
 |---|---|
-| `Root/` | Neues, das noch bearbeitet wird, normale Fotos und alles nach „Rückgängig“ |
+| `Root/` | Neues, das noch bearbeitet wird, normale Fotos und fast alles nach „Rückgängig“ |
 | `Root/JJJJ/…` | Fertig einsortierte Dokumente |
 | `Root/JJJJ/Steuer/` und `Root/JJJJ/Krankenkasse/` | Kopien, siehe Spec `kopien` |
-| `Root/_Inbox/` | Nicht lesbar oder nicht sicher zuzuordnen |
-| `Root/_Backup/JJJJ-MM/` | Unveränderte Originale von Scans und umgewandelten Fotos |
+| `Root/_Inbox/` | Nicht lesbar, zurückgehalten oder nicht sicher zuzuordnen |
+| `Root/_Backup/JJJJ-MM/` | Unveränderte Originale von Scans und umgewandelten Fotos, bei einem anderen Ziel die Originale aller hinübergewanderten Dokumente |
 | `Root/_Backup/Alte Steuerkopien/`, `Root/_Backup/Alte Kopien Krankenkasse/` | Kopien, die nicht mehr passen |
 | `Root/_Backup/KI-Ablage-Sicherung.db` | Tägliche Sicherung der Datenbank, nur bei „Meine Ablage“ |
 
@@ -137,9 +149,9 @@ flowchart TD
 flowchart TD
     P["Datei einsortiert oder in _Inbox"] --> Q{Was macht der Benutzer?}
     Q -->|"zieht sie in einen Themenordner"| R["bleibt dort<br/>App lernt daraus"]
-    R --> R1["Steuerkopie entsteht, falls nötig"]
+    R --> R1["Kopie entsteht, falls nötig"]
     Q -->|"zieht sie zurück in den Root"| S["wird neu einsortiert"]
-    Q -->|"klickt Rückgängig"| T["zurück in den Root, alter Name<br/>bleibt dort liegen"]
+    Q -->|"klickt Rückgängig"| T["zurück an den alten Ort, alter Name<br/>bleibt dort liegen"]
     T --> T1["Steuerkopie: _Backup/Alte Steuerkopien"]
     Q -->|"klickt Neu einsortieren"| S
     F["Zurückgestelltes Foto im Root"] -->|"klickt Ist ein Dokument"| G["wird PDF und einsortiert"]
@@ -151,6 +163,9 @@ flowchart TD
 stateDiagram-v2
     [*] --> Offen: neu im Root oder Unterordner
     [*] --> Bestand: lag beim Einrichten schon im Unterordner
+    [*] --> Inbox: vom Benutzer hineingelegt
+    Bestand --> Offen: Ältere Dateien einsortieren
+    Gelabelt --> Offen: Ältere Dateien einsortieren
     Offen --> Einsortiert
     Offen --> Gelabelt: lag im Unterordner
     Offen --> Übersprungen: Unterordner, nicht lesbar
@@ -161,6 +176,8 @@ stateDiagram-v2
     Foto --> Offen: Ist ein Dokument
     Inbox --> VonDirAbgelegt: in Themenordner gezogen
     Einsortiert --> VonDirAbgelegt: in Themenordner gezogen
+    Gelabelt --> VonDirAbgelegt: in Themenordner gezogen
+    VonDirAbgelegt --> Offen: zurück in den Root
     Einsortiert --> Rückgängig
     Inbox --> Rückgängig
     Gelabelt --> Rückgängig

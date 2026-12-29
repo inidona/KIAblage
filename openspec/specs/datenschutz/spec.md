@@ -6,7 +6,7 @@ Die App liest private Unterlagen. Diese Spec legt fest, was die NAS nie verläss
 ## Requirements
 
 ### Requirement: Ausgenommene Ordner
-Die App darf aus ausgenommenen Ordnern nichts an Haiku schicken und nichts in den Suchindex aufnehmen, auch keine Namen in einer Liste.
+Die App darf Dateien in ausgenommenen Ordnern nicht lesen, nicht an Haiku schicken und nicht in den Suchindex aufnehmen.
 
 #### Scenario: Frage bei ausgenommenem Ordner
 - **WHEN** der Benutzer eine Frage stellt und ein Ordner ausgenommen ist
@@ -16,8 +16,12 @@ Die App darf aus ausgenommenen Ordnern nichts an Haiku schicken und nichts in de
 Die App muss PDFs mit Text, Office- und Textdateien vor dem Senden mit festen Mustern auf Passwörter, PINs, API-Keys, private Schlüssel und Wiederherstellungs-, Aktivierungs- und Einladungscodes prüfen. Ein Treffer darf nicht an Haiku gehen. Der Benutzer kann ein Dokument freigeben oder die Prüfung ausschalten.
 
 #### Scenario: Dokument mit Passwort
-- **WHEN** ein Textdokument ein Passwort enthält
+- **WHEN** ein Textdokument mit einem Passwort direkt im Root-Ordner liegt
 - **THEN** geht es nicht an Haiku und liegt mit Hinweis in `_Inbox`
+
+#### Scenario: Dokument mit Passwort im Unterordner oder Fotoordner
+- **WHEN** ein solches Dokument in einem Unterordner liegt, der nicht einsortiert wird, oder der Root-Ordner ein anderes Ziel hat
+- **THEN** bleibt es liegen, und unter „Dokumente“ steht der Hinweis
 
 #### Scenario: Fehlalarm
 - **WHEN** der Benutzer „Trotzdem an Haiku senden“ wählt
@@ -43,10 +47,11 @@ Die App muss DSM-Passwort, API-Key und Gerätekennung verschlüsselt speichern u
 |---|---|
 | Fotos lokal prüfen | Private Bilder sollen die NAS nicht verlassen |
 | Feste Muster in `guard.py` statt eines Modells | Läuft auf der NAS ohne weiteres Modell |
-| Schlüssel in `secret.key` im Home-Verzeichnis des Pakets | Schützt eine einzeln kopierte Einstellungsdatei, nicht vor Root. Einen dokumentierten Passwortspeicher für fremde Pakete haben wir bei DSM nicht gefunden. |
+| Schlüssel in `secret.key` im Home-Verzeichnis des Pakets, ersatzweise in `var` | Schützt eine einzeln kopierte Einstellungsdatei, nicht vor Root. Einen dokumentierten Passwortspeicher für fremde Pakete haben wir bei DSM nicht gefunden. |
 
 ## Risiken
 
+- Was die App gelernt hat, bevor ein Ordner ausgenommen wurde (Ordnername und ausgelesene Angaben), kann bei der Ordnerwahl für ähnliche Dokumente weiter an Haiku gehen.
 - Feste Muster finden nicht alles. Den Text von Fotos und Scans liest erst Haiku, dort greift die Prüfung nicht.
 - Wer Root-Zugriff auf die NAS hat, kommt an die Zugangsdaten, weil die App ohne den Benutzer arbeiten muss.
 - `suche.db` enthält den Text der Dokumente unverschlüsselt im geschützten Verzeichnis des Pakets. Die Skripte zum Deinstallieren löschen sie und die Datenbank nicht selbst. Ob DSM das übernimmt, ist nicht geprüft.

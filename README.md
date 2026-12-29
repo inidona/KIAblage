@@ -129,7 +129,7 @@ Pro Root-Ordner wählbar:
 - **Neu einsortieren:** Legst du eine Datei zurück direkt in den Root-Ordner, sortiert die App sie neu ein. Nur nach „Rückgängig“ bleibt sie dort liegen.
 
 > [!TIP]
-> **Struktur umstellen:** Unter „Root-Ordner“ auswählen, „Übernehmen“, dann unter „Dokumente“ auf „Alle neu einsortieren“. Alles Einsortierte zieht um, auch von dir Verschobenes, ohne Haiku und ohne Kosten. Leere alte Ordner bleiben stehen.
+> **Struktur umstellen:** Unter „Root-Ordner“ auswählen, „Übernehmen“, dann unter „Dokumente“ auf „Alle neu einsortieren“. Zwischen den beiden Strukturen mit Jahr zieht alles Einsortierte um, auch von dir Verschobenes, ohne Haiku und ohne Kosten. Leere alte Ordner bleiben stehen.
 
 ### 🧾 Steuer
 
@@ -142,7 +142,7 @@ Bei beiden Strukturen mit Jahr kommt von jedem steuerlich wichtigen Dokument ein
 <summary><b>Mehr zu den Steuerkopien</b></summary>
 <br>
 
-- Falsch markierte Dokumente korrigiert „Neu einsortieren“. Das liest sie neu aus und kostet etwas.
+- „Neu einsortieren“ korrigiert falsch markierte Dokumente nur, wenn sich die Regeln der App seitdem geändert haben. Dann liest sie das Dokument neu aus, das kostet etwas.
 - Kopien ändern sich nicht mit, wenn du das Original später bearbeitest.
 - Nicht mehr passende Kopien liegen in `_Backup/Alte Steuerkopien`.
 

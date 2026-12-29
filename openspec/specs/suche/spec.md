@@ -17,7 +17,7 @@ Die App muss beim Einlesen und bei „Suchen“ alles auf der NAS berechnen. Dab
 - **THEN** erscheint es nicht in den Treffern
 
 ### Requirement: Was durchsuchbar ist
-Die App muss alle Dokumente der Root-Ordner einlesen, auch ältere. Bei PDFs zählen die ersten 60 Seiten. Von Scans ohne Textebene kennt sie nur den Namen und die Angaben von Haiku. Ausgenommene Ordner, `_Backup`, die Kopien, Fotos und der Inhalt von Dokumenten mit vermuteten Zugangsdaten dürfen nicht im Index stehen.
+Die App muss alle Dokumente der Root-Ordner einlesen, auch ältere. Bei PDFs zählen die ersten 60 Seiten. Von Scans ohne Textebene kennt sie nur den Namen und die Angaben von Haiku. Ausgenommene Ordner, `_Backup`, die Kopien, normale Fotos und Dokumente mit vermuteten Zugangsdaten, die der Benutzer nicht freigegeben hat, dürfen nicht im Index stehen.
 
 #### Scenario: Ordner nachträglich ausgenommen
 - **WHEN** der Benutzer einen Ordner ausnimmt
@@ -28,7 +28,7 @@ Die App muss alle Dokumente der Root-Ordner einlesen, auch ältere. Bei PDFs zä
 - **THEN** liest die App es neu ein
 
 ### Requirement: Einlesen ohne zu stören
-Die App muss nach jeder Prüfung ein Dokument nach dem anderen einlesen, mit ebenso langen Pausen dazwischen.
+Die App muss nach jeder Prüfung ein Dokument nach dem anderen einlesen, mit ebenso langen Pausen dazwischen, höchstens 5 Sekunden.
 
 #### Scenario: Erstes Einlesen
 - **WHEN** viele Dokumente noch nicht eingelesen sind
@@ -42,14 +42,14 @@ Die App muss den eingelesenen Text löschen, wenn der Benutzer die Suche ausscha
 - **THEN** ist der eingelesene Text gelöscht
 
 ### Requirement: Fragen beantworten
-Die App darf nur auf „Frage beantworten“ hin Haiku benutzen. Zuerst bekommt Haiku die Frage und die Liste der sichtbaren Dokumente (Ordner, Name, bei Treffern die Textstelle, höchstens 1.500) und wählt bis zu 30 aus. Danach liest es deren Text, von langen Dokumenten nur Anfang, Fundstelle und Ende. Bei bis zu fünf Scans ohne Text liest es die PDF, sofern Haiku sie schon vom Einsortieren kennt. Die Antwort nennt ihre Quellen und zählt zum Monatsbudget.
+Die App darf nur auf „Frage beantworten“ hin Haiku benutzen. Zuerst bekommt Haiku die Frage und die Liste der sichtbaren Dokumente (Ordner, Name, bei Treffern die Textstelle, höchstens 1.500) und wählt bis zu 30 aus. Danach liest es deren Text, von langen Dokumenten nur Anfang, Fundstelle und Ende. Bei bis zu fünf Scans ohne Text liest es die ersten fünf Seiten der PDF, sofern Haiku sie schon vom Einsortieren kennt. Die Antwort nennt ihre Quellen und zählt zum Monatsbudget.
 
 #### Scenario: Einfache Frage
 - **WHEN** der Benutzer fragt „Was hat die Haustür gekostet?“
 - **THEN** bekommt er eine kurze Antwort mit Quelle
 
 #### Scenario: Frage nach Zugangsdaten
-- **WHEN** der Benutzer nach einem Passwort, Schlüssel oder Code fragt
+- **WHEN** der Benutzer nach einem Passwort, einer PIN, einem API-Key oder einem Zugangscode fragt (feste Begriffe in `guard.py`)
 - **THEN** antwortet die App selbst, und nichts geht an Haiku
 
 ### Requirement: Summen rechnet die App

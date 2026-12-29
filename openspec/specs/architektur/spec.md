@@ -3,10 +3,17 @@
 ## Purpose
 Woraus die App besteht, wo sie läuft und welche Grenzen die Technik setzt. Das Verhalten steht in den anderen Specs, die Bedienung in `README.md`.
 
+| Ziel | Bedeutet |
+|---|---|
+| Nichts geht verloren | Die App löscht keine Dokumente. Originale und alte Kopien liegen in `_Backup`. |
+| Wenig Handarbeit | Nur unsichere Fälle landen in `_Inbox`. Aus Korrekturen lernt die App. |
+| Datenschutz | Ausgenommene Ordner und normale Fotos liest Haiku nie. |
+| Kosten im Griff | Budget pro Benutzer und Monat |
+
 ## Requirements
 
 ### Requirement: Natives Paket
-Die App muss als Paket für DSM 7 auf x86-64 laufen, ohne Docker und ohne Root-Rechte, als eingeschränkter Paketbenutzer. Zielgerät ist die DS923+.
+Die App muss als Paket für DSM 7 auf x86-64 laufen, ohne Docker und ohne Root-Rechte, als eingeschränkter Paketbenutzer. Zielgerät ist die DS923+. Fotoerkennung und PDF-Umwandlung bringen Binärteile für Intel und AMD mit.
 
 #### Scenario: NAS mit ARM-Prozessor
 - **WHEN** jemand das Paket auf einer NAS mit ARM-Prozessor installieren will
@@ -30,7 +37,7 @@ Die App muss Dateien über Drive ändern, nicht direkt im Dateisystem, damit Lab
 Die App muss den Stand jeder Datei in SQLite unter der Datei-ID von Drive speichern, nicht in Statusdateien.
 
 #### Scenario: Datei umbenannt
-- **WHEN** der Benutzer eine einsortierte Datei umbenennt oder verschiebt
+- **WHEN** der Benutzer eine einsortierte Datei innerhalb des Root-Ordners umbenennt oder verschiebt
 - **THEN** erkennt die App sie wieder und liest sie nicht erneut aus
 
 ### Requirement: Antworten an DSM
@@ -47,7 +54,7 @@ flowchart LR
     U([Benutzer]) -->|legt Dateien ab, korrigiert| D[(Synology Drive)]
     U -->|Einstellungen im DSM-Fenster| K[KI-Ablage]
     K <-->|auflisten, umbenennen, verschieben, labeln| D
-    K -->|nur Dokumente| H[Claude Haiku]
+    K -->|"Dokumente, unklare Fotos, Fragen"| H[Claude Haiku]
     H -->|Angaben, Text, Ordnerwahl| K
     DSM[DSM-Anmeldung] -->|wer ist angemeldet?| K
 ```
@@ -98,7 +105,7 @@ flowchart LR
 | Texterkennung durch Haiku | Bessere Ergebnisse als lokale Werkzeuge auf der NAS |
 | Bei unsicheren Fotos entscheidet Haiku | Kein Dokument soll liegen bleiben. Die große Masse der Fotos bleibt trotzdem auf der NAS. |
 | Datum am Ende des Namens | Dokumente eines Anbieters stehen beieinander |
-| Haiku beschreibt beim Auslesen den Zusammenhang | Für die Ordnerwahl sieht Haiku nur die ausgelesenen Angaben. Ohne den Satz ging z. B. verloren, dass ein Schreiben vom Arbeitgeber kommt, und es landete unter Behörden. Was die üblichen Themen bedeuten, steht darum auch in der Anfrage. |
+| Haiku beschreibt beim Auslesen den Zusammenhang | Für die Ordnerwahl sieht Haiku nicht das Dokument, sondern die ausgelesenen Angaben, den Dateinamen, die Ordnerliste und ähnliche frühere Fälle. Ohne den Satz ging z. B. verloren, dass ein Schreiben vom Arbeitgeber kommt, und es landete unter Behörden. Was die üblichen Themen bedeuten, steht darum auch in der Anfrage. |
 
 ## Begriffe
 

@@ -6,7 +6,7 @@ Die App erkennt auf der NAS, ob ein Bild ein Dokument zeigt, und macht aus abfot
 ## Requirements
 
 ### Requirement: Lokale Fotoprüfung
-Die App muss jedes Bild (JPG, PNG, WEBP, HEIC) zuerst auf der NAS prüfen. Klar normale Fotos dürfen nicht an Haiku gehen. Ab 30 % Wahrscheinlichkeit für ein Dokument entscheidet Haiku. Wählt der Benutzer „Ist ein Dokument“, entfällt die Prüfung.
+Die App muss jedes Bild (JPG, PNG, WEBP, GIF, HEIC) zuerst auf der NAS prüfen. Klar normale Fotos dürfen nicht an Haiku gehen. Ab 30 % Wahrscheinlichkeit für ein Dokument entscheidet Haiku. Wählt der Benutzer „Ist ein Dokument“, gilt das, auch gegen das Urteil von Haiku.
 
 #### Scenario: Normales Foto
 - **WHEN** die Prüfung ein normales Foto erkennt
@@ -25,25 +25,32 @@ Die App muss jedes Bild (JPG, PNG, WEBP, HEIC) zuerst auf der NAS prüfen. Klar 
 - **THEN** läuft die App für alle anderen Dokumente weiter
 
 ### Requirement: Foto wird zur PDF
-Die App muss ein abfotografiertes Dokument in eine durchsuchbare PDF umwandeln und das Foto nach `_Backup` verschieben. Haiku bekommt ein verkleinertes Bild ohne Metadaten.
+Die App muss ein abfotografiertes Dokument, das sie einsortiert, in eine durchsuchbare PDF umwandeln und das Foto nach `_Backup` verschieben. Haiku bekommt ein verkleinertes Bild ohne Metadaten. Bilder in Unterordnern, die nicht einsortiert werden, bleiben Bilder und bekommen nur Labels.
 
 #### Scenario: Abfotografierter Brief
 - **WHEN** ein abfotografierter Brief erkannt wird
 - **THEN** liegt eine durchsuchbare PDF im passenden Ordner und das Foto in `_Backup/JJJJ-MM`
 
 ### Requirement: Mehrere Seiten
-Die App muss Fotos, zwischen denen höchstens 5 Minuten liegen, Haiku gemeinsam zeigen und zusammengehörige Seiten zu einer PDF mit höchstens 12 Seiten verbinden. Im Zweifel bleiben sie getrennt. Damit keine Seite fehlt, wartet sie 90 Sekunden nach dem letzten neuen Bild.
+Die App muss Fotos im selben Ordner, zwischen denen höchstens 5 Minuten liegen, Haiku gemeinsam zeigen und zusammengehörige Seiten zu einer PDF mit höchstens 12 Seiten verbinden. Im Zweifel bleiben sie getrennt. Damit keine Seite fehlt, wartet sie 90 Sekunden nach dem letzten neuen Bild.
 
 #### Scenario: Zweiseitiger Brief
 - **WHEN** zwei Seiten kurz nacheinander fotografiert werden und zusammengehören
 - **THEN** entsteht eine PDF mit zwei Seiten
 
 ### Requirement: Zuschneiden
-Die App muss Ränder um das Blatt abschneiden und es gerade ziehen, wenn sie das Blatt sicher erkennt. Sonst bleibt das Bild, wie es ist. Haiku liest immer das unbeschnittene Bild.
+Die App muss Ränder um das Blatt abschneiden und es gerade ziehen, wenn sie das Blatt sicher erkennt. Sonst bleibt das Bild, wie es ist. Die Angaben liest Haiku aus dem unbeschnittenen Bild. Den Text für die Textebene schreibt es aus der fertigen PDF ab.
 
 #### Scenario: Blatt nicht sicher erkannt
 - **WHEN** das gespiegelte Bild ein anderes Ergebnis liefert oder die Fläche nicht zu einem Viereck passt
 - **THEN** bleibt das Bild unbeschnitten
+
+### Requirement: Abschaltbar
+Die App muss Fotoerkennung, Zuschneiden, Verbinden von Seiten und die Textebene einzeln abschaltbar machen (`photos`, `crop`, `merge`, `text_layer`).
+
+#### Scenario: Zuschneiden aus
+- **WHEN** „Zuschneiden“ aus ist
+- **THEN** kommt das ganze Foto in die PDF
 
 ## Ablauf
 
