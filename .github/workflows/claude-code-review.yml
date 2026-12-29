@@ -14,7 +14,7 @@ name: Claude Code Review
 # Das Repo ist öffentlich, deshalb:
 # - Die Jobs laufen auf Wegwerf-Maschinen von GitHub, nicht auf dem eigenen Runner. Claude liest hier auch Text, der von
 #   Fremden stammen kann, und dort liegt nichts, was nicht ohnehin öffentlich ist.
-# - Claude hat keine Shell und liest nur im Repo. Die Zusammenfassung veröffentlicht ein eigener Schritt.
+# - Claude hat keine Shell und liest nur im Repo (--permission-mode default: Was nicht erlaubt ist, wird abgelehnt). Die Zusammenfassung veröffentlicht ein eigener Schritt.
 # - Claude bekommt nur Kommentare vom Besitzer und vom Workflow selbst zu lesen.
 # - Forks sind ausgeschlossen und bekommen das Secret auch von GitHub nicht.
 on:
@@ -73,7 +73,7 @@ jobs:
               status: 'completed', per_page: 50
             });
             for (const run of runs) {
-              if (run.id === context.runId) continue;
+              if (run.id === context.runId || run.conclusion !== 'success') continue;
               if (run.pull_requests.length && !run.pull_requests.some(p => p.number === pr.number)) continue;
               const {data: {jobs}} = await github.rest.actions.listJobsForWorkflowRun({
                 ...context.repo, run_id: run.id, per_page: 100
@@ -180,6 +180,7 @@ jobs:
             darunter die Befunde nach Schwere, dann die Hinweise. Ist nichts zu beanstanden, genügt ein Satz.
           claude_args: |
             --model ${{ contains(fromJSON('["implementierung","sicherheit","datenschutz"]'), matrix.area) && 'opus' || 'sonnet' }}
+            --permission-mode default
             --allowedTools "mcp__github_inline_comment__create_inline_comment"
             --disallowedTools "Bash,Write,Edit,WebFetch,WebSearch,Read(./.git/**)"
             --json-schema '{"type":"object","properties":{"zusammenfassung":{"type":"string"}},"required":["zusammenfassung"],"additionalProperties":false}'

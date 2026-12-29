@@ -37,6 +37,7 @@ order=(implementierung sicherheit datenschutz ui-bedienung dokumentation)
 merge_base=$(git merge-base "$base" "$head")
 
 # Änderung einer Datei zwischen zwei Ständen, ohne Zeilennummern und Kontext. --binary: auch ausgetauschte Bilder zählen.
+# Eine nur an andere Stelle verschobene Zeile gilt als unverändert, sonst löste jeder Merge von main ein Review aus.
 pr_lines() {
   git diff -U0 --binary --no-renames "$1" "$2" -- "$3" | grep -avE '^(diff --git |index [0-9a-f]+\.\.|@@ )' || true
 }

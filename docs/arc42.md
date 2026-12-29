@@ -270,7 +270,7 @@ Alles geschieht auf einem Branch und in einem Pull Request:
 2. **Freigeben:** Der Benutzer liest und korrigiert. Vorher entsteht kein Code.
 3. **Umsetzen:** Die Beispiele werden Tests. Weicht die Umsetzung ab, zuerst das Vorhaben anpassen.
 4. **Nachdokumentieren:** dieses Dokument und bei geänderter Bedienung `README.md`.
-5. **Archivieren:** vor dem Merge `openspec archive <nr>-<name> --skip-specs --yes`.
+5. **Archivieren:** als letzter Schritt im Entwurf, vor „Ready for review“: `openspec archive <nr>-<name> --skip-specs --yes`.
 
 Die Nummer ist zweistellig, beginnt bei `01` und ist immer um eins höher als die höchste je vergebene, das Archiv eingeschlossen. Umgesetzt wird in dieser Reihenfolge: Specs dürfen vorher entstehen, Code erst, wenn das vorige Vorhaben gemergt ist. Eine andere Reihenfolge legt der Benutzer fest. `openspec/specs` bleibt leer: Wie die App heute arbeitet, steht nur hier.
 
