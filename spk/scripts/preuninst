@@ -1,7 +1,8 @@
 #!/bin/sh
-# Beim echten Deinstallieren Zugangsdaten entfernen, beim Update behalten.
+# Beim echten Deinstallieren Zugangsdaten, Suchindex und Buchungen entfernen, beim Update behalten.
 if [ "$SYNOPKG_PKG_STATUS" = "UNINSTALL" ] && [ -n "$SYNOPKG_PKGVAR" ]; then
     rm -f "$SYNOPKG_PKGVAR/config.json" "$SYNOPKG_PKGVAR"/users/*/config.json "$SYNOPKG_PKGVAR/secret.key"
+    rm -f "$SYNOPKG_PKGVAR"/users/*/suche.db*
     rm -f "${SYNOPKG_PKGHOME:-/var/packages/KIAblage/home}/secret.key"
 fi
 exit 0

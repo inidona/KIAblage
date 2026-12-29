@@ -13,7 +13,7 @@ Die App darf Dateien in ausgenommenen Ordnern nicht lesen, nicht an Haiku schick
 - **THEN** stehen dessen Dokumente nicht in der Liste, die Haiku bekommt
 
 ### Requirement: Zugangsdaten zurückhalten
-Die App muss PDFs mit Text, Office- und Textdateien vor dem Senden mit festen Mustern auf Passwörter, PINs, API-Keys, private Schlüssel und Wiederherstellungs-, Aktivierungs- und Einladungscodes prüfen. Ein Treffer darf nicht an Haiku gehen. Der Benutzer kann ein Dokument freigeben oder die Prüfung ausschalten.
+Die App muss PDFs mit Text, Office- und Textdateien vor dem Senden mit festen Mustern auf Passwörter, PINs, API-Keys, private Schlüssel und Wiederherstellungs-, Aktivierungs- und Einladungscodes prüfen. Gültige IBANs zählen nicht als Code. Ein Treffer darf nicht an Haiku gehen. Der Benutzer kann ein Dokument freigeben oder die Prüfung ausschalten.
 
 #### Scenario: Dokument mit Passwort
 - **WHEN** ein Textdokument mit einem Passwort direkt im Root-Ordner liegt
@@ -54,4 +54,4 @@ Die App muss DSM-Passwort, API-Key und Gerätekennung verschlüsselt speichern u
 - Was die App gelernt hat, bevor ein Ordner ausgenommen wurde (Ordnername und ausgelesene Angaben), kann bei der Ordnerwahl für ähnliche Dokumente weiter an Haiku gehen.
 - Feste Muster finden nicht alles. Den Text von Fotos und Scans liest erst Haiku, dort greift die Prüfung nicht.
 - Wer Root-Zugriff auf die NAS hat, kommt an die Zugangsdaten, weil die App ohne den Benutzer arbeiten muss.
-- `suche.db` enthält den Text der Dokumente unverschlüsselt im geschützten Verzeichnis des Pakets. Die Skripte zum Deinstallieren löschen sie und die Datenbank nicht selbst. Ob DSM das übernimmt, ist nicht geprüft.
+- `suche.db` enthält den Text der Dokumente und auf Wunsch die Buchungen aus Kontoauszügen (Spec `ausgaben`) unverschlüsselt im geschützten Verzeichnis des Pakets. Beim Deinstallieren wird sie gelöscht. Die Datenbank `ki-ablage.db` löschen die Skripte nicht selbst. Ob DSM das übernimmt, ist nicht geprüft.

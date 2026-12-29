@@ -146,7 +146,12 @@ class Index:
             PRAGMA secure_delete=ON;
             CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, root TEXT, stamp TEXT);
             CREATE TABLE IF NOT EXISTS parts(doc TEXT, text TEXT, low TEXT, vec BLOB);
-            CREATE INDEX IF NOT EXISTS parts_doc ON parts(doc);""")
+            CREATE INDEX IF NOT EXISTS parts_doc ON parts(doc);
+            CREATE TABLE IF NOT EXISTS links(doc TEXT PRIMARY KEY, root TEXT, stamp TEXT, sum TEXT, first TEXT, last TEXT);
+            CREATE TABLE IF NOT EXISTS statements(sum TEXT PRIMARY KEY, data TEXT);""")
+        if self.db.execute("PRAGMA user_version").fetchone()[0] < 1:  # seit 0.7.18 zaehlen IBANs nicht mehr als Zugangscodes: Zurueckgehaltenes neu pruefen
+            self.db.execute("DELETE FROM docs WHERE id NOT IN (SELECT doc FROM parts)")
+            self.db.execute("PRAGMA user_version=1")
 
     def q(self, sql, *args):
         with self.lock:
@@ -168,23 +173,75 @@ class Index:
             self.db.execute("INSERT OR REPLACE INTO docs VALUES(?,?,?)", (doc, root, stamp))
             self.db.execute("COMMIT")
 
-    def drop(self, docs):
+    def drop(self, docs, purge=()):
+        """Vergisst Dokumente. Buchungen bleiben noch, falls dieselbe Datei gleich mit neuer ID auftaucht, ausser bei denen in purge."""
         with self.lock:
+            sums = [s for d in purge for s, in self.db.execute("SELECT sum FROM links WHERE doc=?", (d,))]
             for d in docs:
+                self.db.execute("DELETE FROM links WHERE doc=?", (d,))
                 self.db.execute("DELETE FROM parts WHERE doc=?", (d,))
                 self.db.execute("DELETE FROM docs WHERE id=?", (d,))
+            for s in sums:
+                self.db.execute("DELETE FROM statements WHERE sum=? AND sum NOT IN (SELECT sum FROM links)", (s,))
 
     def keep_roots(self, roots):
-        known = {r for r, in self.q("SELECT DISTINCT root FROM docs")} - set(roots)
+        known = {r for r, in self.q("SELECT root FROM docs UNION SELECT root FROM links")} - set(roots)
         for r in known:
-            self.drop(self.stamps(r))
+            gone = set(self.stamps(r)) | {d for d, in self.q("SELECT doc FROM links WHERE root=?", r)}
+            self.drop(gone, purge=gone)
 
     def clear(self):
         with self.lock:
             self.db.execute("DELETE FROM parts")
             self.db.execute("DELETE FROM docs")
+            self.forget_statements()
+
+    # -- Buchungen aus Kontoauszuegen (spending.py) --------------------------
+    def forget_statements(self):
+        with self.lock:
+            self.db.execute("DELETE FROM links")
+            self.db.execute("DELETE FROM statements")
             self.db.execute("VACUUM")
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    def settle(self):
+        """Alles ist eingelesen: Buchungen ohne Datei werden jetzt nicht mehr gebraucht."""
+        with self.lock:
+            if self.db.execute("DELETE FROM statements WHERE sum NOT IN (SELECT sum FROM links)").rowcount:
+                self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    def links(self):
+        return {d: dict(stamp=t, sum=s, first=a, last=b) for d, t, s, a, b in self.q("SELECT doc,stamp,sum,first,last FROM links")}
+
+    def link(self, doc, root, stamp, digest, first="", last=""):
+        self.q("INSERT OR REPLACE INTO links VALUES(?,?,?,?,?,?)", doc, root, stamp, digest, first, last)
+
+    def relink(self, doc, root, stamp, digest):
+        """Beim Einlesen: Gehoert dieser Inhalt zu einem schon bezahlten Auszug, zeigt er wieder auf dessen Buchungen."""
+        with self.lock:
+            old = self.q("SELECT first,last FROM links WHERE sum=? OR doc=? ORDER BY sum=? DESC", digest, doc, digest)
+            if self.q("SELECT 1 FROM statements WHERE sum=?", digest):
+                self.link(doc, root, stamp, digest, *(old[0] if old else ("", "")))
+            else:
+                self.q("DELETE FROM links WHERE doc=?", doc)
+
+    def statement(self, digest):
+        found = self.q("SELECT data FROM statements WHERE sum=?", digest)
+        return json.loads(found[0][0]) if found else None
+
+    def save_statement(self, digest, data):
+        self.q("INSERT OR REPLACE INTO statements VALUES(?,?)", digest, json.dumps(data, ensure_ascii=False))
+
+    def stamped(self):
+        """Alles, was mit den heutigen Regeln eingelesen ist, auch Zurueckgehaltenes."""
+        return dict(self.q("SELECT id,stamp FROM docs WHERE stamp LIKE ?", "%d|%%" % VERSION))
+
+    def withheld(self, doc):
+        return doc in self.stamped() and not self.q("SELECT 1 FROM parts WHERE doc=?", doc)
+
+    def heads(self):
+        """Anfang jedes Dokuments."""
+        return dict(self.q("SELECT doc,text FROM parts WHERE rowid IN (SELECT MIN(rowid) FROM parts GROUP BY doc)"))
 
     def count(self):
         return self.q("SELECT COUNT(*) FROM docs WHERE stamp LIKE ?", "%d|%%" % VERSION)[0][0]

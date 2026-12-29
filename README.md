@@ -198,6 +198,15 @@ Unter „Suche“ gibst du ein, was du suchst, z. B. `neue Heizung` oder `Handyv
 
 Dafür bekommt Haiku zuerst die Liste deiner Dokumente mit Ordner und Name, bei Treffern samt Textstelle, und wählt aus. Danach liest es den Text von höchstens 30 Dokumenten. Das können auch ältere sein, die sonst nie an Haiku gehen. Es zählt zum Monatsbudget. Die Antwort kann nur berücksichtigen, was in den Root-Ordnern liegt, und Haiku kann etwas übersehen. Prüfe Wichtiges im Dokument.
 
+**Ausgaben nach Kategorien:** Auf `Wofür gebe ich mein Geld aus?` oder `Meine Ausgaben im November 2026` wertet die App deine Kontoauszüge aus. Dafür schaltest du unter „Einstellungen“ einmal „Ausgaben aus Kontoauszügen auswerten“ ein, anfangs ist es aus. Du siehst die Kategorien von groß nach klein, ein Klick zeigt die Buchungen. Danach kannst du nachfragen, z. B. `Was ist Sonstiges genau?`, das kostet nichts.
+
+- **Was zählt:** Kontoauszüge und Kreditkartenabrechnungen als PDF, ohne Angabe die letzten 12 Monate, für die es Auszüge gibt. Umbuchungen auf eigene Konten zählen nicht, Sparen steht extra.
+- **Kontrolle:** Die App vergleicht mit dem Kontostand und nennt fehlende Monate und unlesbare Auszüge. Ob eine Buchung in der richtigen Kategorie steht, kann sie nicht prüfen.
+- **Was hinausgeht:** Haiku liest die Auszüge vollständig, mit Empfängern und Verwendungszwecken. IBANs und Kartennummern kürzt die App vorher auf vier Stellen, außer bei Scans ohne Text.
+- **Was bleibt:** Die Buchungen liegen unverschlüsselt im geschützten Verzeichnis des Pakets, damit jeder Auszug nur einmal kostet. Beim Ausschalten werden sie gelöscht.
+
+**Gut zu wissen:**
+
 - **Was gefunden wird:** alle Dokumente der Root-Ordner, auch ältere. Bei PDFs zählen die ersten 60 Seiten, bei sehr langen Texten nur der Anfang. Von Scans ohne Textebene und PDFs, deren Text sich nicht auslesen lässt, kennt die Suche nur den Namen und die Angaben von Haiku.
 - **Was nicht:** ausgenommene Ordner, `_Backup`, die Kopien für Steuer und Krankenkasse, Fotos und der Inhalt von Dokumenten, in denen vermutlich Passwörter stehen.
 - **Erstes Einlesen:** läuft nebenbei und kann bei vielen Dokumenten Stunden dauern. Den Stand zeigt die Seite. Suchen kannst du sofort, gefunden wird aber nur, was schon eingelesen ist.
@@ -218,7 +227,8 @@ Dafür bekommt Haiku zuerst die Liste deiner Dokumente mit Ordner und Name, bei 
 
 - **Passwortschutz:** Vor dem Senden sucht die App auf der NAS nach Passwörtern, PINs, API-Keys, Wiederherstellungs-, Aktivierungs- und Einladungscodes und privaten Schlüsseln. Das sind feste Muster, sie finden nicht alles. Fragen nach Passwörtern oder Codes gehen gar nicht erst an Haiku. Treffer gehen nicht an Haiku, sondern mit Hinweis nach `_Inbox`. Bei einem Fehlalarm das Dokument markieren und „Trotzdem an Haiku senden“ wählen. Abschaltbar unter „Einstellungen“.
 - **Seine Grenzen:** Geprüft werden PDFs mit Text, Office- und Textdateien, **nicht Fotos und Scans**. Feste Muster finden nicht alles.
-- **Zugangsdaten:** DSM-Passwort und API-Key liegen verschlüsselt auf der NAS, der Schlüssel in einem anderen Verzeichnis. Eine kopierte Einstellungsdatei allein verrät also nichts. Wer Root-Zugriff auf die NAS hat, kommt aber an beides, weil die App ohne dich arbeiten muss. Beim Deinstallieren wird beides gelöscht.
+- **Zugangsdaten:** DSM-Passwort und API-Key liegen verschlüsselt auf der NAS, der Schlüssel in einem anderen Verzeichnis. Eine kopierte Einstellungsdatei allein verrät also nichts. Wer Root-Zugriff auf die NAS hat, kommt aber an beides, weil die App ohne dich arbeiten muss. Beim Deinstallieren wird beides gelöscht, ebenso der eingelesene Text der Suche und die Buchungen.
+- **Kontoauszüge:** Vollständig liest Haiku sie nur, wenn du die Auswertung einschaltest und nach deinen Ausgaben fragst, siehe [Suche](#-suche). In einem Teamordner können das auch Auszüge anderer sein.
 - **Ältere Sicherungen:** Sicherungen oder Snapshots aus der Zeit früher Versionen können Passwort und Key noch im Klartext enthalten.
 
 ## ❓ Hilfe

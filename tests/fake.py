@@ -217,6 +217,22 @@ FACT = dict(is_document=True, sender="", provider="", sender_is_intermediary=Fal
             tax_year="")
 
 
+def statement(w, c):
+    """Auszuege im Test: „Schluessel: Wert“ und je Buchung „Datum;Name;Zweck;Betrag;Kategorie;[Konto n, ...]“. Scans liefern w.scanned."""
+    r = dict(kind="Girokonto", bank="", account=0, account_text="", start="", end="", opening="", closing="", bookings=[])
+    if c[0]["type"] != "text":
+        return dict(r, **w.scanned.pop(0))
+    names = dict(Bank="bank", Von="start", Bis="end", Alt="opening", Neu="closing", Art="kind", Nummer="account_text")
+    for l in c[0]["text"].split("\n"):
+        k, _, v = l.partition(": ")
+        f = l.split(";")
+        n = re.search(r"\[Konto (\d+), endet auf", l)
+        if k in names: r[names[k]] = v.strip()
+        if k == "Konto" and n: r["account"] = int(n.group(1))
+        if len(f) == 6: r["bookings"].append(dict(date=f[0], payee=f[1], purpose=f[2], euro=float(f[3]), category=f[4], account=int(n.group(1)) if n else 0))
+    return r
+
+
 def haiku_api(w, b):
     """Dokumente tragen ihre Antwort als JSON im Text; Scans liefern feste Antworten."""
     w.haiku.append(b)
@@ -225,8 +241,13 @@ def haiku_api(w, b):
     if "documents" in props:
         n = sum(x["type"] == "image" for x in c)
         return {"documents": [dict(photos=[i + 1 for i in g]) for g in (getattr(w, "groups", None) or [[i] for i in range(n)])]}
+    if "is_statement" in props:
+        return dict(is_statement="Kontoauszug" in c[0]["text"])
+    if "bookings" in props:
+        return statement(w, c)
     if "picks" in props:
-        return dict(picks=[int(l.split(".")[0]) for l in c[0]["text"].split("\n") if re.match(r"\d+\. ", l) and re.search(getattr(w, "pick", "Haustür"), l)] + [999])
+        q = c[1]["text"].split("Frage: ")[1].split("\n")[0]
+        return dict(dict(spending=bool(re.search("Geld aus|Ausgaben", q)), start="", end="", category="alle"), **getattr(w, "period", {}), picks=[int(l.split(".")[0]) for l in c[0]["text"].split("\n") if re.match(r"\d+\. ", l) and re.search(getattr(w, "pick", "Haustür"), l)] + [999])
     if "answer" in props:
         return dict(dict(found=True, answer="Laut Dokument 1.", sources=[1, 1, 99], amounts=[]), **getattr(w, "answer", {}))
     if "pages" in props:
@@ -272,6 +293,8 @@ def start(w):
                     return self.out(200, b"{}")
                 if not w.credit:
                     return self.out(400, b'{"error":{"message":"Your credit balance is too low"}}')
+                for t, code in list(getattr(w, "haiku_down", {}).items()):  # Text in der Anfrage -> Fehler von Haiku
+                    if t in raw.decode(): w.haiku_down.pop(t); return self.out(code, b'{"error":{"message":"gerade nicht"}}')
                 r = haiku_api(w, json.loads(raw))
                 return self.out(200, json.dumps(dict(stop_reason="end_turn", usage=dict(input_tokens=1000, output_tokens=100),
                     content=[dict(type="thinking", thinking="", signature="x"), dict(type="text", text=json.dumps(r))])).encode())

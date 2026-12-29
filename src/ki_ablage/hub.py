@@ -132,4 +132,5 @@ class Hub:
                     e.cfg.update(password="", device_id="", active=False)
                     e.unread = []
                     e.index.clear()
+                    e.spending.clear()
                 e.rescan()

@@ -23,6 +23,11 @@ def _stream(key, nonce, data):
     return bytes(a ^ b for a, b in zip(data, out))
 
 
+def tag(key, *parts):
+    """Kennzeichen, das ohne den Schluessel nicht zurueckzurechnen ist."""
+    return _mac(_mac(key, b"kennzeichen"), *(p.encode() for p in parts)).hex()
+
+
 def load_key(path, create=False):
     with _lock:
         try:

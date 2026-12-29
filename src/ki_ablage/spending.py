@@ -1,0 +1,560 @@
+"""Ausgaben aus Kontoauszuegen: Haiku ordnet jede Buchung einer Kategorie zu, gerechnet wird hier, in Cent.
+
+Oben steht das Rechnen ohne Drive und Haiku, unten die Auswertung im Hintergrund (Spending). Buchungen liegen in
+suche.db an einer Pruefsumme des Inhalts, damit Umbenennen und Verschieben nichts kostet.
+"""
+import calendar
+import datetime
+import hashlib
+import re
+import threading
+import unicodedata
+
+from . import doctext, guard, vault
+from .drive import DriveError
+from .haiku import EXPENSES, Haiku, HaikuBad, HaikuPause
+
+RULES = 1  # erhoehen, wenn sich die Regeln zum Auslesen der Buchungen aendern: dann wird jeder Auszug neu bezahlt
+PART_CHARS, PDF_PART, PAGES, SCAN_PAGES = 10000, 5, 60, 15  # SCAN_PAGES: so viele kennt Haiku vom Einsortieren
+NAMED = re.compile(r"konto-?\s?ausz[uü]g|ums[aä]tze|kreditkarte", re.I)
+MONTHS = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split()
+PERIOD = re.compile(r"\d|(?<![a-zäöüß])(?:%s|jahr|monat|woche|quartal|sommer|winter|weihnacht|heute|gestern|bisher|seit)" % "|".join(m.lower() for m in MONTHS))
+CARD = re.compile(r"(?<!\d)[3-6]\d{3}(?:[ -]{0,2}\d{4}){3}(?!\d)")
+DAY = re.compile(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.((?:19|20)\d\d)(?!\d)|(?<!\d)((?:19|20)\d\d)-(\d\d)-(\d\d)(?!\d)")
+OFF = "Die Auswertung wurde beendet, weil sich Einstellungen geändert haben."
+
+
+# -- Kontonummern ----------------------------------------------------------
+def luhn(digits):
+    odd, even = digits[-1::-2], digits[-2::-2]
+    return (sum(map(int, odd)) + sum(sum(divmod(2 * int(d), 10)) for d in even)) % 10 == 0
+
+
+def mask(text):
+    """Kuerzt Kontonummern auf vier Stellen. Gibt Text und volle Nummern zurueck, Konto 1 ist die erste in der Liste."""
+    found = [(a, b, n) for a, b, n in guard.ibans(text)]
+    for m in CARD.finditer(text):
+        digits = re.sub(r"\D", "", m.group())
+        if luhn(digits) and not any(a < m.end() and m.start() < b for a, b, _ in found):
+            found.append((m.start(), m.end(), digits))
+    numbers, out, at = [], [], 0
+    for a, b, n in sorted(found):
+        if n not in numbers:
+            numbers.append(n)
+        out += [text[at:a], "[Konto %d, endet auf %s]" % (numbers.index(n) + 1, n[-4:])]
+        at = b
+    return "".join(out) + text[at:], numbers
+
+
+def printed(number):
+    """Kontonummer, wie Haiku sie abliest: eine IBAN ohne Leerzeichen, sonst nur Ziffern und Buchstaben."""
+    whole = guard.ibans(number)
+    return whole[0][2] if whole else re.sub(r"[^0-9A-Z]", "", number.upper())
+
+
+def mark(key, user, number):
+    return vault.tag(key, "konto", user.casefold(), number)[:32] if number else ""
+
+
+# -- Datum und Betrag ------------------------------------------------------
+def day(text):
+    try:
+        d = datetime.date.fromisoformat(text or "")
+    except ValueError:
+        return None
+    return d if 1990 <= d.year <= datetime.date.today().year + 1 else None
+
+
+def days(text):
+    out = []
+    for m in DAY.finditer(text):
+        g = m.groups()
+        d = day("%s-%02d-%02d" % ((g[2], int(g[1]), int(g[0])) if g[2] else (g[3], int(g[4]), int(g[5]))))
+        if d:
+            out.append(d)
+    return out
+
+
+def months_on(d, n):
+    m = d.year * 12 + d.month - 1 + n
+    y, m = m // 12, m % 12 + 1
+    return datetime.date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
+
+
+def cents(text):
+    """„1.234,56“, „-1234.56“ oder „1.234,56-“ in Cent. None, wenn dort kein Betrag steht."""
+    t = re.sub(r"[^\d,.+-]", "", (text or "").replace("−", "-"))
+    minus = "-" in t
+    t = t.strip("+-.,")
+    m = re.match(r"([\d.,]*?)(?:[.,](\d{1,2}))?$", t)
+    if not t or not m or not re.search(r"\d", t):
+        return None
+    c = int(re.sub(r"\D", "", m.group(1)) or 0) * 100 + int((m.group(2) or "0").ljust(2, "0"))
+    return -c if minus else c
+
+
+def fit(d, start, end):
+    """Auf dem Auszug steht oft nur Tag und Monat. Ein falsch geratenes Jahr rueckt das hier gerade."""
+    near = lambda x: start - datetime.timedelta(40) <= x <= end + datetime.timedelta(40)
+    if start and end and not near(d):
+        return next((x for x in (months_on(d, 12), months_on(d, -12)) if near(x)), d)
+    return d
+
+
+# -- Auszug zerlegen und zusammensetzen ------------------------------------
+def parts(pages):
+    """Teile fuer je eine Anfrage, moeglichst ganze Seiten. Muss gleich bleiben, sonst passt ein angefangener Auszug nicht mehr."""
+    out, now = [], ""
+    for p in pages:
+        while p.strip():
+            if len(now) + len(p) <= PART_CHARS:
+                now, p = now + p + "\n", ""
+            elif now:
+                out.append(now)
+                now = ""
+            else:  # eine sehr lange Seite: vor einer Zeile trennen, die mit einem Datum beginnt
+                cut = [m.start() for m in re.finditer(r"\n(?=\s*\d{1,2}\.\d{1,2}\.)", p[:PART_CHARS])] or [p[:PART_CHARS].rfind("\n")]
+                cut = cut[-1] if cut[-1] > 0 else PART_CHARS
+                out.append(p[:cut])
+                p = p[cut:]
+    return out + ([now] if now.strip() else [])
+
+
+def take(st, r, numbers, key, user):
+    """Uebernimmt die Antwort zu einem Teil."""
+    real = lambda n: numbers[n - 1] if 1 <= n <= len(numbers) else ""
+    if not st["kind"]:
+        st["kind"] = r["kind"]
+    if not st["mark"]:
+        number = real(r["account"]) or printed(r["account_text"])
+        st["mark"], st["last4"] = mark(key, user, number), re.sub(r"\D", "", number)[-4:]
+    st["bank"] = st["bank"] or r["bank"].strip()[:60]
+    st["start"] = st["start"] or (r["start"] if day(r["start"]) else "")
+    st["end"] = r["end"] if day(r["end"]) else st["end"]
+    if st["opening"] is None:
+        st["opening"] = cents(r["opening"])
+    c = cents(r["closing"])
+    st["closing"] = st["closing"] if c is None else c
+    for b in r["bookings"]:
+        c = int(round(b["euro"] * 100))
+        if c:
+            st["items"].append(dict(d=b["date"], who=b["payee"].strip()[:80] or "Unbekannt", what=b["purpose"].strip()[:120], c=c,
+                                    cat=b["category"], to=mark(key, user, real(b["account"]))))
+
+
+def blank(total, key_id):
+    return dict(rules=RULES, key=key_id, kind="", bank="", mark="", last4="", start="", end="", opening=None, closing=None,
+                total=total, done=0, bad=0, missing=0, items=[])
+
+
+def complete(st):
+    return bool(st and st["kind"] and (st["kind"] == "anderes" or st["done"] >= st["total"]))
+
+
+def span(st):
+    """Zeitraum eines Auszugs, ersatzweise von der ersten bis zur letzten Buchung."""
+    booked = [d for d in (day(i["d"]) for i in st["items"]) if d]
+    first, last = st.get("seen") or ("", "")  # Datumsangaben im Text, falls Haikus Antwort unbrauchbar war
+    return day(st["start"]) or min(booked, default=day(first)), day(st["end"]) or max(booked, default=day(last))
+
+
+# -- Rechnen ---------------------------------------------------------------
+def named(question):
+    """Die eine Kategorie, nach der gefragt wird, oder None."""
+    words = set(re.findall(r"\w+", unicodedata.normalize("NFC", question).casefold()))
+    hits = [c for c in EXPENSES + ["Sparen"] if words & (set(re.findall(r"\w+", c.casefold())) - {"und"})]
+    return hits[0] if len(hits) == 1 else None
+
+
+def follow_up(question):
+    """Nachfrage zur gezeigten Auswertung: genau eine Kategorie und kein eigener Zeitraum."""
+    return None if PERIOD.search(unicodedata.normalize("NFC", question).casefold()) else named(question)
+
+
+def label(st):
+    kind = {"Kreditkarte": "Kreditkarte", "Sparkonto": "Sparkonto"}.get(st["kind"], "Konto")
+    return " ".join(x for x in (kind, "…" + st["last4"] if st["last4"] else "", "(%s)" % st["bank"] if st["bank"] else "") if x)
+
+
+def money(c):
+    return ("%s%s,%02d €" % ("-" if c < 0 else "", "{:,}".format(abs(c) // 100).replace(",", "."), abs(c) % 100))
+
+
+def merged(stmts):
+    """Buchungen aller Auszuege. In sich ueberschneidenden Auszuegen eines Kontos zaehlt jede so oft, wie sie in einem hoechstens steht."""
+    groups = {}
+    for n, st in enumerate(stmts):
+        start, end = span(st)
+        for i in st["items"]:
+            d = day(i["d"])
+            d = fit(d, start, end) if d else end
+            if d:
+                groups.setdefault((st["mark"] or "ohne %d" % n, d, i["c"]), {}).setdefault(n, []).append(dict(i, d=d, st=st))
+    return [i for per in groups.values() for i in max(per.values(), key=len)]
+
+
+def settled(items, stmts):
+    """Sammelabbuchungen, zu denen eine Kreditkartenabrechnung vorliegt. Zuerst nach Betrag, dann nach Datum, je Abrechnung eine."""
+    cards = {}
+    for n, st in enumerate(stmts):
+        if st["kind"] == "Kreditkarte" and span(st)[1]:
+            sums = {abs(st["closing"] or 0), abs(sum(i["c"] for i in st["items"] if i["cat"] not in ("Umbuchung", "Kreditkarte")))}
+            cards[st["mark"] or n, span(st)[1]] = sums
+    out = set()
+    open_ = sorted((i for i in items if i["cat"] == "Kreditkarte" and i["st"]["kind"] != "Kreditkarte" and i["c"] < 0), key=lambda i: i["d"])
+    for exact, first, last in ((True, -10, 45), (False, 0, 35)):
+        for i in open_:
+            if id(i) in out:
+                continue
+            for card in sorted(cards, key=lambda c: abs((i["d"] - c[1]).days)):
+                if first <= (i["d"] - card[1]).days <= last and (not exact or -i["c"] in cards[card]):
+                    del cards[card]
+                    out.add(id(i))
+                    break
+    return out
+
+
+def gaps(stmts, start, end):
+    """Fehlende Monate je Konto."""
+    out, accounts = [], {}
+    for st in stmts:
+        a, b = span(st)
+        if st["mark"] and a and b:
+            accounts.setdefault(st["mark"], []).append((a, b, st))
+    for found in accounts.values():
+        missing, d = [], start.replace(day=1)
+        while d <= end:
+            last = d.replace(day=calendar.monthrange(d.year, d.month)[1])
+            want = [d + datetime.timedelta(n) for n in range((last - d).days + 1)]
+            bare = [x for x in want if start <= x <= end and not any(a <= x <= b for a, b, _ in found)]
+            if len(bare) >= 10:
+                name = "%s %d" % (MONTHS[d.month - 1], d.year)
+                if missing and missing[-1][2] == d:  # schliesst direkt an
+                    missing[-1][1:] = [name, last + datetime.timedelta(1)]
+                else:
+                    missing.append([name, name, last + datetime.timedelta(1)])
+            d = last + datetime.timedelta(1)
+        if missing:
+            out.append("%s: Es fehlen Auszüge für %s." % (label(found[0][2]), ", ".join(a if a == b else a + " bis " + b for a, b, _ in missing)))
+    return out
+
+
+def evaluate(stmts, start, end, category=None):
+    """stmts: vollstaendig oder teilweise gelesene Auszuege mit ref = {id, name}. Beträge am Ende in Euro."""
+    notes, own = [], {st["mark"]: st["kind"] for st in stmts if st["mark"]}
+    items = merged(stmts)
+    paid, cats, used = settled(items, stmts), {}, {}
+    for i in items:
+        if not start <= i["d"] <= end:
+            continue
+        st, cat = i["st"], i["cat"]
+        used[id(st)] = st
+        if i["to"] in own and i["to"] != st["mark"]:
+            cat = "Sparen" if own[i["to"]] == "Sparkonto" else "Umbuchung"
+        if cat in ("Umbuchung", "Eingang") or st["kind"] == "Sparkonto" and cat == "Sparen":
+            continue
+        if cat == "Kreditkarte":
+            if st["kind"] == "Kreditkarte" or i["c"] > 0 or id(i) in paid:
+                continue
+            cat = "Sonstiges"
+            notes.append("Zur Kreditkartenzahlung über %s vom %s fehlt die Abrechnung. Sie zählt unter „Sonstiges“." % (money(-i["c"]), i["d"].strftime("%d.%m.%Y")))
+        cats.setdefault(cat, []).append(i)
+    sums = {c: -sum(i["c"] for i in l) for c, l in cats.items()}
+    saved, total = sums.pop("Sparen", 0), sum(sums.values())
+    show = lambda i: dict(date=i["d"].isoformat(), payee=i["who"], purpose=i["what"], euro=-i["c"] / 100, id=i["st"]["ref"]["id"], name=i["st"]["ref"]["name"])
+
+    def entry(c, v):
+        l = sorted(cats.get(c, []), key=lambda i: (i["c"], i["d"]))
+        e = dict(name=c, euro=v / 100, share=round(100 * v / total, 1) if total > 0 and v >= 0 and c != "Sparen" else None)
+        if not category:
+            return dict(e, items=[show(i) for i in l])
+        people = {}
+        for i in l:
+            people.setdefault(re.sub(r"[\W\d_]+", "", i["who"].casefold()) or i["who"], []).append(i)
+        rows = [dict(payee=g[0]["who"], count=len(g), euro=-sum(i["c"] for i in g) / 100, items=[show(i) for i in g]) for g in people.values()]
+        return dict(e, payees=sorted(rows, key=lambda r: -r["euro"]))
+
+    rows = [entry(c, v) for c, v in sorted(sums.items(), key=lambda x: -x[1]) if not category or c == category]
+    sources = []
+    for st in stmts:
+        a, b = span(st)
+        if id(st) not in used and not (a <= end and b >= start if a and b else st["bad"]):
+            continue
+        used[id(st)] = st
+        diff = None if st["opening"] is None or st["closing"] is None else st["opening"] + sum(i["c"] for i in st["items"]) - st["closing"]
+        name = "„%s“" % st["ref"]["name"]
+        if st["done"] < st["total"] or st["bad"]:
+            notes.append(name + " ist nicht vollständig gelesen.")
+        elif st["missing"] and diff != 0:
+            notes.append("%s ist unvollständig: %d %s ließen sich nicht lesen." % (name, st["missing"], "Seite" if st["missing"] == 1 else "Seiten"))
+        if diff is None:
+            notes.append(name + ": Anfangs- oder Endsaldo fehlt, die App kann das Ergebnis nicht mit dem Kontostand vergleichen.")
+        elif diff:
+            notes.append("%s: Der Kontostand geht nicht auf, Unterschied %s. Dort fehlt eine Buchung oder ein Betrag ist falsch gelesen." % (name, money(abs(diff))))
+        if not st["mark"]:
+            notes.append(name + ": Die Kontonummer ist nicht erkennbar. Überschneidet er sich mit einem anderen Auszug, zählen Buchungen doppelt.")
+        sources.append(dict(st["ref"], ok=diff == 0))
+    return dict(start=start.isoformat(), end=end.isoformat(), category=category, total=total / 100, rows=rows,
+                saving=entry("Sparen", saved) if cats.get("Sparen") and category in (None, "Sparen") else None,
+                sources=sources, notes=list(dict.fromkeys(notes + gaps(list(used.values()), start, min(end, datetime.date.today())))))
+
+
+# -- Auswertung ------------------------------------------------------------
+class Stop(Exception):
+    """Schalter, Suche oder Freigabe sind weg: sofort aufhoeren."""
+
+
+class Skip(Exception):
+    """Dieser Auszug geht nicht. Der Text ist der Grund, leer heisst: nicht erwaehnen."""
+
+
+class Spending:
+    def __init__(self, engine):
+        self.e, self.jobs, self.count = engine, {}, 0
+        self.busy = threading.Lock()  # eine Auswertung zur Zeit, die zweite nutzt dann das Gespeicherte
+
+    # Schluessel und Zustand
+    def key(self):
+        key = vault.load_key(self.e.cfg.key_file, create=True)
+        return key, vault.tag(key, "kennung")[:8]
+
+    def on(self):
+        return bool(self.e.cfg["spending"] and self.e.cfg["search"] and self.e.allowed())
+
+    def clear(self):
+        self.jobs.clear()
+        self.e.index.forget_statements()
+
+    def record(self, fid):
+        """Der aktuelle Stand der Datei, wenn sie jetzt noch ausgewertet werden darf."""
+        if not self.on():
+            raise Stop(OFF)
+        rec = self.e.store.get(fid)
+        if not rec or not any(r["path"] == rec["root"] for r in self.e.cfg["roots"]) or not self.e.searchable(rec):
+            raise Skip("")
+        return rec
+
+    # Welche Dokumente
+    @staticmethod
+    def dated(rec, facts, link):
+        """Wann der Auszug ungefaehr liegt: (von, bis) oder None."""
+        d = day(facts.get("date"))
+        if d:
+            return d, d
+        m = re.search(r"((?:19|20)\d\d)[-_. ]?(0[1-9]|1[0-2])(?!\d)(?:[-_. ]?([0-3]\d)(?!\d))?", rec["name"])
+        if m:
+            d = day("%s-%s-%s" % (m.group(1), m.group(2), m.group(3) or "15")) or day("%s-%s-15" % m.groups()[:2])
+        else:
+            d = max(days(rec["name"]), default=None)
+        if d:
+            return d, d
+        return (day(link["first"]), day(link["last"])) if link and link["first"] else None
+
+    def candidates(self, picks):
+        """Moegliche Auszuege, das Neueste zuerst: (Datei, Zeitraum, sicher). Und was die App zurueckhaelt."""
+        e, out, held = self.e, [], []
+        known, heads, links = e.visible(), e.index.heads(), e.index.links()
+        read = e.index.stamped()
+        roots = {r["path"] for r in e.cfg["roots"]}
+        for r in e.store.q("SELECT id,root,parent,name,status,note,data FROM files WHERE lower(name) LIKE '%.pdf' AND status NOT IN ('Steuerkopie','Foto')"):
+            rec = e.store.get(r["id"])
+            if not rec or rec["root"] not in roots or e.hidden(rec["root"], rec["parent"] + "/" + rec["name"]):
+                continue
+            facts = rec["data"].get("facts") or {}
+            sure = facts.get("doc_type") == "Kontoauszug"
+            likely = sure or bool(NAMED.search(rec["name"]))
+            when = self.dated(rec, facts, links.get(rec["id"]))
+            if rec["id"] in known:
+                if likely or rec["id"] in picks or NAMED.search(heads.get(rec["id"], "")):
+                    out.append((rec, when, sure))
+            elif likely and ((rec["note"] or "").startswith(guard.MARK) or rec["id"] in read and e.searchable(rec)):
+                held.append((rec, when))
+        far = datetime.date.min
+        return sorted(out, key=lambda x: x[1][1] if x[1] else far, reverse=True), held
+
+    # Ein Auszug
+    def read(self, rec, sure, wanted):
+        """Liest einen Auszug, soweit noetig. Skip mit Grund, wenn das nicht geht."""
+        e, fid = self.e, rec["id"]
+        key, key_id = self.key()
+        link, stamp = e.index.links().get(fid), e.index.stamped().get(fid)
+        st = e.index.statement(link["sum"]) if link and link["stamp"] == stamp else None
+        if complete(self.valid(st, key_id)):
+            return
+        rec = self.record(fid)
+        try:
+            content = e.drive().download(fid, rec["name"])
+        except DriveError as x:
+            raise Skip("konnte gerade nicht aus Drive geladen werden (%s)" % x)
+        try:
+            pdf = doctext.open_pdf(content)
+            texts = doctext.page_texts(pdf, PAGES)
+        except Exception:  # kaputt oder mit Passwort geschuetzt
+            raise Skip("lässt sich nicht öffnen")
+        good = [t if doctext.legible(t) else "" for t in texts]
+        text = "\n".join(good)
+        digest = doctext.digest(texts, content)
+        found = days(text)
+        with e.index.lock:
+            self.record(fid)
+            e.index.link(fid, rec["root"], stamp, digest, min(found).isoformat() if found else "", max(found).isoformat() if found else "")
+        st = self.valid(e.index.statement(digest), key_id)
+        if complete(st) or found and not wanted(min(found), max(found)):
+            return
+        facts = rec["data"].get("facts")
+        if doctext.enough(good):
+            if not rec["data"].get("allow") and (guard.in_text("\n".join(texts)) or guard.in_text(text)):
+                raise Skip(guard.MARK.lower().strip())
+            hidden, numbers = mask("\f".join(good))
+            pages = hidden.split("\f")
+            chunks = [(lambda t=t: Haiku.block("pdf", text=t), t) for t in parts(pages)]
+            size = lambda t: len(re.sub(r"\s", "", t))
+            missing = sum(size(g) < 25 and (size(t) >= 25 or doctext.has_image(p)) for g, t, p in zip(good, texts, pdf.pages)) + max(0, len(pdf.pages) - PAGES)
+        else:
+            if not facts:
+                raise Skip("ist ein Scan ohne lesbaren Text, den Haiku noch nicht kennt")
+            if not sure:  # Haiku hat ihn beim Einsortieren gelesen und fuer etwas anderes gehalten
+                return
+            numbers, pages, n = [], [], min(len(pdf.pages), SCAN_PAGES)
+            chunks = [(lambda i=i: Haiku.block("pdf", doctext.subset(pdf, i, min(PDF_PART, n - i))), "") for i in range(0, n, PDF_PART)]
+            missing = len(pdf.pages) - n
+        if not st:
+            st = dict(blank(len(chunks), key_id), missing=missing)
+        if not sure and not st["done"] and not st.get("sure") and sum(bool(p.strip()) for p in pages) > 1:
+            if not self.ask(fid, digest, st, lambda h: h.is_statement(Haiku.block("pdf", text=next(p for p in pages if p.strip())[:PART_CHARS])), self.confirm):
+                return
+        while st["done"] < st["total"] and st["kind"] != "anderes":
+            make, n = chunks[st["done"]][0], st["done"]
+            self.ask(fid, digest, st, lambda h: h.statement(make(), n + 1, st["total"], st), lambda s, r: self.add(s, r, numbers, key))
+
+    @staticmethod
+    def valid(st, key_id):
+        return st if st and st["rules"] == RULES and st["key"] == key_id else None
+
+    @staticmethod
+    def confirm(st, r):
+        st["sure"] = r is not None and r["is_statement"]
+        if not st["sure"]:
+            st["kind"] = "anderes"
+        return st["sure"]
+
+    def add(self, st, r, numbers, key):
+        if r is None:
+            st["bad"] += 1
+            st["kind"] = st["kind"] or "Girokonto"
+        else:
+            take(st, r, numbers, key, self.e.cfg["user"])
+        st["done"] += 1
+
+    def ask(self, fid, digest, st, call, use):
+        """Ein bezahlter Aufruf: vorher alles pruefen, danach sofort speichern, auch wenn die Antwort unbrauchbar war."""
+        self.record(fid)
+        if not self.e.cfg["api_key"]:
+            raise HaikuPause("Zum Auswerten fehlt noch der API-Key.")
+        if self.e.store.cost() >= self.e.cfg["budget"]:
+            raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.e.cfg["budget"], 3600)
+        try:
+            r = call(self.e.haiku())
+        except HaikuBad as x:
+            if not x.paid:
+                raise Skip("konnte Haiku nicht lesen")
+            r = None
+        out = use(st, r)
+        with self.e.index.lock:
+            self.record(fid)
+            self.e.index.save_statement(digest, st)
+        return out
+
+    # Ergebnis
+    def stored(self):
+        """Gespeicherte Auszuege, deren Datei gerade sichtbar ist."""
+        e, seen, key_id = self.e, {}, self.key()[1]
+        links, known = e.index.links(), e.visible()
+        for fid, l in links.items():
+            if fid in known and l["sum"] not in seen:
+                st = self.valid(e.index.statement(l["sum"]), key_id)
+                if st and st["kind"] not in ("", "anderes"):
+                    seen[l["sum"]] = dict(st, seen=(l["first"], l["last"]), ref=dict(id=fid, name=known[fid]["name"]))
+        return list(seen.values())
+
+    def result(self, start, end, category, problems=(), held=()):
+        stmts = self.stored()
+        if not (start and end):
+            ends = [d for d in (span(st)[1] for st in stmts) if d]
+            end = max(ends, default=datetime.date.today())
+            start = months_on(end, -12) + datetime.timedelta(1)
+        r = evaluate(stmts, start, end, category)
+        r["problems"] = [dict(id=x["id"], name=x["name"], why=why) for x, why in problems]
+        r["held"] = [dict(id=x["id"], name=x["name"]) for x in held]
+        if self.e.unread:
+            r["notes"].append("%d Dokumente sind noch nicht eingelesen, Auszüge können fehlen." % len(self.e.unread))
+        return r
+
+    def again(self, question, last):
+        """Nachfrage zur gezeigten Auswertung, ganz ohne Haiku. None, wenn es keine ist."""
+        category = follow_up(question) if last and self.on() else None
+        start, end = (day(str(last.get(k) or "")) for k in ("start", "end")) if category else (None, None)
+        if not (start and end):
+            return None
+        r = self.result(start, end, category)
+        return r if r["sources"] else None
+
+    def start(self, pick, picks):
+        """Startet die Auswertung zu dem, was Haiku aus der Frage herausgelesen hat."""
+        start, end = day(pick["start"]), day(pick["end"])
+        if start and end and start > end:
+            start, end = end, start
+        return self.begin(start, end, None if pick["category"] == "alle" else pick["category"], picks)
+
+    def begin(self, start, end, category, picks):
+        self.count += 1
+        job = dict(id=self.count, total=0, done=0, result=None, error=None)
+        self.jobs = dict(list(self.jobs.items())[-4:] + [(job["id"], job)])
+        job["thread"] = threading.Thread(target=self.work, args=(job, start, end, category, picks), daemon=True)
+        job["thread"].start()
+        return job["id"]
+
+    def work(self, job, start, end, category, picks):
+        try:
+            with self.busy:
+                job["result"] = self.collect(job, start, end, category, picks)
+        except Stop as x:
+            job["error"] = str(x)
+        except Exception as x:
+            job["error"] = "Die Auswertung ist gescheitert: %s" % x
+            self.e.store.log(job["error"], "fehler")
+
+    def collect(self, job, start, end, category, picks):
+        found, held = self.candidates(picks)
+        if start and end:
+            low, high = months_on(start, -1), months_on(end, 3)
+        else:
+            newest = max((w[1] for _, w, _ in found if w), default=None)
+            low, high = months_on(newest, -13) if newest else datetime.date.min, datetime.date.max
+        wanted = lambda a, b: a <= high and b >= low
+        found = [x for x in found if not x[1] or wanted(*x[1])]
+        job["total"], problems, pause = len(found), [], None
+        for rec, _, sure in found:
+            try:
+                if pause:
+                    self.record(rec["id"])
+                    if not self.done(rec["id"]):
+                        raise Skip(pause)
+                else:
+                    self.read(rec, sure, wanted)
+            except HaikuPause as x:
+                pause = str(x)
+                problems.append((rec, pause))
+            except Skip as x:
+                if str(x) == guard.MARK.lower().strip():
+                    held.append((rec, None))
+                elif str(x):
+                    problems.append((rec, str(x)))
+            job["done"] += 1
+        if not self.on():
+            raise Stop(OFF)
+        return self.result(start, end, category, problems, [r for r, w in held if not w or wanted(*w)])
+
+    def done(self, fid):
+        link = self.e.index.links().get(fid)
+        return bool(link and complete(self.valid(self.e.index.statement(link["sum"]), self.key()[1])))

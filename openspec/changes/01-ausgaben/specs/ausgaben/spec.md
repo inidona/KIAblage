@@ -3,8 +3,23 @@ Die App beantwortet Fragen nach den eigenen Ausgaben aus Kontoauszügen: nach Ka
 
 ## ADDED Requirements
 
+### Requirement: Auswertung einschalten
+Die App darf Kontoauszüge nur auswerten, wenn der Benutzer „Ausgaben aus Kontoauszügen auswerten“ unter „Einstellungen“ eingeschaltet hat. Der Schalter gilt je Benutzer, ist anfangs aus und geht nur mit eingeschalteter Suche. Beim Ausschalten muss die App die gespeicherten Buchungen löschen.
+
+#### Scenario: Schalter aus
+- **WHEN** der Schalter aus ist und der Benutzer fragt „Wofür gebe ich mein Geld aus?“
+- **THEN** kommt die Antwort wie bisher, mit einem Hinweis auf den Schalter
+
+#### Scenario: Schalter eingeschaltet
+- **WHEN** der Benutzer den Schalter einschaltet, aber keine Frage stellt
+- **THEN** geht nichts an Haiku
+
+#### Scenario: Ausschalten
+- **WHEN** der Benutzer den Schalter ausschaltet, auch während einer Auswertung
+- **THEN** endet die Auswertung, und danach sind keine Buchungen gespeichert
+
 ### Requirement: Ausgaben nach Kategorien
-Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoauszüge und Kreditkartenabrechnungen (nur PDF) im gefragten Zeitraum genau einer Kategorie aus einer festen Liste zuordnen. Sie muss die Kategorien nach Betrag absteigend zeigen, mit Anteil an den Ausgaben. Beträge, Anteile und Reihenfolge muss die App berechnen, nicht Haiku. Zeitraum und benutzte Auszüge stehen dabei.
+Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoauszüge und Kreditkartenabrechnungen (nur PDF) im gefragten Zeitraum genau einer Kategorie zuordnen: Wohnen, Haus und Garten, Strom Heizung und Wasser, Lebensmittel, Einkauf, Auto, Bahn und Bus, Versicherungen, Gesundheit, Kinder und Schule, Telefon und Internet, Freizeit, Urlaub, Steuern und Gebühren, Kredite, Bargeld, Sonstiges. Nennt die Frage keinen Zeitraum, gelten die letzten 12 Monate, für die es Auszüge gibt. Sie muss die Kategorien nach Betrag absteigend zeigen, mit Anteil an den Ausgaben. Beträge, Anteile und Reihenfolge muss die App berechnen, nicht Haiku. Zeitraum und benutzte Auszüge stehen dabei.
 
 #### Scenario: Frage nach allen Ausgaben
 - **WHEN** der Benutzer fragt „Wofür gebe ich mein Geld aus?“ und Auszüge vorhanden sind
@@ -35,7 +50,7 @@ Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoaus
 - **THEN** steht bei der Auswertung, dass Auszüge fehlen können
 
 ### Requirement: Nachfragen zu einer Kategorie
-Die App muss Fragen nach einer einzelnen Kategorie beantworten und deren Buchungen nach Empfänger zusammengefasst zeigen, den größten Betrag zuerst. Nennt die Frage keinen Zeitraum, gilt der der zuletzt gezeigten Auswertung. Nach einer Auswertung muss die App eine Nachfrage selbst erkennen, wenn sie den Namen einer Kategorie als ganzes Wort enthält. Ist der Zeitraum schon ausgewertet, muss sie ohne Haiku antworten, auch bei erreichtem Monatsbudget. Sonst gilt sie als neue Frage.
+Die App muss Fragen nach einer einzelnen Kategorie beantworten und deren Buchungen nach Empfänger zusammengefasst zeigen, den größten Betrag zuerst. Nennt die Frage keinen Zeitraum, gilt der der zuletzt gezeigten Auswertung. Nach einer Auswertung muss die App eine Nachfrage selbst erkennen, wenn sie den Namen genau einer Kategorie oder einen seiner Teile, z. B. „Strom“, als ganzes Wort enthält und keinen Zeitraum nennt. Ist der Zeitraum schon ausgewertet, muss sie ohne Haiku antworten, auch bei erreichtem Monatsbudget. Sonst gilt sie als neue Frage.
 
 #### Scenario: Was steckt in Sonstiges
 - **WHEN** der Benutzer nach einer Auswertung fragt „Was ist Sonstiges genau?“
@@ -58,7 +73,7 @@ Die App muss einen Kontoauszug vollständig auswerten, bis zu 60 Seiten. Fehlen 
 - **THEN** steht bei der Auswertung, bei welchem Konto der März fehlt
 
 #### Scenario: Seite ohne lesbaren Text
-- **WHEN** sich eine Seite eines Auszugs nicht lesen lässt
+- **WHEN** sich eine Seite eines Auszugs nicht lesen lässt und der Kontostand nicht aufgeht
 - **THEN** nennt die Auswertung den Auszug als unvollständig
 
 ### Requirement: Mit dem Kontostand vergleichen
@@ -66,10 +81,10 @@ Die App muss je Auszug prüfen, ob Anfangssaldo plus alle Buchungen den Endsaldo
 
 #### Scenario: Buchung übersehen
 - **WHEN** Haiku eine Buchung über 50 € nicht liefert
-- **THEN** steht beim Auszug, dass 50 € fehlen
+- **THEN** steht beim Auszug, dass der Kontostand um 50 € nicht aufgeht
 
 ### Requirement: Nichts doppelt zählen
-Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Überschneiden sich Auszüge desselben Kontos, zählt eine Buchung nur einmal. Zwei gleiche Buchungen im selben Auszug sind zwei Ausgaben. Es zählt also, wie oft eine Buchung in einem Auszug höchstens vorkommt. Konten muss die App an der ganzen Kontonummer unterscheiden, speichern darf sie davon nur die letzten vier Stellen und ein Kennzeichen, aus dem sich die Nummer ohne den geheimen Schlüssel des Pakets nicht zurückrechnen lässt.
+Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Überschneiden sich Auszüge desselben Kontos, zählt eine Buchung nur einmal. Zwei gleiche Buchungen im selben Auszug sind zwei Ausgaben. Es zählt also, wie oft eine Buchung in einem Auszug höchstens vorkommt. Konten muss die App an der ganzen Kontonummer unterscheiden, speichern darf sie davon nur die letzten vier Stellen und ein Kennzeichen, aus dem sich die Nummer ohne den geheimen Schlüssel des Pakets nicht zurückrechnen lässt. Für Gegenkonten speichert sie nur das Kennzeichen. Auszüge ohne erkennbare Kontonummer kann sie nicht abgleichen und muss sie nennen.
 
 #### Scenario: Rechnung und Abbuchung
 - **WHEN** es eine Werkstattrechnung und die passende Abbuchung im Auszug gibt
@@ -138,7 +153,7 @@ Die App muss nach jeder bezahlten Antwort speichern und darf einen Auszug erst e
 - **THEN** geht es beim ersten fehlenden Teil weiter
 
 ### Requirement: Schutz der Kontodaten
-Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten und nichts aus ausgenommenen Ordnern. Den ganzen Text darf sie nur von Dokumenten senden, die als Kontoauszug oder Kreditkartenabrechnung feststehen. Von Scans ohne lesbaren Text dürfen nur Seiten hinausgehen, die Haiku schon vom Einsortieren kennt. Genau den Text, den sie sendet, muss sie unmittelbar vorher auf Zugangsdaten prüfen. Bei Seiten, die als Bild hinausgehen, ist das nicht möglich. Vor jedem Senden und Speichern muss sie Freigabe, Suche, Root-Ordner und Ausnahmen neu prüfen. Gespeicherte Buchungen dürfen nicht in der Sicherung stehen. Sie werden gelöscht, wenn kein Dokument mit diesem Inhalt mehr in einem überwachten, nicht ausgenommenen Ordner liegt, ein Administrator die Freigabe unter „Berechtigungen“ entzieht oder der Benutzer die Suche ausschaltet. Buchungen dürfen nicht im Protokoll stehen.
+Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten und nichts aus ausgenommenen Ordnern. Den ganzen Text darf sie nur von Dokumenten senden, die als Kontoauszug oder Kreditkartenabrechnung feststehen. Von Scans ohne lesbaren Text dürfen nur Seiten hinausgehen, die Haiku schon vom Einsortieren kennt. Genau den Text, den sie sendet, muss sie unmittelbar vorher auf Zugangsdaten prüfen. Bei Seiten, die als Bild hinausgehen, ist das nicht möglich. Vor jedem Senden und Speichern muss sie Freigabe, Suche, Root-Ordner und Ausnahmen neu prüfen. Gespeicherte Buchungen dürfen nicht in der Sicherung stehen. Sie werden gelöscht, wenn kein Dokument mit diesem Inhalt mehr in einem überwachten, nicht ausgenommenen Ordner liegt, ein Administrator die Freigabe unter „Berechtigungen“ entzieht, der Benutzer die Auswertung oder die Suche ausschaltet oder der Schlüssel des Pakets verloren geht. Beim Deinstallieren muss die App sie löschen. Buchungen dürfen nicht im Protokoll stehen.
 
 #### Scenario: Ordner nachträglich ausgenommen
 - **WHEN** der Benutzer den Ordner mit den Auszügen ausnimmt und dann fragt
@@ -149,7 +164,7 @@ Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten und ni
 - **THEN** geht er nicht an Haiku, und die Auswertung nennt ihn
 
 #### Scenario: Kontonummern
-- **WHEN** ein Auszug mit lesbarem Text IBANs enthält
+- **WHEN** ein Auszug mit lesbarem Text IBANs oder vollständige Kartennummern enthält
 - **THEN** bekommt Haiku davon nur die letzten vier Stellen
 
 #### Scenario: Langer Scan, den Haiku teilweise kennt

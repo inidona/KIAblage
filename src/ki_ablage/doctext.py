@@ -1,4 +1,5 @@
 """PDF- und Office-Dateien: Text lesen und unsichtbare Textebene in Scans schreiben."""
+import hashlib
 import io
 import re
 import zipfile
@@ -66,6 +67,24 @@ def page_texts(reader, limit=None):
         except Exception:  # pypdf wirft bei kaputten Seiten sehr verschiedene Fehler
             out.append("")
     return out
+
+
+def enough(texts):
+    """Falsch bei Scans, auch wenn ein Stempel oder eine Seitenzahl als Text darin steht."""
+    return len(re.sub(r"\s", "", "".join(texts))) >= 100
+
+
+def digest(texts, content):
+    """Pruefsumme des Textes, damit Umbenennen und neue Metadaten nicht zaehlen. Bei Scans ohne Text die der Datei."""
+    return hashlib.sha256("\f".join(texts).encode("utf-8", "replace") if enough(texts) else content).hexdigest()
+
+
+def has_image(page):
+    try:
+        found = page["/Resources"].get_object().get("/XObject")
+        return any(x.get_object().get("/Subtype") == "/Image" for x in (found.get_object() if found else {}).values())
+    except Exception:  # wie oben: im Zweifel nichts behaupten
+        return False
 
 
 def legible(text):

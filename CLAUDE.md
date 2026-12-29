@@ -27,7 +27,7 @@ pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8
 Ausführlich mit Diagrammen: `openspec/specs`, Einstieg `architektur/spec.md`.
 
 - `src/ki_ablage/engine.py`: Ablauf pro Dokument, Ordnerwahl, Lernen, Rückgängig, Steuerkopien
-- `drive.py`: Drive über die offizielle API (`/api/SynologyDrive/default/v3` bis `v1`, eigener Login), ersatzweise interne Aufrufe; `official()` übersetzt, die Tests laufen mit beiden · `haiku.py`: Anfragen an Haiku · `doctext.py`: PDF, Office, Textebene · `photo.py`: Foto oder Dokument · `search.py`: Suche nach Wörtern und Sinn, eigene Datei `suche.db`
+- `drive.py`: Drive über die offizielle API (`/api/SynologyDrive/default/v3` bis `v1`, eigener Login), ersatzweise interne Aufrufe; `official()` übersetzt, die Tests laufen mit beiden · `haiku.py`: Anfragen an Haiku · `doctext.py`: PDF, Office, Textebene · `photo.py`: Foto oder Dokument · `search.py`: Suche nach Wörtern und Sinn, eigene Datei `suche.db` · `spending.py`: Ausgaben aus Kontoauszügen, Buchungen ebenfalls in `suche.db`
 - `store.py`: Einstellungen und SQLite · `vault.py`: verschlüsselte Zugangsdaten · `watch.py`: inotify · `tree.py`: gemerkte Dateilisten · `hub.py`: ein getrennter Bereich pro Benutzer
 - `web.py`: Befehle der Oberfläche über den Unix-Socket `var/app.sock` · `ui.html`: die Seite
 - `spk/ui/index.cgi`: Brücke zwischen DSM und Socket · `spk/ui/kiablage.js` und `config`: DSM-Fenster
@@ -55,4 +55,5 @@ Ausführlich mit Diagrammen: `openspec/specs`, Einstieg `architektur/spec.md`.
 - Zurück in den Root-Ordner heißt neu einsortieren, außer nach „Rückgängig“. In einen anderen Ordner heißt lernen.
 - Zugriff: Benutzer in der App anhaken, wahlweise eine vorhandene DSM-Gruppe. Nicht über die Anwendungsberechtigungen: Deren Regeln dürfen nur Administratoren lesen.
 - Suche rechnet nur lokal, ohne Haiku und ohne zweiten Anbieter. Nur „Frage beantworten“ schickt die Dokumentliste und den Text der passenden an Haiku. Summen rechnet die App, nicht Haiku. Ausgenommene Ordner und Inhalte mit Passwörtern kommen nicht in den Index. Modell neu erzeugen: `tools/suchmodell.py`.
+- Ausgaben aus Kontoauszügen: eigener Schalter, anfangs aus. Haiku ordnet zu, die App rechnet in Cent. Jeder Auszug wird nur einmal bezahlt, gespeichert je Prüfsumme des Inhalts. Wer die Regeln oder die Aufteilung in `spending.py` ändert, erhöht dort `RULES`, dann kostet jeder Auszug neu. Kontonummern nie voll speichern, nur vier Stellen und ein Kennzeichen mit `secret.key`.
 - Für später: Ordner aus Synology Photos.

@@ -31,7 +31,11 @@ class HaikuPause(Exception):
 
 
 class HaikuBad(Exception):
-    """Liegt am Dokument. Es kommt in die Inbox."""
+    """Liegt am Dokument. Es kommt in die Inbox. paid: Die unbrauchbare Antwort hat schon Geld gekostet."""
+
+    def __init__(self, message, paid=False):
+        super().__init__(message)
+        self.paid = paid
 
 
 def _obj(props):
@@ -111,8 +115,32 @@ TAX_RULES = (
     "Dass ein Thema nach Steuer klingt oder eine Behoerde, Kasse oder ein Arbeitgeber vorkommt, reicht nicht.")
 OCR = _obj({"pages": {"type": "array", "items": _obj({"page": {"type": "integer"}, "text": S})}})
 
+EXPENSES = ["Wohnen", "Haus und Garten", "Strom, Heizung und Wasser", "Lebensmittel", "Einkauf", "Auto", "Bahn und Bus", "Versicherungen",
+            "Gesundheit", "Kinder und Schule", "Telefon und Internet", "Freizeit", "Urlaub", "Steuern und Gebühren", "Kredite", "Bargeld", "Sonstiges"]
 PICK = _obj({"picks": {"type": "array", "items": {"type": "integer"},
-                       "description": "Nummern der Dokumente, die zur Antwort beitragen koennen, das wichtigste zuerst"}})
+                       "description": "Nummern der Dokumente, die zur Antwort beitragen koennen, das wichtigste zuerst"},
+             "spending": {"type": "boolean", "description": "true nur, wenn der Nutzer wissen will, wofuer er Geld ausgibt"},
+             "start": dict(S, description="Nur bei spending: erster Tag des gefragten Zeitraums als JJJJ-MM-TT. Leer, wenn die Frage keinen nennt"),
+             "end": dict(S, description="Nur bei spending: letzter Tag des gefragten Zeitraums als JJJJ-MM-TT. Leer, wenn die Frage keinen nennt"),
+             "category": {"type": "string", "enum": ["alle"] + EXPENSES + ["Sparen"], "description": "Nur bei spending: die eine Kategorie, nach der gefragt ist, sonst alle"}})
+IS_STATEMENT = _obj({"is_statement": {"type": "boolean", "description": "true nur bei Kontoauszuegen, Umsatzlisten und Kreditkartenabrechnungen mit einzelnen "
+                     "Buchungen. false bei Vertraegen, Rechnungen, Werbung, Depotauszuegen und Bescheinigungen"}})
+STATEMENT = _obj({
+    "kind": {"type": "string", "enum": ["Girokonto", "Kreditkarte", "Sparkonto", "anderes"], "description": "Sparkonto auch bei Tagesgeld. anderes, wenn "
+             "es kein Kontoauszug und keine Kreditkartenabrechnung ist"},
+    "bank": dict(S, description="Kurzer Name der Bank"),
+    "account": {"type": "integer", "description": "Nummer n aus der Klammer [Konto n, endet auf ...] des Kontos, zu dem der Auszug gehoert, sonst 0"},
+    "account_text": dict(S, description="Nur wenn account 0 ist: Konto- oder Kartennummer dieses Kontos, wie sie dasteht. Sonst leer"),
+    "start": dict(S, description="Erster Tag des Auszugs als JJJJ-MM-TT, sonst leer"), "end": dict(S, description="Letzter Tag des Auszugs als JJJJ-MM-TT, sonst leer"),
+    "opening": dict(S, description="Alter Kontostand vor der ersten Buchung, z. B. -1234.56. Schulden und Soll negativ. Leer, wenn er hier nicht steht"),
+    "closing": dict(S, description="Neuer Kontostand nach der letzten Buchung, ebenso. Leer, wenn er hier nicht steht"),
+    "bookings": {"type": "array", "items": _obj({
+        "date": dict(S, description="Buchungsdatum als JJJJ-MM-TT"),
+        "payee": dict(S, description="Kurzer Name des Empfaengers oder Absenders ohne Filialnummer und Ort, z. B. Rewe. Bei Zahlungsdiensten wie PayPal der Haendler, soweit genannt"),
+        "purpose": dict(S, description="Wofuer, 1-5 Woerter, sonst leer"),
+        "euro": {"type": "number", "description": "Betrag in der Waehrung des Kontos, Abgaenge negativ, Eingaenge positiv"},
+        "category": {"type": "string", "enum": EXPENSES + ["Sparen", "Umbuchung", "Kreditkarte", "Eingang"]},
+        "account": {"type": "integer", "description": "Nummer n aus [Konto n, ...] des Gegenkontos dieser Buchung, sonst 0"}})}})
 ANSWER = _obj({
     "found": {"type": "boolean", "description": "true, wenn die Textstellen die Frage beantworten, auch nur teilweise"},
     "answer": dict(S, description="Antwort in ein bis drei kurzen Saetzen, reiner Text. Ohne Antwort: was fehlt"),
@@ -170,14 +198,14 @@ class Haiku:
         self.on_usage((tin * (0.5 if long else 0.1) + (u.get("output_tokens") or 0) * (2.5 if long else 0.5)) / 1e6)
         stop = res.get("stop_reason")
         if stop == "refusal":
-            raise HaikuBad("Haiku hat die Bearbeitung abgelehnt.")
+            raise HaikuBad("Haiku hat die Bearbeitung abgelehnt.", True)
         if stop != "end_turn":
-            raise HaikuBad("Die Antwort von Haiku war unvollständig (%s)." % stop)
+            raise HaikuBad("Die Antwort von Haiku war unvollständig (%s)." % stop, True)
         text = [b["text"] for b in res.get("content", []) if b.get("type") == "text"]
         try:
             return json.loads(text[-1])
         except (IndexError, ValueError):
-            raise HaikuBad("Die Antwort von Haiku war nicht lesbar.")
+            raise HaikuBad("Die Antwort von Haiku war nicht lesbar.", True)
 
     @staticmethod
     def block(ext, data=None, text=None):
@@ -247,9 +275,36 @@ class Haiku:
             "Gesundheitskosten stehen in Rechnungen von Aerzten, Zahnaerzten, Kliniken, Laboren, Apotheken und Optikern, "
             "Autokosten in Rechnungen von Werkstatt, Versicherung und Steuer. Fragt der Nutzer nach einer Summe oder einem "
             "Zeitraum, nimm alle passenden Belege dieses Zeitraums. Das Jahr steht oft im Ordner oder im Namen. Im Zweifel nimm ein Dokument "
-            "dazu, aber keine, die offensichtlich nichts damit zu tun haben. Hoechstens %d. Passt keines, gib eine leere Liste."
+            "dazu, aber keine, die offensichtlich nichts damit zu tun haben. Hoechstens %d. Passt keines, gib eine leere Liste.\n"
+            "spending ist true bei Fragen nach dem eigenen Ausgeben ueberhaupt: 'Wofuer gebe ich mein Geld aus', 'meine Ausgaben im November', 'Wofuer gebe "
+            "ich beim Auto Geld aus'. Es ist false bei Fragen nach den Kosten einer Sache oder eines Themas: 'Was hat die Haustuer gekostet', 'Wie hoch waren "
+            "meine Gesundheitskosten 2024'. Bei true nimm Kontoauszuege und Kreditkartenabrechnungen."
             % (datetime.date.today().isoformat(), question, limit))}], PICK, "medium", 6000)
-        return [n - 1 for n in dict.fromkeys(r["picks"]) if 1 <= n <= len(lines)][:limit]
+        return dict(r, picks=[n - 1 for n in dict.fromkeys(r["picks"]) if 1 <= n <= len(lines)][:limit])
+
+    def is_statement(self, block):
+        return self._ask([block, {"type": "text", "text": "Das ist die erste Seite eines Dokuments. Ist es ein Kontoauszug, eine Umsatzliste oder eine "
+                                                          "Kreditkartenabrechnung?"}], IS_STATEMENT, "low", 2000)
+
+    def statement(self, block, part, of, known):
+        """Alle Buchungen eines Teils eines Kontoauszugs. known: was aus frueheren Teilen schon feststeht."""
+        before = "" if part == 1 else (
+            " Schon bekannt aus den Teilen davor: %s, Zeitraum %s bis %s. Beginnt der Teil mitten in einer Buchung, deren Datum und Betrag fehlen, lass "
+            "diesen Rest weg." % (known["kind"], known["start"] or "?", known["end"] or "?"))
+        return self._ask([block, {"type": "text", "text": (
+            "Das ist Teil %d von %d eines Kontoauszugs.%s Heute ist der %s.\n\n"
+            "Trage jede einzelne Buchung ein, in der Reihenfolge des Auszugs, auch wenn zwei gleich sind. Lass keine aus und erfinde keine. Salden, "
+            "Zwischensummen, Uebertraege und reine Hinweise sind keine Buchungen. Fehlt beim Datum das Jahr, nimm das aus dem Zeitraum des Auszugs.\n"
+            "Kategorien: Wohnen = Miete, Hausgeld, Nebenkosten. Haus und Garten = Handwerker, Baumarkt, Moebel, Garten. Strom, Heizung und Wasser = "
+            "Energie und Versorger. Lebensmittel = Supermarkt, Baecker, Drogerie. Einkauf = Kleidung, Elektronik, Versandhandel. Auto = Tanken, Werkstatt, "
+            "Parken, Leasing, Kfz-Steuer. Bahn und Bus = auch Taxi und Fahrrad. Versicherungen = alle, auch Kfz. Gesundheit = Aerzte, Apotheke, "
+            "Verrechnungsstellen. Kinder und Schule = Kita, Schule, Taschengeld. Telefon und Internet = auch Rundfunkbeitrag. Freizeit = Restaurant, "
+            "Sport, Streaming, Vereine, Spenden. Urlaub = Reisen, Hotels, Fluege. Steuern und Gebühren = Finanzamt, Stadt, Bankgebuehren, Zinsen fuer den "
+            "Dispo. Kredite = Raten. Bargeld = Geldautomat. Sonstiges nur, wenn nichts passt oder der Zweck unklar ist.\n"
+            "Sparen = Tagesgeld, Sparplan, Depot, Bausparen, auch Rueckfluesse daraus. Umbuchung = auf oder von einem anderen Girokonto derselben Person, auf "
+            "einer Kreditkartenabrechnung auch der Ausgleich vom Girokonto. Kreditkarte = Sammelabbuchung einer Kreditkarte vom Girokonto. Eingang = Gehalt, "
+            "Rente, Kindergeld und andere Einnahmen. Erstattung eines Haendlers oder einer Versicherung: positiver Betrag in der Kategorie, zu der sie gehoert."
+            % (part, of, before, datetime.date.today().isoformat()))}], STATEMENT, "medium", 48000)
 
     def answer(self, question, docs):
         """docs: (Name, Ordner, Text, PDF oder None). Gibt Antwort, Quellen und Einzelbetraege zurueck, Dokumente als Positionen."""
