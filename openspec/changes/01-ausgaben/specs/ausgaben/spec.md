@@ -22,6 +22,10 @@ Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoaus
 - **WHEN** der Benutzer fragt „Was hat die Haustür gekostet?“
 - **THEN** wird kein Kontoauszug ausgewertet, und die Antwort kommt wie bisher aus den Dokumenten
 
+#### Scenario: Kosten zu einem Thema
+- **WHEN** der Benutzer fragt „Wie hoch waren meine Gesundheitskosten 2024?“, auch direkt nach einer Auswertung
+- **THEN** kommt die Antwort wie bisher aus den einzelnen Belegen, nicht aus Kontoauszügen, denn nur Fragen nach dem Ausgeben („Wofür gebe ich Geld aus“, „meine Ausgaben“) führen zur Auswertung
+
 #### Scenario: Keine Auszüge
 - **WHEN** es für den Zeitraum keinen lesbaren Kontoauszug gibt
 - **THEN** sagt die App das und nennt keine Ausgaben
@@ -31,7 +35,7 @@ Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoaus
 - **THEN** steht bei der Auswertung, dass Auszüge fehlen können
 
 ### Requirement: Nachfragen zu einer Kategorie
-Die App muss Fragen nach einer einzelnen Kategorie beantworten und deren Buchungen nach Empfänger zusammengefasst zeigen, den größten Betrag zuerst. Nennt die Frage keinen Zeitraum, gilt der der zuletzt gezeigten Auswertung. Nach einer Auswertung muss die App eine Nachfrage mit dem Namen einer Kategorie selbst erkennen und ohne Haiku beantworten, auch bei erreichtem Monatsbudget.
+Die App muss Fragen nach einer einzelnen Kategorie beantworten und deren Buchungen nach Empfänger zusammengefasst zeigen, den größten Betrag zuerst. Nennt die Frage keinen Zeitraum, gilt der der zuletzt gezeigten Auswertung. Nach einer Auswertung muss die App eine Nachfrage selbst erkennen, wenn sie den Namen einer Kategorie als ganzes Wort enthält. Ist der Zeitraum schon ausgewertet, muss sie ohne Haiku antworten, auch bei erreichtem Monatsbudget. Sonst gilt sie als neue Frage.
 
 #### Scenario: Was steckt in Sonstiges
 - **WHEN** der Benutzer nach einer Auswertung fragt „Was ist Sonstiges genau?“
@@ -65,7 +69,7 @@ Die App muss je Auszug prüfen, ob Anfangssaldo plus alle Buchungen den Endsaldo
 - **THEN** steht beim Auszug, dass 50 € fehlen
 
 ### Requirement: Nichts doppelt zählen
-Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Überschneiden sich Auszüge desselben Kontos, zählt eine Buchung nur einmal. Zwei gleiche Buchungen im selben Auszug sind zwei Ausgaben.
+Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Überschneiden sich Auszüge desselben Kontos, zählt eine Buchung nur einmal. Zwei gleiche Buchungen im selben Auszug sind zwei Ausgaben. Es zählt also, wie oft eine Buchung in einem Auszug höchstens vorkommt. Konten muss die App an der ganzen Kontonummer unterscheiden, speichern darf sie davon nur eine Prüfsumme und die letzten vier Stellen.
 
 #### Scenario: Rechnung und Abbuchung
 - **WHEN** es eine Werkstattrechnung und die passende Abbuchung im Auszug gibt
@@ -74,6 +78,14 @@ Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Übe
 #### Scenario: Zwei Auszüge überschneiden sich
 - **WHEN** ein Monatsauszug und ein Quartalsauszug desselben Kontos dieselbe Buchung enthalten
 - **THEN** zählt sie einmal
+
+#### Scenario: Zwei gleiche Buchungen in zwei Auszügen
+- **WHEN** Monats- und Quartalsauszug desselben Kontos beide zweimal dieselbe Buchung enthalten
+- **THEN** zählt sie zweimal
+
+#### Scenario: Zwei Konten mit gleichen Endziffern
+- **WHEN** zwei Konten dieselben letzten vier Stellen haben und eine gleiche Buchung enthalten
+- **THEN** zählen beide Buchungen
 
 #### Scenario: Kreditkarte
 - **WHEN** die Abrechnung der Kreditkarte und deren Abbuchung vom Girokonto vorliegen
@@ -99,15 +111,19 @@ Die App darf Umbuchungen auf eigene Konten und Eingänge nicht als Ausgabe zähl
 - **THEN** stehen beim Einkauf 70 €
 
 ### Requirement: Jeden Auszug nur einmal bezahlen
-Die App muss nach jeder bezahlten Antwort speichern und darf einen Auszug erst erneut an Haiku schicken, wenn sich sein Inhalt oder die Regeln zum Auslesen der Buchungen geändert haben. Das gilt auch für gescheiterte Auszüge. Vor jedem Aufruf muss sie das Monatsbudget prüfen. Solange sie auswertet, zeigt die Seite, wie viele Auszüge fertig sind.
+Die App muss nach jeder bezahlten Antwort speichern und darf einen Auszug erst erneut an Haiku schicken, wenn sich sein Inhalt oder die Regeln zum Auslesen der Buchungen geändert haben. Das gilt auch, wenn die bezahlte Antwort unbrauchbar war. Fehler, die nichts gekostet haben, versucht sie bei der nächsten Frage erneut. Vor jedem Aufruf muss sie das Monatsbudget prüfen. Solange sie auswertet, zeigt die Seite, wie viele Auszüge fertig sind.
 
 #### Scenario: Zweite Frage
 - **WHEN** der Benutzer nach denselben Monaten noch einmal fragt
 - **THEN** geht kein Auszug erneut an Haiku
 
 #### Scenario: Auszug umbenannt oder verschoben
-- **WHEN** ein ausgewerteter Auszug einen neuen Namen oder Ordner bekommt
+- **WHEN** ein ausgewerteter Auszug einen neuen Namen oder Ordner bekommt, auch wenn Drive ihm dabei eine neue ID gibt
 - **THEN** geht er nicht erneut an Haiku
+
+#### Scenario: Drive oder Haiku kurz weg
+- **WHEN** ein Auszug wegen einer Störung nicht ausgewertet werden konnte
+- **THEN** nennt ihn die Auswertung, und bei der nächsten Frage versucht die App ihn erneut
 
 #### Scenario: Zwei Fragen gleichzeitig
 - **WHEN** während einer Auswertung eine zweite Frage dieselben Auszüge braucht
@@ -122,7 +138,7 @@ Die App muss nach jeder bezahlten Antwort speichern und darf einen Auszug erst e
 - **THEN** geht es beim ersten fehlenden Teil weiter
 
 ### Requirement: Schutz der Kontodaten
-Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten und nichts aus ausgenommenen Ordnern. Genau den Text, den sie sendet, muss sie unmittelbar vorher auf Zugangsdaten prüfen. Vor jedem Senden und Speichern muss sie Freigabe, Suche, Root-Ordner und Ausnahmen neu prüfen. Gespeicherte Buchungen dürfen nicht in der Sicherung stehen. Sie werden gelöscht, wenn das Dokument oder sein Root-Ordner wegfällt, sein Ordner ausgenommen wird, ein Administrator die Freigabe unter „Berechtigungen“ entzieht oder der Benutzer die Suche ausschaltet. Buchungen dürfen nicht im Protokoll stehen.
+Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten und nichts aus ausgenommenen Ordnern. Den ganzen Text darf sie nur von Dokumenten senden, die als Kontoauszug oder Kreditkartenabrechnung feststehen. Von Scans ohne lesbaren Text dürfen nur Seiten hinausgehen, die Haiku schon vom Einsortieren kennt. Genau den Text, den sie sendet, muss sie unmittelbar vorher auf Zugangsdaten prüfen. Vor jedem Senden und Speichern muss sie Freigabe, Suche, Root-Ordner und Ausnahmen neu prüfen. Gespeicherte Buchungen dürfen nicht in der Sicherung stehen. Sie werden gelöscht, wenn kein Dokument mit diesem Inhalt mehr in einem überwachten, nicht ausgenommenen Ordner liegt, ein Administrator die Freigabe unter „Berechtigungen“ entzieht oder der Benutzer die Suche ausschaltet. Buchungen dürfen nicht im Protokoll stehen.
 
 #### Scenario: Ordner nachträglich ausgenommen
 - **WHEN** der Benutzer den Ordner mit den Auszügen ausnimmt und dann fragt
@@ -131,6 +147,18 @@ Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten und ni
 #### Scenario: Scan, den Haiku noch nicht kennt
 - **WHEN** ein Auszug keinen lesbaren Text hat und Haiku ihn noch nie gelesen hat
 - **THEN** geht er nicht an Haiku, und die Auswertung nennt ihn
+
+#### Scenario: Kontonummern
+- **WHEN** ein Auszug mit lesbarem Text IBANs enthält
+- **THEN** bekommt Haiku davon nur die letzten vier Stellen
+
+#### Scenario: Langer Scan, den Haiku teilweise kennt
+- **WHEN** Haiku von einem Scan mit 20 Seiten beim Einsortieren 15 gelesen hat
+- **THEN** gehen höchstens diese 15 hinaus, und die Auswertung nennt den Auszug als unvollständig
+
+#### Scenario: Kein Auszug, nur ähnlicher Name
+- **WHEN** ein älteres Dokument „Kreditkarte“ im Namen trägt, aber ein Vertrag ist
+- **THEN** geht höchstens seine erste Seite an Haiku, und es zählt nicht zu den Ausgaben
 
 #### Scenario: Auszug mit erkannten Zugangsdaten
 - **WHEN** die App in einem Auszug Zugangsdaten vermutet und der Benutzer ihn nicht freigegeben hat
