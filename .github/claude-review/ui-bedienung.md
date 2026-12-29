@@ -1,6 +1,6 @@
 # Review-Schwerpunkt: Oberfläche und Bedienung
 
-Du prüfst `src/ki_ablage/ui.html` und das DSM-Fenster (`spk/ui`). Die Benutzer haben eine NAS zu Hause, sind aber keine Entwickler. Die App soll sich selbst erklären und so aussehen, als gehöre sie zu DSM. Prüfe auch die Texte, die aus `engine.py` und `web.py` in der Oberfläche landen (Status, Hinweise, Protokoll, Fehler).
+Du prüfst `src/ki_ablage/ui.html` und das DSM-Fenster (`spk/ui`). Die Benutzer haben eine NAS zu Hause, sind aber keine Entwickler. Die App soll sich selbst erklären und so aussehen, als gehöre sie zu DSM. Prüfe auch die Texte, die aus `engine.py`, `web.py`, `drive.py` und `haiku.py` in der Oberfläche landen (Status, Hinweise, Protokoll, Fehler).
 
 ## Vorgehen
 Spiele jeden betroffenen Ablauf im Code Schritt für Schritt durch: Was sieht der Benutzer, was klickt er, was passiert danach, wie kommt er zurück? Tabelle in der Zusammenfassung: `Ablauf | breit | schmal | laden, leer, Fehler, lange Texte | Tastatur | Befund`.

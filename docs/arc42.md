@@ -254,6 +254,26 @@ flowchart LR
 - **Suche:** `search.onnx` macht aus jedem Textabschnitt (900 Zeichen, höchstens 40 je Dokument) 384 Zahlen. Es ist multilingual-e5-small (MIT), von 118 auf 41 MB gekürzt: Behalten sind nur Wortstücke in lateinischer Schrift und solche aus einem deutschen Korpus (`tools/suchmodell.py`). Text und Zahlen liegen je Benutzer in `suche.db`, nicht in der Sicherung, weil sich alles neu einlesen lässt. Gesucht wird nach Wörtern (auch als Wortteil) und nach Sinn, beide Ranglisten werden zusammengeführt. Ein Dokument ohne gemeinsames Wort zählt nur ab einer Ähnlichkeit von 0,83. Gemessen bleiben damit 92 % der richtigen Treffer, und 76 % der Fragen ohne passenden Text bleiben ohne Ergebnis. Eingelesen wird nach jeder Prüfung, ein Dokument nach dem anderen mit ebenso langen Pausen. Neu gelesen wird, was Namen oder Änderungszeit wechselt. Ob ein Treffer sichtbar ist, entscheidet bei jeder Suche der aktuelle Stand der Datei, darum wirkt eine neue Ausnahme sofort. Haiku ist daran nicht beteiligt.
 - **Fragen beantworten:** Nur auf Knopfdruck, in zwei Schritten. Zuerst bekommt Haiku die Frage und die Liste der sichtbaren Dokumente (Ordner, Name, bei Treffern die Textstelle, höchstens 1.500) und wählt bis zu 30 aus. Nur so finden sich alle Belege zu „Gesundheitskosten 2024“, denn das Wort steht in keiner Rechnung. Dann liest es deren Text, von langen Dokumenten nur Anfang, Fundstelle und Ende, und bei bis zu fünf Scans ohne Text die PDF, sofern Haiku sie schon vom Einsortieren kennt. Beträge kommen einzeln zurück, die Summe rechnet die App.
 
+### Vorhaben mit OpenSpec
+
+Größere Vorhaben werden erst beschrieben und freigegeben, dann gebaut. Dafür dient [OpenSpec](https://github.com/Fission-AI/OpenSpec), eingestellt in `openspec/config.yaml`. Der Befehl läuft ohne Installation: `npx @fission-ai/openspec@2 …`
+
+| Mit Vorhaben | Ohne |
+|---|---|
+| neue Funktion | Fehlerbehebung |
+| neue Tabelle oder Schnittstelle | Texte, Aussehen, kleine Anpassung |
+| alles, was Datenschutz oder Kosten berührt | Umbau ohne anderes Verhalten |
+
+Alles geschieht auf einem Branch und in einem Pull Request:
+
+1. **Vorschlagen:** `openspec/changes/<nr>-<name>` mit `proposal.md` (warum und was), `specs/` (Verhalten mit prüfbaren Beispielen), `tasks.md` (Schritte) und bei Bedarf `design.md` (Entscheidungen). Offene Entscheidungen stehen als Fragen im Vorschlag. Prüfen mit `openspec validate <nr>-<name>`.
+2. **Freigeben:** Der Benutzer liest und korrigiert. Vorher entsteht kein Code.
+3. **Umsetzen:** Die Beispiele werden Tests. Weicht die Umsetzung ab, zuerst das Vorhaben anpassen.
+4. **Nachdokumentieren:** dieses Dokument und bei geänderter Bedienung `README.md`.
+5. **Archivieren:** vor dem Merge `openspec archive <nr>-<name> --skip-specs --yes`.
+
+Die Nummer ist zweistellig, beginnt bei `01` und ist immer um eins höher als die höchste je vergebene, das Archiv eingeschlossen. Umgesetzt wird in dieser Reihenfolge: Specs dürfen vorher entstehen, Code erst, wenn das vorige Vorhaben gemergt ist. Eine andere Reihenfolge legt der Benutzer fest. `openspec/specs` bleibt leer: Wie die App heute arbeitet, steht nur hier.
+
 ## 9. Entscheidungen
 
 | Entscheidung | Grund |

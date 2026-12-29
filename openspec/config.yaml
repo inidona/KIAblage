@@ -1,0 +1,32 @@
+schema: spec-driven
+
+# Ablauf: docs/arc42.md, "Vorhaben mit OpenSpec"
+
+context: |
+  Alle Texte auf Deutsch, kurz und einfach. Englisch bleiben nur die Überschriften und Schlüsselwörter, die OpenSpec
+  erwartet ("## ADDED Requirements", "### Requirement:", "#### Scenario:", WHEN/THEN).
+  Anforderungen mit "muss" schreiben; die Warnung "should contain SHALL or MUST" gilt englischen Specs.
+  Verbindliche Regeln stehen in CLAUDE.md, das heutige System in docs/arc42.md, die Bedienung in README.md. Vor dem
+  Schreiben lesen und darauf verweisen, statt abzuschreiben.
+  openspec/specs bleibt leer und sagt nichts über den Bestand aus: Die Specs eines Vorhabens beschreiben nur seine Änderung.
+  Das Repo ist öffentlich: keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten, auch nicht als Beispiel.
+
+rules:
+  proposal:
+    - Höchstens eine Seite - Anlass, Ergebnis für den Benutzer, was ausdrücklich nicht dazugehört
+    - Sagen, was zusätzlich an Haiku geht oder gespeichert wird und was es kostet, oder "unverändert"
+    - Die betroffenen Abschnitte in docs/arc42.md und README.md nennen
+    - Entscheidungen, die der Benutzer treffen muss, als offene Fragen aufführen, nicht selbst festlegen
+  specs:
+    - Beobachtbares Verhalten beschreiben, keine Klassen, Tabellen oder Methoden
+    - Immer "## ADDED Requirements" verwenden, auch bei geändertem Verhalten; was bisher galt, im Text nennen
+    - Jede Anforderung hat mindestens ein Beispiel (Scenario), das sich als Test schreiben lässt
+    - Wo es zutrifft, auch Beispiele für Abbruch und Neustart, Rückgängig, ausgenommene Ordner, zweiten Benutzer und leeres Budget
+  design:
+    - Nur schreiben, was nicht aus CLAUDE.md oder arc42 folgt - Entscheidung, Grund, verworfene Wege
+    - Auswirkungen auf vorhandene Einstellungen und Datenbanken nach einem Update, Last auf der NAS und Datenschutz nennen
+  tasks:
+    - Kleine Schritte, jeder mit seinem Test in tests/test_app.py
+    - Sagen, was nur auf einer echten NAS prüfbar ist; dafür eine Testversion im Chat einplanen
+    - Letzte Aufgabe - docs/arc42.md und bei geänderter Bedienung README.md anpassen
+    - Das Archivieren ist keine Aufgabe, es folgt nach der letzten

@@ -12,14 +12,14 @@ Lies `CLAUDE.md`, `spk/ui/index.cgi`, `src/ki_ablage/web.py`, `hub.py` und `vaul
 ## Prüfe
 - **Anmeldung:** Den Benutzer bestimmt nur `authenticate.cgi`, nie ein Wert aus dem Browser. Freigabe (`hub.py`) und Administratorrechte werden bei jedem Befehl geprüft, nicht nur in der Oberfläche versteckt.
 - **Trennung der Benutzer:** Niemand sieht oder ändert Einstellungen, Protokoll, Dokumente, Suchindex oder Kosten eines anderen. IDs aus der Anfrage gehören nachweislich zum eigenen Bereich. Ein Entzug der Freigabe wirkt sofort, auch im Hintergrund.
-- **Fremde Seiten:** Ändernde Befehle brauchen SynoToken und den eigenen Kopf `X-KI-Ablage`. Die Content-Security-Policy in `index.cgi` wird nicht gelockert.
+- **Fremde Seiten:** Jeder Befehl braucht den eigenen Kopf `X-KI-Ablage`, das SynoToken prüft `authenticate.cgi`. Die Content-Security-Policy in `index.cgi` wird nicht gelockert.
 - **XSS:** Dateinamen, Labels, Texte aus Dokumenten und Antworten von Haiku kommen in `ui.html` nur als Text in die Seite, nie über `innerHTML`.
 - **Pfade und Befehle:** Kein `..`, kein absoluter Pfad und kein Trennzeichen aus Namen oder aus Haikus Ordnervorschlag. Keine Shell mit fremden Werten. SQL nur mit Platzhaltern.
 - **Anweisungen in Dokumenten:** Ein Dokument kann Text enthalten, der Haiku steuern will. Haikus Antwort darf nur innerhalb des Root-Ordners wirken, nie ausgenommene Ordner erreichen und nie etwas löschen.
 - **Fremde Dateien:** Präparierte PDFs, Bilder und Office-Dateien (riesige Maße, Zip-Bomben, XML-Entities) legen den Dienst nicht lahm.
 - **Zugangsdaten:** DSM-Passwort, API-Key und Gerätekennung liegen nur verschlüsselt auf der Platte, erscheinen nie in Protokoll, Fehlermeldung oder Antwort. Dateirechte bleiben eng, der Socket gehört dem Paketbenutzer.
 - **Paketrechte:** `spk/conf` und die Skripte verlangen nicht mehr Rechte als nötig.
-- **Workflows:** Dieses Repo ist öffentlich und nutzt einen eigenen Runner. Code aus Forks darf dort nie laufen, kein `pull_request_target`, minimale `permissions`, keine `${{ github.event.* }}` direkt in `run:`, fremde Actions per Commit gepinnt.
+- **Workflows:** Dieses Repo ist öffentlich und nutzt einen eigenen Runner. Code aus Forks darf dort nie laufen, das Claude-Review läuft deshalb auf Maschinen von GitHub, kein `pull_request_target`, minimale `permissions`, keine `${{ github.event.* }}` direkt in `run:`, fremde Actions per Commit gepinnt.
 - **Abhängigkeiten:** Neue oder geänderte Einträge in `requirements.txt` haben Prüfsummen und eine bekannte Herkunft.
 - **Tests:** Jede neue Prüfung hat einen Test mit einem Benutzer, der nicht darf.
 

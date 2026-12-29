@@ -15,6 +15,9 @@ set -euo pipefail
 # sort und comm brauchen dieselbe Reihenfolge, unabhängig von der Sprache des Runners.
 export LC_ALL=C
 
+# Umlaute in Dateinamen unverändert ausgeben
+git() { command git -c core.quotePath=false "$@"; }
+
 base=$1
 head=$2
 reviewed=${3:-}
@@ -25,7 +28,7 @@ specs_for() {
     implementierung) echo ':(glob)** :(exclude,glob)**/*.md :(exclude,glob)docs/** :(exclude)LICENSE' ;;
     sicherheit) echo ':(glob)src/** :(glob)spk/** :(glob)tools/** :(glob).github/workflows/** :(glob).github/scripts/** build.sh requirements.txt' ;;
     datenschutz) echo ':(glob)src/** :(glob)spk/** :(glob)tests/** :(glob)docs/** README.md' ;;
-    ui-bedienung) echo ':(glob)src/ki_ablage/ui.html :(glob)src/ki_ablage/web.py :(glob)src/ki_ablage/engine.py :(glob)spk/ui/**' ;;
+    ui-bedienung) echo ':(glob)src/ki_ablage/ui.html :(glob)src/ki_ablage/web.py :(glob)src/ki_ablage/engine.py :(glob)src/ki_ablage/drive.py :(glob)src/ki_ablage/haiku.py :(glob)spk/ui/**' ;;
     dokumentation) echo ':(glob)**' ;;
   esac
 }
@@ -33,9 +36,9 @@ order=(implementierung sicherheit datenschutz ui-bedienung dokumentation)
 
 merge_base=$(git merge-base "$base" "$head")
 
-# Geänderte Zeilen einer Datei zwischen zwei Ständen (ohne Zeilennummern und Kontext)
+# Änderung einer Datei zwischen zwei Ständen, ohne Zeilennummern und Kontext. --binary: auch ausgetauschte Bilder zählen.
 pr_lines() {
-  git diff -U0 "$1" "$2" -- "$3" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' || true
+  git diff -U0 --binary --no-renames "$1" "$2" -- "$3" | grep -avE '^(diff --git |index [0-9a-f]+\.\.|@@ )' || true
 }
 
 # Folgelauf nur, wenn der geprüfte Stand noch in der Geschichte des PRs liegt (nach einem Force-Push: alles neu)
@@ -47,7 +50,7 @@ if [[ -n "$reviewed" ]] && git cat-file -e "$reviewed^{commit}" 2>/dev/null \
   # Eine Datei gilt als geändert, wenn sich ihr PR-Diff (die geänderten Zeilen gegenüber main) geändert hat - nicht
   # schon, weil ein Merge von main sie mitgebracht hat
   reviewed_base=$(git merge-base "$base" "$reviewed")
-  changed=$(git diff --name-only "$reviewed" "$head" | sort | while read -r file; do
+  changed=$(git diff --name-only --no-renames "$reviewed" "$head" | sort | while read -r file; do
     if [[ "$(pr_lines "$reviewed_base" "$reviewed" "$file")" != "$(pr_lines "$merge_base" "$head" "$file")" ]]; then
       echo "$file"
     fi
@@ -60,7 +63,7 @@ fi
 selected=()
 for area in "${order[@]}"; do
   read -r -a specs <<< "$(specs_for "$area")"
-  files=$(git diff --name-only "$merge_base" "$head" -- "${specs[@]}" | sort)
+  files=$(git diff --name-only --no-renames "$merge_base" "$head" -- "${specs[@]}" | sort)
   if $incremental; then
     files=$(comm -12 <(echo "$files") <(echo "$changed"))
   fi
