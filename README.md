@@ -216,7 +216,7 @@ Dafür bekommt Haiku zuerst die Liste deiner Dokumente mit Ordner und Name, bei 
 > [!CAUTION]
 > Dokumente gehen zum Auslesen an die Schnittstelle von Anthropic, also in die Cloud. Wirklich Geheimes gehört in einen **ausgenommenen Ordner**.
 
-- **Passwortschutz:** Vor dem Senden sucht die App auf der NAS nach Passwörtern, PINs, API-Keys, Wiederherstellungscodes und privaten Schlüsseln. Treffer gehen nicht an Haiku, sondern mit Hinweis nach `_Inbox`. Bei einem Fehlalarm das Dokument markieren und „Trotzdem an Haiku senden“ wählen. Abschaltbar unter „Einstellungen“.
+- **Passwortschutz:** Vor dem Senden sucht die App auf der NAS nach Passwörtern, PINs, API-Keys, Wiederherstellungs-, Aktivierungs- und Einladungscodes und privaten Schlüsseln. Das sind feste Muster, sie finden nicht alles. Fragen nach Passwörtern oder Codes gehen gar nicht erst an Haiku. Treffer gehen nicht an Haiku, sondern mit Hinweis nach `_Inbox`. Bei einem Fehlalarm das Dokument markieren und „Trotzdem an Haiku senden“ wählen. Abschaltbar unter „Einstellungen“.
 - **Seine Grenzen:** Geprüft werden PDFs mit Text, Office- und Textdateien, **nicht Fotos und Scans**. Feste Muster finden nicht alles.
 - **Zugangsdaten:** DSM-Passwort und API-Key liegen verschlüsselt auf der NAS, der Schlüssel in einem anderen Verzeichnis. Eine kopierte Einstellungsdatei allein verrät also nichts. Wer Root-Zugriff auf die NAS hat, kommt aber an beides, weil die App ohne dich arbeiten muss. Beim Deinstallieren wird beides gelöscht.
 - **Ältere Sicherungen:** Sicherungen oder Snapshots aus der Zeit früher Versionen können Passwort und Key noch im Klartext enthalten.

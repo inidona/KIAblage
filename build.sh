@@ -2,7 +2,7 @@
 # Baut dist/KIAblage-<Version>.spk. Aufruf: ./build.sh <Ordner mit den Wheels aus requirements.txt>
 set -e
 cd "$(dirname "$0")"
-WHEELS=$1; VERSION=0.7.16-0046
+WHEELS=$1; VERSION=0.7.17-0047
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/app/lib" "$T/spk" dist
 cp -r src/ki_ablage "$T/app/lib/"
