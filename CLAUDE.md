@@ -30,6 +30,7 @@ Ausführlich mit Diagrammen: `docs/arc42.md`. Bei Änderungen am Ablauf mitpfleg
 - `store.py`: Einstellungen und SQLite · `vault.py`: verschlüsselte Zugangsdaten · `watch.py`: inotify · `tree.py`: gemerkte Dateilisten · `hub.py`: ein getrennter Bereich pro Benutzer
 - `web.py`: Befehle der Oberfläche über den Unix-Socket `var/app.sock` · `ui.html`: die Seite
 - `spk/ui/index.cgi`: Brücke zwischen DSM und Socket · `spk/ui/kiablage.js` und `config`: DSM-Fenster
+- `.github/claude-review/*.md`: Prüfaufträge je Schwerpunkt · `.github/scripts/claude-review-areas.sh`: welche Dateien zu welchem Schwerpunkt gehören, ein neuer Schwerpunkt braucht beides · `openspec/`: Vorhaben
 
 ## Regeln, die leicht kaputtgehen
 - Python 3.8, Standardbibliothek und die Pakete aus `requirements.txt`. Mit Binärteil nur als `manylinux2014` für cp38, neuere laufen nicht auf jedem DSM 7. Fehlt so ein Teil, muss die App ohne Fotoerkennung weiterlaufen.

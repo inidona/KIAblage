@@ -6,6 +6,7 @@
 #   head-sha     neuer Stand des PRs
 #   geprüfter-sha  letzter Stand, den das Review schon vollständig geprüft hat (leer = erster Lauf)
 # Ausgabe (stdout): JSON-Liste der Schwerpunkte, z.B. ["implementierung","ui-bedienung"]
+# In GitHub Actions kommt im Folgelauf der gültige geprüfte Stand als "reviewed" nach $GITHUB_OUTPUT.
 #
 # Ein Schwerpunkt läuft, wenn eine Datei des PRs (Diff gegen den Merge-Base mit main) auf seine Pfade passt. Im
 # Folgelauf zählen nur PR-Dateien, die sich seit dem geprüften Stand geändert haben - ein Merge von main, der die
