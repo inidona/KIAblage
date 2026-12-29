@@ -219,7 +219,11 @@ def settled(items, stmts):
         if st["kind"] == "Kreditkarte" and span(st)[1]:
             sums = {abs(st["closing"] or 0), abs(sum(i["c"] for i in st["items"] if i["cat"] not in ("Umbuchung", "Kreditkarte")))}
             vague = st["closing"] is None or st["bad"] or st["missing"] or st["done"] < st["total"]
-            cards.append(dict(mark=st["mark"], end=span(st)[1], sums=sums, left=max(sums), vague=vague))
+            twin = next((c for c in cards if st["mark"] and (c["mark"], c["end"]) == (st["mark"], span(st)[1])), None)
+            if twin:  # dieselbe Abrechnung liegt zweimal vor
+                twin.update(sums=twin["sums"] | sums, left=max(twin["left"], *sums), vague=twin["vague"] and vague)
+            else:
+                cards.append(dict(mark=st["mark"], end=span(st)[1], sums=sums, left=max(sums), vague=vague))
     marks, out = {c["mark"] for c in cards if c["mark"]}, {}
     open_ = sorted((i for i in items if i["cat"] == "Kreditkarte" and i["st"]["kind"] != "Kreditkarte" and i["c"] < 0), key=lambda i: i["d"])
     for exact, first, last in ((True, -10, 45), (False, 0, 35)):

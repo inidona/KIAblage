@@ -992,6 +992,10 @@ class SpendingTest(unittest.TestCase):
         giro = st("Girokonto", "g", "2026-11-30", [i("2026-11-03", "Kartenbank", -50000, "Kreditkarte")], -50000); D = [__import__("datetime").date(2026, m, 1) for m in (10, 12)]
         r = lambda closing: s.evaluate([giro, st("Kreditkarte", "k", "2026-10-31", [i("2026-10-03", "Hotel", -45000, "Urlaub")], closing)], *D)
         self.assertEqual(r(None)["total"], 450); self.assertIn("passt im Betrag nicht", " ".join(r(None)["notes"])); self.assertEqual(r(-45000)["total"], 950)
+        # dieselbe Abrechnung zweimal: Sie deckt trotzdem nur eine Zahlung
+        two = st("Girokonto", "g", "2026-12-31", [i("2026-11-03", "Kartenbank", -50000, "Kreditkarte"), i("2026-12-01", "Kartenbank", -50000, "Kreditkarte")], -100000)
+        bill = lambda n: dict(st("Kreditkarte", "k", "2026-10-31", [i("2026-10-03", "Hotel", -50000, "Urlaub")], -50000), ref=dict(id=n, name=n))
+        self.assertEqual([s.evaluate([two] + [bill(n) for n in l], *D)["total"] for l in ("a", "ab")], [1000, 1000])
         # drei Auszuege am selben Grenztag
         x = lambda n, a, b, who: dict(st("Girokonto", "g", b, [i("2026-11-15", who, -500, "Einkauf")], None), start=a, ref=dict(id=n, name=n))
         self.assertEqual(s.evaluate([x("a", "2026-11-01", "2026-11-15", "Kiosk"), x("b", "2026-11-15", "2026-11-28", "Markt"), x("c", "2026-11-15", "2026-11-30", "Markt")], *D)["total"], 10)
