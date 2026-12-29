@@ -1,0 +1,25 @@
+## 1. Buchungen auslesen
+
+- [ ] 1.1 Haiku liefert je Auszug Konto, Zeitraum, Salden und Buchungen mit Kategorie, bei langen Auszügen in Teilen. Test: alle Buchungen eines langen Auszugs sind da
+- [ ] 1.2 Buchungen in `suche.db` speichern und mit Dokument, Root-Ordner, Freigabe und Suche löschen. Test je Fall, auch Update einer vorhandenen Datei
+- [ ] 1.3 Budget vor jedem Auszug prüfen, nach Neustart nichts doppelt bezahlen. Test mit gezählten Aufrufen
+
+## 2. Rechnen
+
+- [ ] 2.1 Kategorien, Anteile und Reihenfolge in Cent rechnen, Erstattungen, Sparen und Umbuchungen berücksichtigen. Test
+- [ ] 2.2 Mit dem Kontostand vergleichen, fehlende Monate nennen. Test
+- [ ] 2.3 Überschneidungen und Kreditkarten nur einmal zählen. Test
+
+## 3. Frage und Anzeige
+
+- [ ] 3.1 Der erste Schritt erkennt Fragen nach Ausgaben und den Zeitraum. Test: andere Fragen laufen wie bisher
+- [ ] 3.2 Passende Auszüge finden, ausgenommene Ordner und Auszüge mit Zugangsdaten auslassen. Test
+- [ ] 3.3 Fortschritt und Tabelle mit aufklappbaren Kategorien auf der Seite „Suche“. Test der Befehle, Bild im Browser
+
+## 4. Auf der NAS
+
+- [ ] 4.1 Testversion im Chat. Nur dort prüfbar: echte Auszüge der Bank, Zuordnung durch Haiku, Dauer und Kosten
+
+## 5. Doku
+
+- [ ] 5.1 Diagramm, Entscheidungen und Risiken in die Specs, `README.md` („Suche“, „Datenschutz und Sicherheit“) und Hinweistext auf der Seite „Suche“ anpassen
