@@ -27,7 +27,7 @@ specs_for() {
   case $1 in
     implementierung) echo ':(glob)** :(exclude,glob)**/*.md :(exclude,glob)docs/** :(exclude)LICENSE' ;;
     sicherheit) echo ':(glob)src/** :(glob)spk/** :(glob)tools/** :(glob).github/workflows/** :(glob).github/scripts/** build.sh requirements.txt' ;;
-    datenschutz) echo ':(glob)src/** :(glob)spk/** :(glob)tests/** :(glob)docs/** README.md' ;;
+    datenschutz) echo ':(glob)src/** :(glob)spk/** :(glob)tests/** :(glob)docs/** :(glob)openspec/** README.md' ;;
     ui-bedienung) echo ':(glob)src/ki_ablage/ui.html :(glob)src/ki_ablage/web.py :(glob)src/ki_ablage/engine.py :(glob)src/ki_ablage/drive.py :(glob)src/ki_ablage/haiku.py :(glob)spk/ui/**' ;;
     dokumentation) echo ':(glob)**' ;;
   esac
@@ -48,6 +48,8 @@ changed=""
 if [[ -n "$reviewed" ]] && git cat-file -e "$reviewed^{commit}" 2>/dev/null \
     && git merge-base --is-ancestor "$reviewed" "$head"; then
   incremental=true
+  # Der Review-Job bekommt denselben geprüften Stand, nach dem hier ausgewählt wird
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then echo "reviewed=$reviewed" >> "$GITHUB_OUTPUT"; fi
   # Eine Datei gilt als geändert, wenn sich ihr PR-Diff (die geänderten Zeilen gegenüber main) geändert hat - nicht
   # schon, weil ein Merge von main sie mitgebracht hat
   reviewed_base=$(git merge-base "$base" "$reviewed")

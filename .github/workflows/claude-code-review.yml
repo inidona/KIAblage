@@ -70,10 +70,10 @@ jobs:
             const pr = context.payload.pull_request;
             const {data: {workflow_runs: runs}} = await github.rest.actions.listWorkflowRuns({
               ...context.repo, workflow_id: 'claude-code-review.yml', branch: pr.head.ref, event: 'pull_request',
-              status: 'completed', per_page: 50
+              status: 'success', per_page: 100
             });
             for (const run of runs) {
-              if (run.id === context.runId || run.conclusion !== 'success') continue;
+              if (run.id === context.runId) continue;
               if (run.pull_requests.length && !run.pull_requests.some(p => p.number === pr.number)) continue;
               const {data: {jobs}} = await github.rest.actions.listJobsForWorkflowRun({
                 ...context.repo, run_id: run.id, per_page: 100
@@ -99,9 +99,6 @@ jobs:
         run: |
           areas=$(.github/scripts/claude-review-areas.sh "$BASE_SHA" "$HEAD_SHA" "$REVIEWED_SHA")
           echo "areas=$areas" >> "$GITHUB_OUTPUT"
-          if [ -n "$REVIEWED_SHA" ] && git merge-base --is-ancestor "$REVIEWED_SHA" "$HEAD_SHA" 2>/dev/null; then
-            echo "reviewed=$REVIEWED_SHA" >> "$GITHUB_OUTPUT"
-          fi
           echo "Schwerpunkte: $areas" >> "$GITHUB_STEP_SUMMARY"
 
   review:
