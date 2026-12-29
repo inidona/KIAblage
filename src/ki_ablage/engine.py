@@ -10,7 +10,7 @@ import unicodedata
 
 from . import doctext, guard, photo, search, watch
 from .drive import Drive, DriveError, find_dsm, is_dir, item_id, item_mtime
-from .spending import Spending, mask
+from .spending import PAGES as READ_PAGES, Spending, mask  # so viele Seiten je PDF liest auch die Suche, sonst passt die Pruefsumme nicht
 from .haiku import RULES_VERSION, THEMES, THEMES_FREE, Haiku, HaikuBad, HaikuPause
 from .tree import Tree
 
@@ -32,7 +32,6 @@ PROBE = 10  # so lange wartet der Selbsttest auf die Meldung
 POLL, POLL_FOR = 10, 300  # gemeldete Datei fehlt noch in Drive: so oft und so lange nachsehen
 SEARCHABLE = ("Einsortiert", "Gelabelt", "Von dir abgelegt", "Inbox", "Bestand", "Rückgängig")
 ANSWER_DOCS, ANSWER_SCANS, ANSWER_LIST = 30, 5, 1500  # gelesene Dokumente je Antwort, davon ganze Scans, Laenge der Liste zur Auswahl
-READ_PAGES = 60  # so viele Seiten je PDF liest die Suche
 AGAIN = (60, 180, 600, 3600)  # Drive kennt neue Dateien oft erst nach der Sofortmeldung: noch einmal nachsehen
 
 
@@ -665,7 +664,7 @@ class Engine:
             return dict(hits=[], answer=None)
         lines = ["%s/%s%s" % (known[i]["parent"], known[i]["name"], " (Textstelle: %s)" % search.excerpt(mask(parts[i][1])[0], parts[i][2]) if i in parts else "")
                  for i in listed]
-        pick = self.haiku().pick(question, lines, ANSWER_DOCS)
+        pick = self.haiku().pick(question, lines, ANSWER_DOCS, self.spending.on())
         chosen = [listed[n] for n in pick["picks"]]
         if pick["spending"] and self.spending.on():
             return dict(hits=[], answer=None, job=self.spending.start(pick, set(chosen), root))
@@ -1341,7 +1340,7 @@ class Engine:
         """Der Nutzer sagt: darf trotzdem an Haiku."""
         with self.lock:
             rec = self.store.get(fid)
-            if rec and not (rec["note"] or "").startswith(guard.MARK) and self.index.withheld(fid):  # nur beim Einlesen aufgefallen, z. B. alter Bestand
+            if rec and not (rec["note"] or "").startswith(guard.MARK) and self.index.stamp(fid):  # erst beim Einlesen oder beim Auswerten aufgefallen
                 self.store.put(fid, data=dict(rec["data"], allow=True))
                 self.index.drop([fid])  # die naechste Pruefung liest es ein
                 return

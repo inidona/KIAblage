@@ -8,7 +8,7 @@ Die App darf Kontoauszüge nur auswerten, wenn der Benutzer „Ausgaben aus Kont
 
 #### Scenario: Schalter aus
 - **WHEN** der Schalter aus ist und der Benutzer fragt „Wofür gebe ich mein Geld aus?“
-- **THEN** kommt die Antwort wie bisher, mit einem Hinweis auf den Schalter
+- **THEN** kommt die Antwort wie bisher, mit einem Hinweis auf den Schalter, und die App lenkt Haiku nicht gezielt auf Kontoauszüge
 
 #### Scenario: Schalter eingeschaltet
 - **WHEN** der Benutzer den Schalter einschaltet, aber keine Frage stellt
@@ -19,7 +19,7 @@ Die App darf Kontoauszüge nur auswerten, wenn der Benutzer „Ausgaben aus Kont
 - **THEN** endet die Auswertung, und danach sind keine Buchungen gespeichert
 
 ### Requirement: Ausgaben nach Kategorien
-Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoauszüge und Kreditkartenabrechnungen (nur PDF) im gefragten Zeitraum genau einer Kategorie zuordnen: Wohnen, Haus und Garten, Strom Heizung und Wasser, Lebensmittel, Einkauf, Auto, Bahn und Bus, Versicherungen, Gesundheit, Kinder und Schule, Telefon und Internet, Freizeit, Urlaub, Steuern und Gebühren, Kredite, Bargeld, Sonstiges. Nennt die Frage keinen Zeitraum, gelten die letzten 12 Monate, für die es Auszüge gibt. Sie muss die Kategorien nach Betrag absteigend zeigen, mit Anteil an den Ausgaben. Beträge, Anteile und Reihenfolge muss die App berechnen, nicht Haiku. Zeitraum und benutzte Auszüge stehen dabei.
+Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoauszüge und Kreditkartenabrechnungen (nur PDF) im gefragten Zeitraum genau einer Kategorie zuordnen: Wohnen, Haus und Garten, „Strom, Heizung und Wasser“, Lebensmittel, Einkauf, Auto, Bahn und Bus, Versicherungen, Gesundheit, Kinder und Schule, Telefon und Internet, Freizeit, Urlaub, Steuern und Gebühren, Kredite, Bargeld, Sonstiges. Nennt die Frage keinen Zeitraum, gelten die letzten 12 Monate, für die es Auszüge gibt. Sie muss die Kategorien nach Betrag absteigend zeigen, mit Anteil an den Ausgaben. Beträge, Anteile und Reihenfolge muss die App berechnen, nicht Haiku. Zeitraum und benutzte Auszüge stehen dabei.
 
 #### Scenario: Frage nach allen Ausgaben
 - **WHEN** der Benutzer fragt „Wofür gebe ich mein Geld aus?“ und Auszüge vorhanden sind
@@ -115,11 +115,15 @@ Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Übe
 - **THEN** zählen die Umsätze der Karte, und die Auswertung nennt die Abweichung
 
 ### Requirement: Umbuchungen, Sparen und Eingänge
-Die App darf Umbuchungen auf eigene Konten und Eingänge nicht als Ausgabe zählen. Tagesgeld, Sparplan, Depot und andere Geldanlagen stehen in einer eigenen Zeile außerhalb der Gesamtausgaben. Eine Erstattung muss die Kategorie mindern, zu der sie gehört.
+Die App darf Umbuchungen auf eigene Konten und Eingänge nicht als Ausgabe zählen. Abgehende Umbuchungen und Zahlungen an die eigene Kreditkarte, deren Umsätze schon zählen, muss sie in einer eigenen Zeile außerhalb der Gesamtausgaben zeigen, damit kein Betrag ohne Erklärung fehlt. Tagesgeld, Sparplan, Depot und andere Geldanlagen stehen in einer eigenen Zeile außerhalb der Gesamtausgaben. Eine Erstattung muss die Kategorie mindern, zu der sie gehört.
 
 #### Scenario: Umbuchung auf ein anderes Girokonto
 - **WHEN** Geld auf ein anderes eigenes Girokonto geht
-- **THEN** taucht es in der Auswertung nicht auf
+- **THEN** steht es in der Zeile „Umbuchungen“ und nicht in den Gesamtausgaben
+
+#### Scenario: Umbuchung auf ein Konto ohne Auszüge
+- **WHEN** zu einer Umbuchung kein Auszug des anderen Kontos passt
+- **THEN** sagt die Auswertung, dass Ausgaben von dort fehlen
 
 #### Scenario: Sparplan
 - **WHEN** 100 € in einen Sparplan gehen

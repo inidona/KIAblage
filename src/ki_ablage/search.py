@@ -221,6 +221,11 @@ class Index:
     def links(self):
         return {d: dict(stamp=t, sum=s, first=a, last=b) for d, t, s, a, b in self.q("SELECT doc,stamp,sum,first,last FROM links")}
 
+    def linked(self, doc):
+        """Pruefsumme des Auszugs, wenn sie zum heutigen Inhalt der Datei gehoert."""
+        found = self.q("SELECT sum FROM links WHERE doc=? AND stamp=?", doc, self.stamp(doc))
+        return found[0][0] if found else None
+
     def link(self, doc, root, stamp, digest, first="", last=""):
         self.q("INSERT OR REPLACE INTO links VALUES(?,?,?,?,?,?)", doc, root, stamp, digest, first, last)
 
@@ -245,8 +250,9 @@ class Index:
         """Alles, was mit den heutigen Regeln eingelesen ist, auch Zurueckgehaltenes."""
         return dict(self.q("SELECT id,stamp FROM docs WHERE stamp LIKE ?", "%d|%%" % VERSION))
 
-    def withheld(self, doc):
-        return doc in self.stamped() and not self.q("SELECT 1 FROM parts WHERE doc=?", doc)
+    def stamp(self, doc):
+        found = self.q("SELECT stamp FROM docs WHERE id=? AND stamp LIKE ?", doc, "%d|%%" % VERSION)
+        return found[0][0] if found else None
 
     def heads(self):
         """Anfang jedes Dokuments."""

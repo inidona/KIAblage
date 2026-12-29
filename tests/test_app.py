@@ -822,12 +822,13 @@ class SpendingTest(unittest.TestCase):
     def test_categories(self):
         self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Markthalle", -60.1, "Lebensmittel"), (4, "Vermieter", -800, "Wohnen"), (5, "Markthalle", -39.9, "Lebensmittel"), (6, "Laden", -100, "Einkauf"),
             (9, "Laden", 30, "Einkauf"), (10, "Firma", 2000, "Eingang"), (11, "Depot", -100, "Sparen"), (12, "Kiosk", -0.1, "Sonstiges"), (13, "Kiosk", -0.2, "Sonstiges")]))
-        r = self.e.answer("Wofür gebe ich mein Geld aus?"); self.assertTrue(r["hint"]); self.assertNotIn("job", r); self.assertEqual(self.sent(), [])  # Schalter aus
+        r = self.e.answer("Wofür gebe ich mein Geld aus?"); self.assertTrue(r["hint"]); self.assertNotIn("job", r); self.assertEqual(self.sent(), []); lead = "nimm Kontoauszuege"; self.assertNotIn(lead, str(self.w.haiku))  # Schalter aus
         self.on(); r = self.ask(); self.assertEqual(self.cats(r), [("Wohnen", 800), ("Lebensmittel", 100), ("Einkauf", 70), ("Sonstiges", 0.3)])
         self.assertEqual((r["total"], r["saving"]["euro"], r["notes"][:1], [s["ok"] for s in r["sources"]]), (970.3, 100, [r["notes"][0]], [True])); self.assertIn("Es fehlen Auszüge für", r["notes"][0])
         self.assertEqual([i["payee"] for i in r["rows"][1]["items"]], ["Markthalle", "Markthalle"]); self.assertEqual(r["rows"][1]["items"][0]["euro"], 60.1); self.assertEqual(r["rows"][0]["share"], 82.4)
         text = json.dumps(self.w.haiku, ensure_ascii=False); self.assertIn("[Konto 1, endet auf %s]" % self.A[-4:], text); self.assertNotIn(self.A[4:12], text.replace(" ", ""))
         raw = b"".join(p.read_bytes() for p in Path(self.dir).glob("suche.db*")); st = json.dumps(self.e.index.q("SELECT data FROM statements")); self.assertNotIn(self.A, st); self.assertIn(b"Vermieter", raw)
+        self.assertIn(lead, str(self.w.haiku))
         # Nachfrage: ohne Haiku, auch ohne Budget, mit dem Zeitraum der letzten Auswertung
         n = len(self.w.haiku); self.cfg.update(budget=0.0); s = self.ask("Was ist Sonstiges genau?", last=r); self.assertEqual(len(self.w.haiku), n)
         self.assertEqual([(p["payee"], p["count"], p["euro"], len(p["items"])) for p in s["rows"][0]["payees"]], [("Kiosk", 2, 0.3, 2)]); self.assertEqual((s["start"], len(s["rows"])), (r["start"], 1))
@@ -905,6 +906,12 @@ class SpendingTest(unittest.TestCase):
         self.put("Kontoauszug B 2026-11.pdf", self.month("2026-11", [(3, "Max", 200, "Eingang", self.A), (5, "Kino", -9, "Freizeit")], own=self.B))
         self.put("Kontoauszug S 2026-11.pdf", self.month("2026-11", [(4, "Max", 70, "Sparen", self.A)], own=S, Art="Sparkonto"))
         r = self.ask(); self.assertEqual((r["total"], r["saving"]["euro"]), (10, 70)); self.assertEqual(len(self.sent()), 3)
+        self.assertEqual((r["moved"]["euro"], r["moved"]["share"], [i["payee"] for i in r["moved"]["items"]]), (200, None, ["Max"])); self.assertNotIn("Umbuchungen über", " ".join(r["notes"]))
+
+    def test_transfers_are_shown(self):  # ohne IBAN im Auszug
+        self.put("Kontoauszug A 2026-11.pdf", self.month("2026-11", [(3, "Max", -600, "Umbuchung"), (4, "Max", -70, "Umbuchung"), (5, "Kino", -9, "Freizeit")])); self.on(); r = self.ask()
+        self.assertEqual((r["total"], r["moved"]["euro"], len(r["moved"]["items"])), (9, 670, 2)); self.assertIn("Umbuchungen über 670,00 €", " ".join(r["notes"])); self.assertIsNone(self.ask("Was ist Freizeit genau?", last=r)["moved"])
+        self.put("Kontoauszug B 2026-11.pdf", self.month("2026-11", [(4, "Max", 600, "Umbuchung")], own=self.B)); r = self.ask(); self.assertEqual(r["moved"]["euro"], 670); self.assertIn("Umbuchungen über 70,00 €", " ".join(r["notes"]))
 
     def test_credit_card(self):
         self.put("Kontoauszug 2026-12.pdf", self.month("2026-12", [(3, "Kartenbank", -80, "Kreditkarte"), (4, "Markthalle", -10, "Lebensmittel")])); self.on()
@@ -933,7 +940,7 @@ class SpendingTest(unittest.TestCase):
         self.e.allow(b); self.scan(); self.assertEqual(self.ask()["total"], 17)
         # nach dem Einlesen geaendert: geprueft wird, was wirklich hinausgeht
         c = self.put("Kontoauszug 2026-10.pdf", self.month("2026-10", [(3, "Markthalle", -10, "Lebensmittel")])); self.w.items[c]["data"] = bad.replace(b"Kino", b"Bino"); n = len(self.sent())
-        r = self.ask(); self.assertEqual((len(self.sent()), [h["id"] for h in r["held"]]), (n, [c]))
+        r = self.ask(); self.assertEqual((len(self.sent()), [h["id"] for h in r["held"]]), (n, [c])); self.e.allow(c); self.scan(); self.assertEqual(self.ask()["total"], 24); n = len(self.sent())
         # Ordner ausgenommen: sofort raus, nach der Pruefung geloescht
         self.cfg.update(exclude=["Bank"]); r = self.e.spending.result(None, None, None); self.assertEqual(r["rows"], []); self.scan(); self.assertEqual(self.e.index.q("SELECT * FROM statements"), []); self.assertEqual(len(self.sent()), n)
 
@@ -949,6 +956,8 @@ class SpendingTest(unittest.TestCase):
         self.w.scanned = [dict(account_text=self.A, bookings=[dict(date="am " + self.A, payee="An " + spaced, purpose=self.B, euro=-1.0, category="Sonstiges", account=0)])]
         self.ask(); st = json.dumps(self.e.index.q("SELECT data FROM statements")); self.assertIn("An [Konto 1", st)
         for n in (self.A, spaced, self.B): self.assertNotIn(n, st)
+        st = s.blank(1, "k"); s.take(st, dict(kind="Girokonto", account=0, account_text="", bank="", start="", end="", opening="", closing="", bookings=[dict(date="2026-10-01", payee="Kto 1234567890 BLZ 370 400 44", purpose="DE12 3456 7890 1234 5678 90 am 03.11.2026", euro=-1, category="Sonstiges", account=0)]), [], b"k" * 32, "u")
+        self.assertEqual((st["items"][0]["who"], st["items"][0]["what"]), ("Kto …7890 BLZ …0044", "DE…7890 am 03.11.2026"))
 
     def test_scan_with_password_text(self):
         i = self.put("Kontoauszug 2026-11.pdf", scan(1)); self.st.put(i, data=dict(facts=dict(doc_type="Kontoauszug", date="2026-11-28"))); self.on(); self.w.items[i]["data"] = bank_pdf("Passwort: Xk9!mmQ2-tollz")  # nach dem Einlesen ausgetauscht

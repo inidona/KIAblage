@@ -206,7 +206,7 @@ Danach kannst du nachfragen, z. B. `Was ist Sonstiges genau?`, das kostet nichts
 
 <img src="docs/bilder/nachfrage.png" alt="Nachfrage zu Sonstiges: Empfänger mit Anzahl und Summe, aufgeklappt bis zur einzelnen Buchung">
 
-- **Was zählt:** Kontoauszüge und Kreditkartenabrechnungen als PDF, ohne Angabe die letzten 12 Monate, für die es Auszüge gibt. Umbuchungen auf eigene Konten zählen nicht, Sparen steht extra.
+- **Was zählt:** Kontoauszüge und Kreditkartenabrechnungen als PDF, ohne Angabe die letzten 12 Monate, für die es Auszüge gibt. Umbuchungen auf eigene Konten und Sparen zählen nicht als Ausgabe, sie stehen in eigenen Zeilen unter der Summe.
 - **Kontrolle:** Die App vergleicht mit dem Kontostand und nennt fehlende Monate und unlesbare Auszüge. Ob eine Buchung in der richtigen Kategorie steht, kann sie nicht prüfen.
 - **Was hinausgeht:** Haiku liest die Auszüge vollständig, mit Empfängern und Verwendungszwecken. IBANs und Kartennummern kürzt die App dabei auf vier Stellen, außer bei Scans ohne Text. Alte Kontonummern mit Bankleitzahl bleiben voll, ebenso alles bei anderen Fragen, sonst ginge `Wie lautet meine IBAN?` nicht.
 - **Was bleibt:** Die Buchungen liegen unverschlüsselt im geschützten Verzeichnis des Pakets, damit jeder Auszug nur einmal kostet. Schaltest du die Auswertung oder die Suche aus, werden sie gelöscht.
@@ -234,7 +234,7 @@ Danach kannst du nachfragen, z. B. `Was ist Sonstiges genau?`, das kostet nichts
 - **Passwortschutz:** Vor dem Senden sucht die App auf der NAS nach Passwörtern, PINs, API-Keys, Wiederherstellungs-, Aktivierungs- und Einladungscodes und privaten Schlüsseln. Das sind feste Muster, sie finden nicht alles. Fragen nach Passwörtern oder Codes gehen gar nicht erst an Haiku. Treffer gehen nicht an Haiku, sondern mit Hinweis nach `_Inbox`. Bei einem Fehlalarm das Dokument markieren und „Trotzdem an Haiku senden“ wählen. Abschaltbar unter „Einstellungen“.
 - **Seine Grenzen:** Geprüft werden PDFs mit Text, Office- und Textdateien, **nicht Fotos und Scans**. Feste Muster finden nicht alles.
 - **Zugangsdaten:** DSM-Passwort und API-Key liegen verschlüsselt auf der NAS, der Schlüssel in einem anderen Verzeichnis. Eine kopierte Einstellungsdatei allein verrät also nichts. Wer Root-Zugriff auf die NAS hat, kommt aber an beides, weil die App ohne dich arbeiten muss. Beim Deinstallieren wird beides gelöscht, ebenso der eingelesene Text der Suche und die Buchungen.
-- **Kontoauszüge:** Vollständig liest Haiku sie nur, wenn du die Auswertung einschaltest und nach deinen Ausgaben fragst, siehe [Suche](#-suche). In einem Teamordner können das auch Auszüge anderer sein.
+- **Kontoauszüge:** Alle vollständig liest Haiku nur, wenn du die Auswertung einschaltest und nach deinen Ausgaben fragst. Bei anderen Fragen kann es wie jedes Dokument auch einen Auszug auswählen, siehe [Suche](#-suche). In einem Teamordner können das auch Auszüge anderer sein.
 - **Ältere Sicherungen:** Sicherungen oder Snapshots aus der Zeit früher Versionen können Passwort und Key noch im Klartext enthalten.
 
 ## ❓ Hilfe

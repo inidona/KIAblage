@@ -23,6 +23,7 @@ FOLLOW = set("""und was wer wie viel hoch ist sind war waren steckt stecken steh
     wofür woraus besteht einzeln einzelnen einzelne liste posten schlüssel schlüssele schlüssle geld gebe ich""".split())
 PERIOD = re.compile(r"\d|(?<![a-zäöüß])(?:%s|jahr|monat|woche|quartal|sommer|winter|weihnacht|heute|gestern|bisher|seit)" % "|".join(m.lower() for m in MONTHS))
 CARD = re.compile(r"(?<!\d)(?:[3-6]\d{3}(?:[\s.-]{0,2}\d{4}){3}|3[47]\d\d[\s.-]{0,2}\d{6}[\s.-]{0,2}\d{5})(?!\d)")
+LONG = re.compile(r"\d(?: ?\d){7,}")
 DAY = re.compile(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.((?:19|20)\d\d)(?!\d)|(?<!\d)((?:19|20)\d\d)-(\d\d)-(\d\d)(?!\d)")
 NONE = ("anderes", "unklar")  # kein Auszug / Haikus Antwort auf diese Frage war unbrauchbar
 OFF = "Die Auswertung wurde beendet, weil sich Einstellungen geändert haben."
@@ -131,7 +132,7 @@ def take(st, r, numbers, key, user):
     if not st["mark"]:
         number = real(r["account"]) or printed(r["account_text"])
         st["mark"], st["last4"] = mark(key, user, number), re.sub(r"\D", "", number)[-4:]
-    short = lambda t, n: mask(t.strip())[0][:n]  # bei Scans liest Haiku selbst: Volle Nummern werden nie gespeichert
+    short = lambda t, n: LONG.sub(lambda m: "…" + re.sub(r"\D", "", m.group())[-4:], mask(t.strip())[0])[:n]  # volle Nummern werden nie gespeichert, auch falsch abgelesene nicht
     st["bank"] = st["bank"] or short(r["bank"], 60)
     st["start"] = st["start"] or (r["start"] if day(r["start"]) else "")
     st["end"] = r["end"] if day(r["end"]) else st["end"]
@@ -275,18 +276,21 @@ def evaluate(stmts, start, end, category=None, others=()):
         if i["to"] in own and i["to"] != i["st"]["mark"]:
             kind = own[i["to"]]
             i["cat"] = "Sparen" if kind == "Sparkonto" else "Kreditkarte" if kind == "Kreditkarte" and i["c"] < 0 else "Umbuchung"
-    paid, cats, used = settled(items, stmts), {}, {}
+    paid, cats, used, moved = settled(items, stmts), {}, {}, []
     for i in items:
         if not start <= i["d"] <= end:
             continue
         st, cat = i["st"], i["cat"]
         used[id(st)] = st
+        if cat == "Umbuchung" and i["c"] < 0 and st["kind"] != "Kreditkarte":
+            moved.append(i)
         if cat in ("Umbuchung", "Eingang") or st["kind"] == "Sparkonto" and cat == "Sparen":
             continue
         if cat == "Kreditkarte":
             if st["kind"] == "Kreditkarte" or i["c"] > 0:
                 continue
             if id(i) in paid:
+                moved.append(i)
                 if not paid[id(i)]:
                     notes.append("Die Kreditkartenzahlung über %s vom %s passt im Betrag nicht genau zur Abrechnung. Gezählt sind die Umsätze der Karte." % (money(-i["c"]), i["d"].strftime("%d.%m.%Y")))
                 continue
@@ -297,9 +301,17 @@ def evaluate(stmts, start, end, category=None, others=()):
     saved, total = sums.pop("Sparen", 0), sum(sums.values())
     show = lambda i: dict(date=i["d"].isoformat(), payee=i["who"], purpose=i["what"], euro=-i["c"] / 100, id=i["st"]["ref"]["id"], name=i["st"]["ref"]["name"])
 
+    # Kam das Geld auf einem Konto an, dessen Auszuege da sind? Viele Banken drucken die IBAN dazu nicht.
+    came = lambda i: any(x["c"] == -i["c"] and x["st"]["mark"] != i["st"]["mark"] and abs((x["d"] - i["d"]).days) <= 5 for x in items)
+    away = sum(-i["c"] for i in moved if id(i) not in paid and i["to"] not in own and not came(i))
+    if away and not category:
+        notes.append("Umbuchungen über %s gehen auf Konten, zu denen kein Auszug passt. Was von dort bezahlt wurde, fehlt hier." % money(away))
+    if moved:
+        cats["Umbuchungen"] = moved
+
     def entry(c, v):
         l = sorted(cats.get(c, []), key=lambda i: (i["c"], i["d"]))
-        e = dict(name=c, euro=v / 100, share=round(100 * v / total, 1) if total > 0 and v >= 0 and c != "Sparen" else None)
+        e = dict(name=c, euro=v / 100, share=round(100 * v / total, 1) if total > 0 and v >= 0 and c in sums else None)
         if not category:
             return dict(e, items=[show(i) for i in l])
         people = {}
@@ -330,6 +342,7 @@ def evaluate(stmts, start, end, category=None, others=()):
         sources.append(dict(st["ref"], ok=diff == 0))
     return dict(start=start.isoformat(), end=end.isoformat(), category=category, total=total / 100, rows=rows,
                 saving=entry("Sparen", saved) if cats.get("Sparen") and category in (None, "Sparen") else None,
+                moved=entry("Umbuchungen", -sum(i["c"] for i in moved)) if moved and not category else None,
                 sources=sources, notes=list(dict.fromkeys(notes + gaps(stmts, start, min(end, datetime.date.today())))))
 
 
@@ -414,15 +427,13 @@ class Spending:
 
     # Ein Auszug
     def current(self, fid):
-        """Was zum heutigen Inhalt der Datei schon gespeichert ist: (Verweis, Auszug)."""
-        link = self.e.index.links().get(fid)
-        if not link or link["stamp"] != self.e.index.stamped().get(fid):
-            return None, None
-        return link, self.valid(self.e.index.statement(link["sum"]), self.key()[1])
+        """Was zum heutigen Inhalt der Datei schon gespeichert ist: (Pruefsumme, Auszug)."""
+        link = self.e.index.linked(fid)
+        return link, self.valid(self.e.index.statement(link), self.key()[1]) if link else None
 
     def load(self, fid):
         """Holt die Datei und merkt sich, wann sie liegt. Ohne Haiku."""
-        e, rec, stamp = self.e, self.record(fid), self.e.index.stamped().get(fid)
+        e, rec, stamp = self.e, self.record(fid), self.e.index.stamp(fid)
         try:
             content = e.drive().download(fid, rec["name"])
         except DriveError as x:
@@ -516,7 +527,7 @@ class Spending:
         if not self.e.cfg["api_key"]:
             raise HaikuPause("Zum Auswerten fehlt noch der API-Key.")
         if self.e.store.cost() >= self.e.cfg["budget"]:
-            raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.e.cfg["budget"], 3600)
+            raise HaikuPause("Das Monatsbudget von %s $ ist erreicht. Erhöhe es unter „Einstellungen“ oder frag im nächsten Monat noch einmal." % ("%.2f" % self.e.cfg["budget"]).replace(".", ","), 3600)
         try:
             r = call(self.e.haiku())
         except HaikuBad as x:
@@ -593,8 +604,8 @@ class Spending:
         except Stop as x:
             job["error"] = str(x)
         except Exception as x:
-            job["error"] = "Die Auswertung ist gescheitert: %s" % x
-            self.e.store.log(job["error"], "fehler")
+            job["error"] = "Die Auswertung ist gescheitert. Stell die Frage noch einmal, fertige Auszüge kosten nichts mehr. Näheres steht im Protokoll."
+            self.e.store.log("Die Auswertung der Kontoauszüge ist gescheitert: %s" % x, "fehler")
 
     def collect(self, job, start, end, category, picks, root):
         found, held = self.candidates(picks, root)

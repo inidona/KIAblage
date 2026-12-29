@@ -267,7 +267,7 @@ class Haiku:
             "und waehle 'mittel'. Kennst du das Thema, nenne es bei folder_number 0 immer in new_folder, auch bei 'niedrig'."
             % (filename, json.dumps(facts, ensure_ascii=False), lines, ex, TOPICS, new))}], DECIDE, "medium", 6000)
 
-    def pick(self, question, lines, limit):
+    def pick(self, question, lines, limit, spending=False):
         """Waehlt aus der Dokumentliste, was zum Beantworten gelesen werden muss. Gibt Positionen zurueck."""
         r = self._ask([self.block("txt", text="\n".join("%d. %s" % x for x in enumerate(lines, 1))), {"type": "text", "text": (
             "Das ist die Liste der Dokumente des Nutzers mit Ordner und Name. Heute ist der %s.\nFrage: %s\n\n"
@@ -278,8 +278,8 @@ class Haiku:
             "dazu, aber keine, die offensichtlich nichts damit zu tun haben. Hoechstens %d. Passt keines, gib eine leere Liste.\n"
             "spending ist true bei Fragen nach dem eigenen Ausgeben ueberhaupt: 'Wofuer gebe ich mein Geld aus', 'meine Ausgaben im November', 'Wofuer gebe "
             "ich beim Auto Geld aus'. Es ist false bei Fragen nach den Kosten einer Sache oder eines Themas: 'Was hat die Haustuer gekostet', 'Wie hoch waren "
-            "meine Gesundheitskosten 2024'. Bei true nimm Kontoauszuege und Kreditkartenabrechnungen."
-            % (datetime.date.today().isoformat(), question, limit))}], PICK, "medium", 6000)
+            "meine Gesundheitskosten 2024'.%s"  # ohne den Schalter nicht gezielt auf Kontoauszuege lenken: Die gingen sonst als ganzer Text hinaus
+            % (datetime.date.today().isoformat(), question, limit, " Bei true nimm Kontoauszuege und Kreditkartenabrechnungen." if spending else ""))}], PICK, "medium", 6000)
         return dict(r, picks=[n - 1 for n in dict.fromkeys(r["picks"]) if 1 <= n <= len(lines)][:limit])
 
     def is_statement(self, block):
