@@ -136,7 +136,7 @@ STATEMENT = _obj({
     "closing": dict(S, description="Neuer Kontostand nach der letzten Buchung, ebenso. Leer, wenn er hier nicht steht"),
     "bookings": {"type": "array", "items": _obj({
         "date": dict(S, description="Buchungsdatum als JJJJ-MM-TT"),
-        "payee": dict(S, description="Kurzer Name des Empfaengers oder Absenders ohne Filialnummer und Ort, z. B. Rewe. Bei Zahlungsdiensten wie PayPal der Haendler, soweit genannt"),
+        "payee": dict(S, description="Kurzer Name des Empfaengers oder Absenders ohne Filialnummer und Ort, z. B. Supermarkt Muster. Bei Zahlungsdiensten wie PayPal der Haendler, soweit genannt"),
         "purpose": dict(S, description="Wofuer, 1-5 Woerter, sonst leer"),
         "euro": {"type": "number", "description": "Betrag in der Waehrung des Kontos, Abgaenge negativ, Eingaenge positiv"},
         "category": {"type": "string", "enum": EXPENSES + ["Sparen", "Umbuchung", "Kreditkarte", "Eingang"]},

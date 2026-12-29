@@ -174,15 +174,18 @@ class Index:
             self.db.execute("COMMIT")
 
     def drop(self, docs, purge=()):
-        """Vergisst Dokumente. Buchungen bleiben noch, falls dieselbe Datei gleich mit neuer ID auftaucht, ausser bei denen in purge."""
+        """Vergisst Dokumente. Ihre Buchungen nur bei denen in purge sofort: Andere tauchen vielleicht gleich wieder auf, dann raeumt settle auf."""
         with self.lock:
-            sums = [s for d in purge for s, in self.db.execute("SELECT sum FROM links WHERE doc=?", (d,))]
-            for d in docs:
+            sums = [s for d in purge for s, in self.db.execute("SELECT sum FROM links WHERE doc=?", (d,)).fetchall()]
+            for d in purge:
                 self.db.execute("DELETE FROM links WHERE doc=?", (d,))
+            for d in docs:
                 self.db.execute("DELETE FROM parts WHERE doc=?", (d,))
                 self.db.execute("DELETE FROM docs WHERE id=?", (d,))
             for s in sums:
                 self.db.execute("DELETE FROM statements WHERE sum=? AND sum NOT IN (SELECT sum FROM links)", (s,))
+            if purge:  # sonst steht es noch in suche.db-wal
+                self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def keep_roots(self, roots):
         known = {r for r, in self.q("SELECT root FROM docs UNION SELECT root FROM links")} - set(roots)
@@ -204,10 +207,16 @@ class Index:
             self.db.execute("VACUUM")
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
-    def settle(self):
-        """Alles ist eingelesen: Buchungen ohne Datei werden jetzt nicht mehr gebraucht."""
+    def settle(self, alive, valid):
+        """Alles ist eingelesen: Buchungen ohne Datei und solche, die nicht mehr gelten, werden nicht mehr gebraucht. alive(), valid(Auszug)"""
         with self.lock:
-            if self.db.execute("DELETE FROM statements WHERE sum NOT IN (SELECT sum FROM links)").rowcount:
+            links = {d for d, in self.q("SELECT doc FROM links")}
+            old = [s for s, d in self.q("SELECT sum,data FROM statements") if not valid(json.loads(d))]
+            for d in links - (alive() if links else set()):
+                self.db.execute("DELETE FROM links WHERE doc=?", (d,))
+            for s in old:
+                self.db.execute("DELETE FROM statements WHERE sum=?", (s,))
+            if self.db.execute("DELETE FROM statements WHERE sum NOT IN (SELECT sum FROM links)").rowcount or old:
                 self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def links(self):
@@ -222,8 +231,9 @@ class Index:
             old = self.q("SELECT first,last FROM links WHERE sum=? OR doc=? ORDER BY sum=? DESC", digest, doc, digest)
             if self.q("SELECT 1 FROM statements WHERE sum=?", digest):
                 self.link(doc, root, stamp, digest, *(old[0] if old else ("", "")))
-            else:
-                self.q("DELETE FROM links WHERE doc=?", doc)
+            else:  # gleicher Inhalt: Vielleicht wartet gerade eine Auswertung auf Haiku
+                self.q("DELETE FROM links WHERE doc=? AND sum!=?", doc, digest)
+                self.q("UPDATE links SET root=?,stamp=? WHERE doc=?", root, stamp, doc)
 
     def statement(self, digest):
         found = self.q("SELECT data FROM statements WHERE sum=?", digest)

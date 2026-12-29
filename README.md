@@ -192,18 +192,24 @@ Bei Bildern (JPG, PNG, WEBP, HEIC vom iPhone) prüft die App **auf der NAS**, ob
 
 ## 🧭 Suche
 
-Unter „Suche“ gibst du ein, was du suchst, z. B. `neue Heizung` oder `Handyvertrag`. Die App vergleicht Wörter und Sinn und zeigt die passende Textstelle. Ein Klick auf den Namen öffnet das Dokument in Drive.
+Unter „Suche“ gibst du ein, was du suchst, z. B. `neue Heizung` oder `Handyvertrag`. Die App vergleicht Wörter und Sinn und zeigt die passende Textstelle. Ein Klick auf den Namen öffnet das Dokument in Drive. Hast du mehrere Root-Ordner, grenzt du daneben auf einen davon ein, das gilt auch für Fragen.
 
 **Fragen beantworten:** Mit „Frage beantworten“ statt „Suchen“ bekommst du auf `Was hat die Haustür gekostet?` eine kurze Antwort mit Quelle. Auch Summen gehen, z. B. `Wie hoch waren meine Gesundheitskosten 2024?`. Dann stehen alle Beträge einzeln da, und die App rechnet sie selbst zusammen.
 
 Dafür bekommt Haiku zuerst die Liste deiner Dokumente mit Ordner und Name, bei Treffern samt Textstelle, und wählt aus. Danach liest es den Text von höchstens 30 Dokumenten. Das können auch ältere sein, die sonst nie an Haiku gehen. Es zählt zum Monatsbudget. Die Antwort kann nur berücksichtigen, was in den Root-Ordnern liegt, und Haiku kann etwas übersehen. Prüfe Wichtiges im Dokument.
 
-**Ausgaben nach Kategorien:** Auf `Wofür gebe ich mein Geld aus?` oder `Meine Ausgaben im November 2026` wertet die App deine Kontoauszüge aus. Dafür schaltest du unter „Einstellungen“ einmal „Ausgaben aus Kontoauszügen auswerten“ ein, anfangs ist es aus. Du siehst die Kategorien von groß nach klein, ein Klick zeigt die Buchungen. Danach kannst du nachfragen, z. B. `Was ist Sonstiges genau?`, das kostet nichts.
+**Ausgaben nach Kategorien:** Auf `Wofür gebe ich mein Geld aus?` oder `Meine Ausgaben im November 2026` wertet die App deine Kontoauszüge aus. Dafür schaltest du unter „Einstellungen“ einmal „Ausgaben aus Kontoauszügen auswerten“ ein, anfangs ist es aus. Du siehst die Kategorien von groß nach klein, ein Klick zeigt die Buchungen.
+
+<img src="docs/bilder/ausgaben.png" alt="Ausgaben eines Jahres nach Kategorien, mit Anteil, Betrag und den benutzten Kontoauszügen">
+
+Danach kannst du nachfragen, z. B. `Was ist Sonstiges genau?`, das kostet nichts:
+
+<img src="docs/bilder/nachfrage.png" alt="Nachfrage zu Sonstiges: Empfänger mit Anzahl und Summe, aufgeklappt bis zur einzelnen Buchung">
 
 - **Was zählt:** Kontoauszüge und Kreditkartenabrechnungen als PDF, ohne Angabe die letzten 12 Monate, für die es Auszüge gibt. Umbuchungen auf eigene Konten zählen nicht, Sparen steht extra.
 - **Kontrolle:** Die App vergleicht mit dem Kontostand und nennt fehlende Monate und unlesbare Auszüge. Ob eine Buchung in der richtigen Kategorie steht, kann sie nicht prüfen.
-- **Was hinausgeht:** Haiku liest die Auszüge vollständig, mit Empfängern und Verwendungszwecken. IBANs und Kartennummern kürzt die App vorher auf vier Stellen, außer bei Scans ohne Text.
-- **Was bleibt:** Die Buchungen liegen unverschlüsselt im geschützten Verzeichnis des Pakets, damit jeder Auszug nur einmal kostet. Beim Ausschalten werden sie gelöscht.
+- **Was hinausgeht:** Haiku liest die Auszüge vollständig, mit Empfängern und Verwendungszwecken. IBANs und Kartennummern kürzt die App dabei auf vier Stellen, außer bei Scans ohne Text. Alte Kontonummern mit Bankleitzahl bleiben voll, ebenso alles bei anderen Fragen, sonst ginge `Wie lautet meine IBAN?` nicht.
+- **Was bleibt:** Die Buchungen liegen unverschlüsselt im geschützten Verzeichnis des Pakets, damit jeder Auszug nur einmal kostet. Schaltest du die Auswertung oder die Suche aus, werden sie gelöscht.
 
 **Gut zu wissen:**
 

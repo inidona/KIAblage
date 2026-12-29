@@ -50,7 +50,7 @@ Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoaus
 - **THEN** steht bei der Auswertung, dass Auszüge fehlen können
 
 ### Requirement: Nachfragen zu einer Kategorie
-Die App muss Fragen nach einer einzelnen Kategorie beantworten und deren Buchungen nach Empfänger zusammengefasst zeigen, den größten Betrag zuerst. Nennt die Frage keinen Zeitraum, gilt der der zuletzt gezeigten Auswertung. Nach einer Auswertung muss die App eine Nachfrage selbst erkennen, wenn sie den Namen genau einer Kategorie oder einen seiner Teile, z. B. „Strom“, als ganzes Wort enthält und keinen Zeitraum nennt. Ist der Zeitraum schon ausgewertet, muss sie ohne Haiku antworten, auch bei erreichtem Monatsbudget. Sonst gilt sie als neue Frage.
+Die App muss Fragen nach einer einzelnen Kategorie beantworten und deren Buchungen nach Empfänger zusammengefasst zeigen, den größten Betrag zuerst. Nennt die Frage keinen Zeitraum, gilt der der zuletzt gezeigten Auswertung. Nach einer Auswertung muss die App eine Nachfrage selbst erkennen, wenn sie den Namen genau einer Kategorie oder einen seiner Teile, z. B. „Strom“, als ganzes Wort enthält, keinen Zeitraum nennt und wie eine Nachfrage klingt („Was ist …“, „Und …“, nur der Name). Fragen wie „Wo ist der Kaufvertrag vom Haus?“ sind keine. Ist der Zeitraum schon ausgewertet, muss sie ohne Haiku antworten, auch bei erreichtem Monatsbudget. Sonst gilt sie als neue Frage.
 
 #### Scenario: Was steckt in Sonstiges
 - **WHEN** der Benutzer nach einer Auswertung fragt „Was ist Sonstiges genau?“
@@ -84,7 +84,7 @@ Die App muss je Auszug prüfen, ob Anfangssaldo plus alle Buchungen den Endsaldo
 - **THEN** steht beim Auszug, dass der Kontostand um 50 € nicht aufgeht
 
 ### Requirement: Nichts doppelt zählen
-Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Überschneiden sich Auszüge desselben Kontos, zählt eine Buchung nur einmal. Zwei gleiche Buchungen im selben Auszug sind zwei Ausgaben. Es zählt also, wie oft eine Buchung in einem Auszug höchstens vorkommt. Konten muss die App an der ganzen Kontonummer unterscheiden, speichern darf sie davon nur die letzten vier Stellen und ein Kennzeichen, aus dem sich die Nummer ohne den geheimen Schlüssel des Pakets nicht zurückrechnen lässt. Für Gegenkonten speichert sie nur das Kennzeichen. Auszüge ohne erkennbare Kontonummer kann sie nicht abgleichen und muss sie nennen.
+Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Überschneiden sich Auszüge desselben Kontos, zählt eine Buchung nur einmal. Berühren sie sich nur an einem Tag, zählen dort Buchungen mit anderem Empfänger zusätzlich. Zwei gleiche Buchungen im selben Auszug sind zwei Ausgaben. Es zählt also, wie oft eine Buchung in einem Auszug höchstens vorkommt. Konten muss die App an der ganzen Kontonummer unterscheiden, speichern darf sie davon nur die letzten vier Stellen und ein Kennzeichen, aus dem sich die Nummer ohne den geheimen Schlüssel des Pakets nicht zurückrechnen lässt. Für Gegenkonten speichert sie nur das Kennzeichen. Auszüge ohne erkennbare Kontonummer kann sie nicht abgleichen und muss sie nennen.
 
 #### Scenario: Rechnung und Abbuchung
 - **WHEN** es eine Werkstattrechnung und die passende Abbuchung im Auszug gibt
@@ -109,6 +109,10 @@ Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Übe
 #### Scenario: Abrechnung der Kreditkarte fehlt
 - **WHEN** nur die Sammelabbuchung vom Girokonto vorliegt
 - **THEN** zählt sie unter „Sonstiges“, mit dem Hinweis, dass die Abrechnung fehlt
+
+#### Scenario: Zahlung und Abrechnung stimmen nicht überein
+- **WHEN** die Abbuchung kleiner ist als die Abrechnung der Karte, z. B. eine Teilzahlung
+- **THEN** zählen die Umsätze der Karte, und die Auswertung nennt die Abweichung
 
 ### Requirement: Umbuchungen, Sparen und Eingänge
 Die App darf Umbuchungen auf eigene Konten und Eingänge nicht als Ausgabe zählen. Tagesgeld, Sparplan, Depot und andere Geldanlagen stehen in einer eigenen Zeile außerhalb der Gesamtausgaben. Eine Erstattung muss die Kategorie mindern, zu der sie gehört.
@@ -153,7 +157,7 @@ Die App muss nach jeder bezahlten Antwort speichern und darf einen Auszug erst e
 - **THEN** geht es beim ersten fehlenden Teil weiter
 
 ### Requirement: Schutz der Kontodaten
-Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten und nichts aus ausgenommenen Ordnern. Den ganzen Text darf sie nur von Dokumenten senden, die als Kontoauszug oder Kreditkartenabrechnung feststehen. Von Scans ohne lesbaren Text dürfen nur Seiten hinausgehen, die Haiku schon vom Einsortieren kennt. Genau den Text, den sie sendet, muss sie unmittelbar vorher auf Zugangsdaten prüfen. Bei Seiten, die als Bild hinausgehen, ist das nicht möglich. Vor jedem Senden und Speichern muss sie Freigabe, Suche, Root-Ordner und Ausnahmen neu prüfen. Gespeicherte Buchungen dürfen nicht in der Sicherung stehen. Sie werden gelöscht, wenn kein Dokument mit diesem Inhalt mehr in einem überwachten, nicht ausgenommenen Ordner liegt, ein Administrator die Freigabe unter „Berechtigungen“ entzieht, der Benutzer die Auswertung oder die Suche ausschaltet oder der Schlüssel des Pakets verloren geht. Beim Deinstallieren muss die App sie löschen. Buchungen dürfen nicht im Protokoll stehen.
+Die App darf nur sichtbare Dokumente des angemeldeten Benutzers auswerten und nichts aus ausgenommenen Ordnern. Den ganzen Text darf sie nur von Dokumenten senden, die als Kontoauszug oder Kreditkartenabrechnung feststehen. Von Scans ohne lesbaren Text dürfen nur Seiten hinausgehen, die Haiku schon vom Einsortieren kennt. Allen lesbaren Text des Dokuments muss sie unmittelbar vorher auf Zugangsdaten prüfen, auch wenn Seiten als Bild hinausgehen. Was nur im Bild steht, kann sie nicht prüfen. Volle Kontonummern darf sie auch dann nicht speichern, wenn Haiku sie aus einem Scan abliest. Vor jedem Senden und Speichern muss sie Freigabe, Suche, Root-Ordner und Ausnahmen neu prüfen. Gespeicherte Buchungen dürfen nicht in der Sicherung stehen. Sie werden gelöscht, wenn kein Dokument mit diesem Inhalt mehr in einem überwachten, nicht ausgenommenen Ordner liegt, ein Administrator die Freigabe unter „Berechtigungen“ entzieht, der Benutzer die Auswertung oder die Suche ausschaltet oder der Schlüssel des Pakets verloren geht. Beim Deinstallieren muss die App sie löschen. Buchungen dürfen nicht im Protokoll stehen.
 
 #### Scenario: Ordner nachträglich ausgenommen
 - **WHEN** der Benutzer den Ordner mit den Auszügen ausnimmt und dann fragt

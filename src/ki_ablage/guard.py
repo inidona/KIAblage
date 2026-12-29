@@ -34,14 +34,14 @@ NAME = re.compile(ACCESS + "|" + RECOVERY + r"|passw(ort|örter|oerter|ord)|kenn
 
 
 def ibans(text):
-    """Gueltige IBANs, auch mit Leerzeichen oder ueber einen Zeilenwechsel: [(Anfang, Ende, ohne Leerzeichen)]."""
+    """Gueltige IBANs, auch mit Leerzeichen, Bindestrichen oder ueber einen Zeilenwechsel: [(Anfang, Ende, ohne Leerzeichen)]."""
     out, at = [], 0
-    for m in re.finditer(r"(?=([A-Za-z]{2})\d\s{0,2}\d)", text):
+    for m in re.finditer(r"(?=([A-Za-z]{2})[\s-]{0,3}\d[\s-]{0,3}\d)", text):
         n = IBAN.get(m.group(1).upper())
         if not n or m.start() < at:
             continue
-        hit = re.compile(r"(?:[A-Za-z0-9]\s{0,2}){%d}[A-Za-z0-9]" % (n - 1)).match(text, m.start())
-        code = re.sub(r"\s", "", hit.group()).upper() if hit else ""
+        hit = re.compile(r"(?:[A-Za-z0-9][\s-]{0,3}){%d}[A-Za-z0-9]" % (n - 1)).match(text, m.start())
+        code = re.sub(r"[\s-]", "", hit.group()).upper() if hit else ""
         if code and int("".join(str(int(c, 36)) for c in code[4:] + code[:4])) % 97 == 1:
             out.append((m.start(), hit.end(), code))
             at = hit.end()
@@ -100,7 +100,7 @@ def in_text(text, ext=""):
         return MARK + "ein Passwort oder einen Schlüssel"
     plain, at = "", 0  # Kontonummern sehen aus wie Codes, geheim sind sie nicht
     for a, b, _ in ibans(text):
-        plain, at = plain + text[at:a] + "IBAN", b
+        plain, at = plain + text[at:a] + "Konto", b  # nicht „IBAN“: Was darauf folgt, gaelte sonst als Kontonummer
     plain += text[at:]
     if _code_near(plain) or re.search(r"geheimschlüssel", text, re.I) and TWO_FACTOR.search(text):
         return MARK + "einen Zugangscode"

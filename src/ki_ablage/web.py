@@ -12,6 +12,7 @@ from . import search
 from .drive import Drive, DriveError, find_dsm, is_dir
 from .engine import layout
 from .haiku import Haiku, HaikuBad, HaikuPause
+from .spending import OFF
 from .hub import group_id, group_names, is_admin, people
 
 
@@ -67,22 +68,26 @@ class App:
             raise ValueError("Die Suche ist unter Einstellungen ausgeschaltet.")
         if not search.ready():
             raise ValueError("Die Suche läuft auf dieser NAS nicht, weil Bibliotheken fehlen.")
-        q = str(b.get("q") or "").strip()[:300]
+        q, root = str(b.get("q") or "").strip()[:300], str(b.get("root") or "") or None
+        if root and root not in [r["path"] for r in e.cfg["roots"]]:
+            raise ValueError("Diesen Root-Ordner gibt es nicht mehr.")
         try:
-            return e.answer(q, b.get("last") if isinstance(b.get("last"), dict) else None) if b.get("answer") else dict(hits=e.find(q))
+            return e.answer(q, b.get("last") if isinstance(b.get("last"), dict) else None, root) if b.get("answer") else dict(hits=e.find(q, root))
         finally:
             search.release_later()
 
     def spending(self, e, user, b):
         """Stand einer laufenden Auswertung oder ihr Ergebnis."""
         job = e.spending.jobs.get(b["job"])
+        if not job and not e.spending.on():
+            raise ValueError(OFF)
         if not job:
             raise ValueError("Die Auswertung wurde unterbrochen. Stell die Frage noch einmal, fertige Auszüge kosten nichts mehr.")
         if job["error"]:
             raise ValueError(job["error"])
         if job["result"]:
             e.spending.jobs.pop(b["job"], None)  # nicht laenger im Speicher halten als noetig
-        return dict(total=job["total"], done=job["done"], result=job["result"])
+        return dict(total=job["total"], done=job["done"], waiting=job["waiting"], result=job["result"])
 
     def people(self, e, user, b):
         if not is_admin(user):
@@ -154,6 +159,8 @@ class App:
             for r in roots:
                 if self.hub.claimed(e, r["path"]):
                     raise ValueError("Diesen Teamordner verwaltet schon ein anderer Benutzer: " + r["path"])
+            if (new["roots"], new["exclude"]) != (e.cfg["roots"], e.cfg["exclude"]):
+                e.spending.jobs.clear()  # fertige Ergebnisse koennten Ausgenommenes enthalten
             again = new["photos"] and not e.cfg["photos"]
             e.cfg.update(**new)
         if not new["search"]:

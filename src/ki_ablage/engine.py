@@ -10,7 +10,7 @@ import unicodedata
 
 from . import doctext, guard, photo, search, watch
 from .drive import Drive, DriveError, find_dsm, is_dir, item_id, item_mtime
-from .spending import Spending
+from .spending import Spending, mask
 from .haiku import RULES_VERSION, THEMES, THEMES_FREE, Haiku, HaikuBad, HaikuPause
 from .tree import Tree
 
@@ -512,7 +512,7 @@ class Engine:
                 self.store.log("%d normale Fotos in %s geprüft, sie bleiben liegen" % (self.plain_photos, root))
                 self.plain_photos = 0
         if not self.unread and self.cfg["search"] and not self.deaf_search:
-            self.index.settle()
+            self.spending.settle()
         return soon
 
     def prune(self, root, there):
@@ -561,9 +561,9 @@ class Engine:
         self.unread.sort(key=lambda f: ((self.store.get(f["id"]) or {}).get("status") == "Bestand", -f["mtime"]))
 
     def off_limits(self, fid):
-        """Die Datei gibt es noch, aber die Suche darf sie nicht mehr kennen. Verschwundene tauchen vielleicht mit neuer ID wieder auf."""
+        """Ausgenommen oder zurueckgehalten. Verschwundenes und gerade in Arbeit Befindliches taucht vielleicht wieder auf."""
         rec = self.store.get(fid)
-        return bool(rec and not self.searchable(rec))
+        return bool(rec and (self.hidden(rec["root"], rec["parent"] + "/" + rec["name"]) or (rec["note"] or "").startswith(guard.MARK) or guard.in_name(rec["name"])))
 
     def read_one(self):
         """Liest ein Dokument fuer die Suche ein. Gibt die Dauer zurueck, 0 wenn nichts zu tun ist."""
@@ -605,7 +605,7 @@ class Engine:
         if not self.unread:
             search.release()
             if complete:
-                self.index.settle()
+                self.spending.settle()
         return max(time.time() - began, 0.001)
 
     def plain_text(self, f, allow=False):
@@ -626,9 +626,9 @@ class Engine:
             return "", digest
         return None if not allow and guard.in_text(text, ext) else text, digest
 
-    def visible(self):
-        """Was die Suche gerade zeigen darf."""
-        roots = {r["path"] for r in self.cfg["roots"]}
+    def visible(self, root=None):
+        """Was die Suche gerade zeigen darf, auf Wunsch nur aus einem Root-Ordner."""
+        roots = {r["path"] for r in self.cfg["roots"] if not root or r["path"] == root}
         rows = self.store.q("SELECT id,root,parent,name,status,note FROM files WHERE status IN (%s)" % ",".join("?" * len(SEARCHABLE)), *SEARCHABLE)
         read = self.index.known()
         return {r["id"]: r for r in rows if r["id"] in read and r["root"] in roots and self.searchable(r)}
@@ -642,33 +642,33 @@ class Engine:
     def shown(hits):
         return [dict(id=r["id"], name=r["name"], parent=r["parent"], text=search.excerpt(text, words), words=words) for r, text, words in hits]
 
-    def find(self, question):
-        return self.shown(self.matches(question))
+    def find(self, question, root=None):
+        return self.shown(self.matches(question, self.visible(root)))
 
-    def answer(self, question, last=None):
+    def answer(self, question, last=None, root=None):
         """Sucht auf der NAS und laesst Haiku erst passende Dokumente waehlen, dann daraus antworten."""
         if guard.asks(question):
             return dict(hits=[], answer=dict(text="Passwörter, PINs und Zugangscodes sucht die App nicht heraus, und deine Frage ging nicht an Haiku. Dokumente, in denen sie "
                         "so etwas erkennt, fehlen auch in der Suche. Du findest sie unter „Dokumente“ über den Namen.", found=False, read=0, sources=[], amounts=[], total=0))
-        again = self.spending.again(question, last)
+        again = self.spending.again(question, last, root)
         if again:
             return dict(hits=[], answer=None, spending=again)
         if not self.cfg["api_key"]:
             raise HaikuPause("Zum Beantworten fehlt noch der API-Key.")
         if self.store.cost() >= self.cfg["budget"]:
             raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.cfg["budget"], 3600)
-        known = self.visible()
+        known = self.visible(root)
         hits = self.matches(question, known)
         parts = {r["id"]: (r, text, words) for r, text, words in hits}
         listed = self.listing(question, known, [r["id"] for r, _, _ in hits])
         if not listed:
             return dict(hits=[], answer=None)
-        lines = ["%s/%s%s" % (known[i]["parent"], known[i]["name"], " (Textstelle: %s)" % search.excerpt(parts[i][1], parts[i][2]) if i in parts else "")
+        lines = ["%s/%s%s" % (known[i]["parent"], known[i]["name"], " (Textstelle: %s)" % search.excerpt(mask(parts[i][1])[0], parts[i][2]) if i in parts else "")
                  for i in listed]
         pick = self.haiku().pick(question, lines, ANSWER_DOCS)
         chosen = [listed[n] for n in pick["picks"]]
         if pick["spending"] and self.spending.on():
-            return dict(hits=[], answer=None, job=self.spending.start(pick, set(chosen)))
+            return dict(hits=[], answer=None, job=self.spending.start(pick, set(chosen), root))
         chosen = chosen or [r["id"] for r, _, _ in hits[:8]]
         if not chosen:
             return dict(hits=[], answer=None, hint=pick["spending"])
