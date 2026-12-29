@@ -1,0 +1,33 @@
+name: Downloadzahlen
+
+# Erneuert einmal am Tag die Downloadzahlen in der Paketquelle. Neue Versionen veröffentlicht build.yml.
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  zahlen:
+    if: github.repository == 'inidona/KIAblage' && github.ref == 'refs/heads/main' # nie in Forks
+    runs-on: ubuntu
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v7
+      - name: Zahlen erneuern
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: rm -rf quelle && python3 tools/paketquelle.py quelle --zahlen
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: quelle
+      - uses: actions/deploy-pages@v5
