@@ -2,7 +2,7 @@
 # Baut dist/KIAblage-<Version>.spk. Aufruf: ./build.sh <Ordner mit den Wheels aus requirements.txt>
 set -e
 cd "$(dirname "$0")"
-WHEELS=$1; VERSION=0.7.17-0047
+WHEELS=$1; VERSION=0.7.22-0052
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/app/lib" "$T/spk" dist
 cp -r src/ki_ablage "$T/app/lib/"
@@ -23,7 +23,7 @@ os_min_ver="7.0-40000"
 displayname="KI-Ablage"
 description="Klassifiziert, labelt und sortiert Dokumente in Synology Drive automatisch mit Claude Haiku."
 arch="x86_64"
-maintainer="Privat"
+maintainer="Andreas Mueller (inidona)"
 dsmuidir="ui"
 dsmappname="KIAblage.AppInstance"
 install_dep_packages="SynologyDrive"

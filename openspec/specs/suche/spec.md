@@ -62,7 +62,7 @@ Haiku muss Beträge einzeln liefern, die Summe muss die App bilden.
 ## Technik
 
 - `search.onnx` macht aus jedem Textabschnitt (900 Zeichen, höchstens 40 je Dokument) 384 Zahlen. Es ist multilingual-e5-small (MIT), von 118 auf 41 MB gekürzt: Behalten sind nur Wortstücke in lateinischer Schrift und solche aus einem deutschen Korpus (`tools/suchmodell.py`).
-- Text und Zahlen liegen je Benutzer in `suche.db`, nicht in der Sicherung, weil sich alles neu einlesen lässt.
+- Text und Zahlen liegen je Benutzer in `suche.db`, nicht in der Sicherung, weil sich alles neu einlesen lässt. Die Buchungen aus Kontoauszügen liegen ebenfalls dort (Spec `ausgaben`). Sie neu zu lesen kostet noch einmal, dafür liegen sie nicht in Drive.
 - Gesucht wird nach Wörtern (auch als Wortteil) und nach Sinn, beide Ranglisten werden zusammengeführt.
 - Ob ein Treffer sichtbar ist, entscheidet bei jeder Suche der aktuelle Stand der Datei.
 - Der erste Schritt über die Dokumentliste ist nötig, weil ein Wort wie „Gesundheitskosten“ in keiner Rechnung steht.

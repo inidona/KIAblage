@@ -10,6 +10,7 @@ import unicodedata
 
 from . import doctext, guard, photo, search, watch
 from .drive import Drive, DriveError, find_dsm, is_dir, item_id, item_mtime
+from .spending import PAGES as READ_PAGES, Spending, mask  # so viele Seiten je PDF liest auch die Suche, sonst passt die Pruefsumme nicht
 from .haiku import RULES_VERSION, THEMES, THEMES_FREE, Haiku, HaikuBad, HaikuPause
 from .tree import Tree
 
@@ -31,7 +32,6 @@ PROBE = 10  # so lange wartet der Selbsttest auf die Meldung
 POLL, POLL_FOR = 10, 300  # gemeldete Datei fehlt noch in Drive: so oft und so lange nachsehen
 SEARCHABLE = ("Einsortiert", "Gelabelt", "Von dir abgelegt", "Inbox", "Bestand", "Rückgängig")
 ANSWER_DOCS, ANSWER_SCANS, ANSWER_LIST = 30, 5, 1500  # gelesene Dokumente je Antwort, davon ganze Scans, Laenge der Liste zur Auswahl
-READ_PAGES = 60  # so viele Seiten je PDF liest die Suche
 AGAIN = (60, 180, 600, 3600)  # Drive kennt neue Dateien oft erst nach der Sofortmeldung: noch einmal nachsehen
 
 
@@ -228,6 +228,7 @@ class Engine:
         self.tell, self.skipped = False, 0
         self.missing, self.looked = {}, 0.0
         self.index, self.unread, self.deaf_search = search.Index(os.path.join(var, "suche.db")), [], ""
+        self.spending = Spending(self)
         self.epoch = 0  # zaehlt Eingriffe aus der Oberflaeche, die eine laufende Dateiliste veralten lassen
 
     # -- Verbindungen ------------------------------------------------------
@@ -509,6 +510,8 @@ class Engine:
             if self.plain_photos:
                 self.store.log("%d normale Fotos in %s geprüft, sie bleiben liegen" % (self.plain_photos, root))
                 self.plain_photos = 0
+        if not self.unread and self.cfg["search"] and not self.deaf_search:
+            self.spending.settle()
         return soon
 
     def prune(self, root, there):
@@ -549,11 +552,17 @@ class Engine:
         rows = {r["id"]: r for r in self.store.q("SELECT id,root,parent,name,status,note,data LIKE '%\"facts\"%' facts FROM files WHERE root=?", root)}
         rows = {i: r for i, r in rows.items() if self.searchable(r) and (r["facts"] or r["name"].rsplit(".", 1)[-1].lower() not in photo.IMAGES)}
         old = self.index.stamps(root)
-        self.index.drop([i for i in old if i not in rows])
+        gone = [i for i in old if i not in rows]
+        self.index.drop(gone, purge=[i for i in gone if self.off_limits(i)])
         self.unread += [dict(f, root=root) for f in files if f["id"] in rows and old.get(f["id"]) != self.stamp(f)
                         and (rows[f["id"]]["parent"], rows[f["id"]]["name"]) == (f["parent"], f["name"])]
         # Einsortiertes und Neues zuerst, alter Bestand danach
         self.unread.sort(key=lambda f: ((self.store.get(f["id"]) or {}).get("status") == "Bestand", -f["mtime"]))
+
+    def off_limits(self, fid):
+        """Ausgenommen oder zurueckgehalten. Verschwundenes und gerade in Arbeit Befindliches taucht vielleicht wieder auf."""
+        rec = self.store.get(fid)
+        return bool(rec and (self.hidden(rec["root"], rec["parent"] + "/" + rec["name"]) or (rec["note"] or "").startswith(guard.MARK) or guard.in_name(rec["name"])))
 
     def read_one(self):
         """Liest ein Dokument fuer die Suche ein. Gibt die Dauer zurueck, 0 wenn nichts zu tun ist."""
@@ -575,44 +584,50 @@ class Engine:
             f = self.unread.pop(0)
         except IndexError:  # gerade in der Oberflaeche ausgeschaltet
             return 0
-        rec = self.store.get(f["id"])
+        rec, complete = self.store.get(f["id"]), True
         try:
             if rec and rec["root"] == f["root"] and self.searchable(rec) and any(r["path"] == f["root"] for r in self.cfg["roots"]):
                 facts = rec["data"].get("facts") or {}
                 head = [f["name"].rsplit(".", 1)[0]] + [facts.get(k) for k in ("provider", "doctor", "person", "subject", "doc_type")] + list(facts.get("tags") or [])
-                text = self.plain_text(f, rec["data"].get("allow"))
+                text, digest = self.plain_text(f, rec["data"].get("allow"))
                 if text is None:  # Passwoerter oder Schluessel: nicht einmal den Inhalt im Index aufheben
                     head, text = [], ""
                 self.index.put(f["id"], f["root"], self.stamp(f), ", ".join(dict.fromkeys(str(h) for h in head if h)), text)
+                self.index.relink(f["id"], f["root"], self.stamp(f), digest)
         except DriveError as e:
             if e.down or e.login:
-                self.unread = []  # die naechste Pruefung merkt alles wieder vor
+                self.unread, complete = [], False  # die naechste Pruefung merkt alles wieder vor
         except Exception as e:
             self.store.log("%s: für die Suche nicht lesbar (%s)" % (f["name"], e), "warnung")
         if not self.cfg["search"]:  # waehrenddessen ausgeschaltet
             self.index.clear()
         if not self.unread:
             search.release()
+            if complete:
+                self.spending.settle()
         return max(time.time() - began, 0.001)
 
     def plain_text(self, f, allow=False):
-        """Text einer Datei, ohne Haiku. Leer, wenn sie keinen hat. None, wenn sie vermutlich Passwoerter enthaelt."""
+        """Text einer Datei, ohne Haiku, und bei PDFs die Pruefsumme fuer die Buchungen. Leer, wenn sie keinen hat. None, wenn sie vermutlich Passwoerter enthaelt."""
+        digest = ""
         ext = f["name"].rsplit(".", 1)[-1].lower()
         if ext in photo.IMAGES:
-            return ""
+            return "", digest
         content = self.drive().download(f["id"], f["name"])
         try:
             if ext == "pdf":
-                text = "\n".join(t for t in doctext.page_texts(doctext.open_pdf(content), READ_PAGES) if doctext.legible(t))
+                pages = doctext.page_texts(doctext.open_pdf(content), READ_PAGES)
+                digest = doctext.digest(pages, content)
+                text = "\n".join(t for t in pages if doctext.legible(t))
             else:
                 text = doctext.office_text(ext, content) if ext in OFFICE else content.decode("utf-8", "replace")
         except Exception:  # kaputt oder mit Passwort geschuetzt: dann zaehlt nur der Name
-            return ""
-        return None if not allow and guard.in_text(text, ext) else text
+            return "", digest
+        return None if not allow and guard.in_text(text, ext) else text, digest
 
-    def visible(self):
-        """Was die Suche gerade zeigen darf."""
-        roots = {r["path"] for r in self.cfg["roots"]}
+    def visible(self, root=None):
+        """Was die Suche gerade zeigen darf, auf Wunsch nur aus einem Root-Ordner."""
+        roots = {r["path"] for r in self.cfg["roots"] if not root or r["path"] == root}
         rows = self.store.q("SELECT id,root,parent,name,status,note FROM files WHERE status IN (%s)" % ",".join("?" * len(SEARCHABLE)), *SEARCHABLE)
         read = self.index.known()
         return {r["id"]: r for r in rows if r["id"] in read and r["root"] in roots and self.searchable(r)}
@@ -626,29 +641,36 @@ class Engine:
     def shown(hits):
         return [dict(id=r["id"], name=r["name"], parent=r["parent"], text=search.excerpt(text, words), words=words) for r, text, words in hits]
 
-    def find(self, question):
-        return self.shown(self.matches(question))
+    def find(self, question, root=None):
+        return self.shown(self.matches(question, self.visible(root)))
 
-    def answer(self, question):
+    def answer(self, question, last=None, root=None):
         """Sucht auf der NAS und laesst Haiku erst passende Dokumente waehlen, dann daraus antworten."""
         if guard.asks(question):
             return dict(hits=[], answer=dict(text="Passwörter, PINs und Zugangscodes sucht die App nicht heraus, und deine Frage ging nicht an Haiku. Dokumente, in denen sie "
                         "so etwas erkennt, fehlen auch in der Suche. Du findest sie unter „Dokumente“ über den Namen.", found=False, read=0, sources=[], amounts=[], total=0))
+        again = self.spending.again(question, last, root)
+        if again:
+            return dict(hits=[], answer=None, spending=again)
         if not self.cfg["api_key"]:
             raise HaikuPause("Zum Beantworten fehlt noch der API-Key.")
         if self.store.cost() >= self.cfg["budget"]:
             raise HaikuPause("Das Monatsbudget von %.2f $ ist erreicht." % self.cfg["budget"], 3600)
-        known = self.visible()
+        known = self.visible(root)
         hits = self.matches(question, known)
         parts = {r["id"]: (r, text, words) for r, text, words in hits}
         listed = self.listing(question, known, [r["id"] for r, _, _ in hits])
         if not listed:
             return dict(hits=[], answer=None)
-        lines = ["%s/%s%s" % (known[i]["parent"], known[i]["name"], " (Textstelle: %s)" % search.excerpt(parts[i][1], parts[i][2]) if i in parts else "")
+        lines = ["%s/%s%s" % (known[i]["parent"], known[i]["name"], " (Textstelle: %s)" % search.excerpt(mask(parts[i][1])[0], parts[i][2]) if i in parts else "")
                  for i in listed]
-        chosen = [listed[n] for n in self.haiku().pick(question, lines, ANSWER_DOCS)] or [r["id"] for r, _, _ in hits[:8]]
+        pick = self.haiku().pick(question, lines, ANSWER_DOCS, self.spending.on())
+        chosen = [listed[n] for n in pick["picks"]]
+        if pick["spending"] and self.spending.on():
+            return dict(hits=[], answer=None, job=self.spending.start(pick, set(chosen), root))
+        chosen = chosen or [r["id"] for r, _, _ in hits[:8]]
         if not chosen:
-            return dict(hits=[], answer=None)
+            return dict(hits=[], answer=None, hint=pick["spending"])
         docs, scans = [], 0
         for i in chosen:
             r = known[i]
@@ -660,7 +682,7 @@ class Engine:
         text, found, sources, amounts = self.haiku().answer(question, docs)
         ref = lambda n: dict(id=chosen[n], name=known[chosen[n]]["name"])
         shown = self.shown([parts.get(i) or (known[i], self.index.passages(i, ""), []) for i in chosen])
-        return dict(hits=shown, answer=dict(text=text, found=found, read=len(chosen), sources=[ref(n) for n in sources],
+        return dict(hits=shown, hint=pick["spending"], answer=dict(text=text, found=found, read=len(chosen), sources=[ref(n) for n in sources],
                     amounts=[dict(ref(a["document"]), label=a["label"], date=a["date"], euro=round(a["euro"], 2)) for a in amounts],
                     total=round(sum(round(a["euro"] * 100) for a in amounts) / 100, 2)))
 
@@ -1318,6 +1340,10 @@ class Engine:
         """Der Nutzer sagt: darf trotzdem an Haiku."""
         with self.lock:
             rec = self.store.get(fid)
+            if rec and not (rec["note"] or "").startswith(guard.MARK) and self.index.stamp(fid):  # erst beim Einlesen oder beim Auswerten aufgefallen
+                self.store.put(fid, data=dict(rec["data"], allow=True))
+                self.index.drop([fid])  # die naechste Pruefung liest es ein
+                return
             if not rec or not (rec["note"] or "").startswith(guard.MARK):
                 raise DriveError("Dieses Dokument wurde nicht zurückgehalten.")
             if rec["status"] in ("Inbox", "Gelabelt"):

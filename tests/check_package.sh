@@ -39,9 +39,11 @@ assert (p["package"], p["version"], p["size"], p["md5"]) == ("KIAblage", v, len(
 assert p["link"].endswith("/v%s/KIAblage-%s.spk" % (v, v)) and all(os.path.getsize(d + "/" + u.split("/")[-1]) for u in p["thumbnail"])
 P
 # Alles einmal mit der offiziellen und einmal nur mit der internen Drive-API, gleichzeitig
-run() { KI_TEST_API=$1 PYTHONPATH="$T/app/lib" "${PYTHON:-python3}" "$(dirname "$0")/test_app.py" > "$T/$1.log" 2>&1; }
-run offiziell & A=$!
-run intern & B=$!
-R=0; wait $A || R=1; wait $B || R=1
-for m in offiziell intern; do echo "== Drive-API: $m"; cat "$T/$m.log"; done
+run() { KI_TEST_API=$1 PYTHONPATH="$T/app/lib" "${PYTHON:-python3}" "$(dirname "$0")/test_app.py" "$2" > "$T/$1.$2.log" 2>&1; }
+TESTS=$(sed -n 's/^class \(.*\)(unittest.TestCase):.*/\1/p' "$(dirname "$0")/test_app.py")
+P=
+for m in offiziell intern; do for c in $TESTS; do run $m $c & P="$P $!"; done; done
+R=0
+for p in $P; do wait $p || R=1; done
+for m in offiziell intern; do for c in $TESTS; do echo "== Drive-API: $m, $c"; cat "$T/$m.$c.log"; done; done
 exit $R

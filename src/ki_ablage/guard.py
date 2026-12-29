@@ -27,7 +27,25 @@ NEAR = re.compile(r"(?<![a-zäöüß])(?:%s)(?![a-zäöüß])(.{0,200})" % ACCES
 NUMBERED = re.compile(r"(?:nummer|nr\.?|iban|bic|telefon|tel\.?|fax|hrb)[ \t]*:?[ \t]*$", re.I)
 TWO_FACTOR = re.compile(r"zwei-?(?:faktor|stufen)|two-?factor|\b2fa\b", re.I)
 ASKED = re.compile(r"(?<![\w-])(?:%s|%s|%s)(?![a-zäöüß])" % (WORDS, PINS, RECOVERY), re.I)
+# Laenge je Land, damit auch direkt angehaengter Text nicht stoert
+IBAN = dict(DE=22, AT=20, CH=21, LI=21, NL=18, BE=16, LU=20, FR=27, MC=27, IT=27, SM=27, ES=24, PT=25, GB=22, IE=22, DK=18, SE=24, NO=15, FI=18, PL=28,
+            CZ=24, SK=24, HU=28, SI=19, HR=21, RO=24, BG=22, GR=27, EE=20, LV=21, LT=20, MT=31, CY=28, TR=26)
 NAME = re.compile(ACCESS + "|" + RECOVERY + r"|passw(ort|örter|oerter|ord)|kennw(ort|örter)|zugangsdaten|api[-_ ]?keys?\b|private[-_ ]?key", re.I)
+
+
+def ibans(text):
+    """Gueltige IBANs, auch mit Leerzeichen, Bindestrichen oder ueber einen Zeilenwechsel: [(Anfang, Ende, ohne Leerzeichen)]."""
+    out, at = [], 0
+    for m in re.finditer(r"(?=([A-Za-z]{2})[\s-]{0,3}\d[\s-]{0,3}\d)", text):
+        n = IBAN.get(m.group(1).upper())
+        if not n or m.start() < at:
+            continue
+        hit = re.compile(r"(?:[A-Za-z0-9][\s-]{0,3}){%d}[A-Za-z0-9]" % (n - 1)).match(text, m.start())
+        code = re.sub(r"[\s-]", "", hit.group()).upper() if hit else ""
+        if code and int("".join(str(int(c, 36)) for c in code[4:] + code[:4])) % 97 == 1:
+            out.append((m.start(), hit.end(), code))
+            at = hit.end()
+    return out
 
 
 def _secret(value):
@@ -80,12 +98,16 @@ def in_text(text, ext=""):
             return MARK + "ein Passwort oder einen Schlüssel"
     if any(_secret(m.group(1)) for m in ALONE.finditer(text)):
         return MARK + "ein Passwort oder einen Schlüssel"
-    if _code_near(text) or re.search(r"geheimschlüssel", text, re.I) and TWO_FACTOR.search(text):
+    plain, at = "", 0  # Kontonummern sehen aus wie Codes, geheim sind sie nicht
+    for a, b, _ in ibans(text):
+        plain, at = plain + text[at:a] + "Konto", b  # nicht „IBAN“: Was darauf folgt, gaelte sonst als Kontonummer
+    plain += text[at:]
+    if _code_near(plain) or re.search(r"geheimschlüssel", text, re.I) and TWO_FACTOR.search(text):
         return MARK + "einen Zugangscode"
     if PIN.search(text):
         return MARK + "eine PIN oder PUK"
-    codes = [c for c in CODE.findall(text) if not re.match(r"\d{4}-\d\d-\d\d$", c)]
-    if len(set(codes)) >= 3 and RECOVERY_TEXT.search(text) or _code_list(text):
+    codes = [c for c in CODE.findall(plain) if not re.match(r"\d{4}-\d\d-\d\d$", c)]
+    if len(set(codes)) >= 3 and RECOVERY_TEXT.search(plain) or _code_list(plain):
         return MARK + "Wiederherstellungscodes"
     lines = text.split("\n")
     cells = lines if ext == "xlsx" else re.split(r"[;,\t]", next((l for l in lines if l.strip()), "")) if ext == "csv" else ()

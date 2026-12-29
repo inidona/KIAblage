@@ -12,6 +12,7 @@ from . import search
 from .drive import Drive, DriveError, find_dsm, is_dir
 from .engine import layout
 from .haiku import Haiku, HaikuBad, HaikuPause
+from .spending import OFF
 from .hub import group_id, group_names, is_admin, people
 
 
@@ -55,7 +56,7 @@ class App:
         counts = {r["status"]: r["n"] for r in s.q("SELECT status, COUNT(*) n FROM files WHERE root IN (%s) GROUP BY status" % known, *paths)}
         admin = is_admin(user)
         return dict(config=dict(roots=[dict(r, layout=layout(r)) for r in c["roots"]], exclude=c["exclude"], budget=c["budget"], rename=c["rename"],
-                                text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"], crop=c["crop"], merge=c["merge"], guard=c["guard"], search=c["search"],
+                                text_layer=c["text_layer"], db_backup=c["db_backup"], active=c["active"], interval=c["interval"], photos=c["photos"], crop=c["crop"], merge=c["merge"], guard=c["guard"], search=c["search"], spending=c["spending"],
                                 has_password=bool(c["password"]), has_key=bool(c["api_key"])),
                     user=user, admin=dict(everyone=g["everyone"], users=g["users"], group=g["group"]) if admin else None,
                     state=e.state, watch=e.watch_ok, cost=s.cost(), files=files, total=total, recent=recent, counts=counts,
@@ -67,11 +68,26 @@ class App:
             raise ValueError("Die Suche ist unter Einstellungen ausgeschaltet.")
         if not search.ready():
             raise ValueError("Die Suche läuft auf dieser NAS nicht, weil Bibliotheken fehlen.")
-        q = str(b.get("q") or "").strip()[:300]
+        q, root = str(b.get("q") or "").strip()[:300], str(b.get("root") or "") or None
+        if root and root not in [r["path"] for r in e.cfg["roots"]]:
+            raise ValueError("Diesen Root-Ordner gibt es nicht mehr.")
         try:
-            return e.answer(q) if b.get("answer") else dict(hits=e.find(q))
+            return e.answer(q, b.get("last") if isinstance(b.get("last"), dict) else None, root) if b.get("answer") else dict(hits=e.find(q, root))
         finally:
             search.release_later()
+
+    def spending(self, e, user, b):
+        """Stand einer laufenden Auswertung oder ihr Ergebnis."""
+        job = e.spending.jobs.get(b["job"])
+        if not job and not e.spending.on():
+            raise ValueError(OFF)
+        if not job:
+            raise ValueError("Die Auswertung wurde unterbrochen. Stell die Frage noch einmal, fertige Auszüge kosten nichts mehr.")
+        if job["error"]:
+            raise ValueError(job["error"])
+        if job["result"]:
+            e.spending.jobs.pop(b["job"], None)  # nicht laenger im Speicher halten als noetig
+        return dict(total=job["total"], done=job["done"], waiting=job["waiting"], result=job["result"])
 
     def people(self, e, user, b):
         if not is_admin(user):
@@ -129,7 +145,7 @@ class App:
         interval = int(b.get("interval", 5))
         if interval not in (5, 15, 60, 360, 1440):
             raise ValueError("Ungültiger Prüfabstand.")
-        new = dict(interval=interval, photos=bool(b.get("photos", True)), crop=bool(b.get("crop", True)), merge=bool(b.get("merge", True)), guard=bool(b.get("guard", True)), search=bool(b.get("search", True)), roots=roots, exclude=[str(x).strip() for x in b["exclude"] if str(x).strip()], budget=budget,
+        new = dict(interval=interval, photos=bool(b.get("photos", True)), crop=bool(b.get("crop", True)), merge=bool(b.get("merge", True)), guard=bool(b.get("guard", True)), search=bool(b.get("search", True)), spending=bool(b.get("spending") and b.get("search", True)), roots=roots, exclude=[str(x).strip() for x in b["exclude"] if str(x).strip()], budget=budget,
                    rename=bool(b["rename"]), text_layer=bool(b["text_layer"]), db_backup=bool(b["db_backup"]),
                    active=bool(b["active"]))
         if b.get("api_key"):
@@ -143,11 +159,15 @@ class App:
             for r in roots:
                 if self.hub.claimed(e, r["path"]):
                     raise ValueError("Diesen Teamordner verwaltet schon ein anderer Benutzer: " + r["path"])
+            if (new["roots"], new["exclude"]) != (e.cfg["roots"], e.cfg["exclude"]):
+                e.spending.jobs.clear()  # fertige Ergebnisse koennten Ausgenommenes enthalten
             again = new["photos"] and not e.cfg["photos"]
             e.cfg.update(**new)
         if not new["search"]:
             e.unread = []
             e.index.clear()
+        if not new["spending"]:
+            e.spending.clear()
         if again:
             e.recheck_photos()
         threading.Thread(target=e.forget_roots, daemon=True).start()  # wartet, bis das laufende Dokument fertig ist
@@ -213,7 +233,7 @@ class App:
 
 
 COMMANDS = {"state", "access", "people", "password", "forget", "save", "testkey", "browse", "undo", "redo", "isdoc", "allow",
-            "redoall", "selftest", "scan", "adopt", "look", "restore", "search"}
+            "redoall", "selftest", "scan", "adopt", "look", "restore", "search", "spending"}
 
 
 def answer(app, msg):

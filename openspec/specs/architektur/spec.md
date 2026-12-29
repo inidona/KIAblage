@@ -75,6 +75,8 @@ flowchart TB
     ENG --> PHOTO[photo.py: Foto oder Dokument]
     ENG --> DOC[doctext.py: PDF, Office, Textebene]
     ENG --> SEARCH[search.py: Suche]
+    ENG --> SPEND[spending.py: Ausgaben]
+    SPEND --> SEARCH
     ENG --> DRIVE[drive.py: Drive-API]
     ENG --> HAIKU[haiku.py: Anfragen]
 ```

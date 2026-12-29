@@ -1,7 +1,7 @@
-import functools, io, json, os, shutil, sys, tempfile, time, unittest
+import datetime, functools, io, json, os, re, shutil, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.dirname(__file__))
 import fake
-from ki_ablage import engine, haiku, doctext, hub, watch, web
+from ki_ablage import engine, haiku, doctext, hub, spending, watch, web
 from ki_ablage.drive import DriveError
 from ki_ablage.engine import Engine, tax_labels
 from ki_ablage.store import Config, Store
@@ -781,6 +781,307 @@ class T(unittest.TestCase):
         self.assertTrue(110 < waits[1] <= 120, waits)
 
 
+def iban(n, bank="37040044"):
+    """Erfundene IBAN mit gueltiger Pruefziffer."""
+    b = bank + "%010d" % n
+    return "DE%02d%s" % (98 - int(b + "131400") % 97, b)
+
+
+def bank_pdf(*pages, **kw):
+    """Kontoauszug mit Text. Eine leere Seite bleibt ohne Text."""
+    return doctext.add_text_layer(scan(len(pages)), {i: p for i, p in enumerate(pages) if p})
+
+
+class SpendingTest(unittest.TestCase):
+    setUp, new, tearDown, read = T.setUp, T.new, T.tearDown, T.read
+    A, B = iban(11111111), iban(22222222)
+
+    def on(self): self.cfg.update(spending=True)
+
+    def month(self, m, rows, own=None, opening=1000.0, closing=None, **k):
+        """Auszug eines Monats. rows: (Tag, Name, Betrag, Kategorie[, Gegenkonto])."""
+        end = opening + sum(r[2] for r in rows) if closing is None else closing
+        head = dict(dict(Bank="Musterbank", Von=m + "-01", Bis=m + "-28", Alt="%.2f" % opening, Neu="%.2f" % end), **k)
+        own = own or self.A
+        lines = ["Kontoauszug", "Konto: " + " ".join(own[i:i + 4] for i in range(0, len(own), 4))] + ["%s: %s" % x for x in head.items()]
+        return bank_pdf("\n".join(lines + ["%s-%02d;%s;Zweck;%.2f;%s;%s" % (m, r[0], r[1], r[2], r[3], r[4] if len(r) > 4 else "-") for r in rows]))
+
+    def put(self, name, data): i = self.w.add(R + "/Bank/" + name, data); self.scan(); self.st.put(i, data={}); return i  # wie alter Bestand, den Haiku nie gelesen hat
+
+    def scan(self): self.e.rescan(); self.e.sweep(); self.read()
+
+    def ask(self, q="Wofür gebe ich mein Geld aus?", last=None):
+        r = self.e.answer(q, last)
+        if r.get("spending"): return r["spending"]
+        j = self.e.spending.jobs[r["job"]]; j["thread"].join(20); self.assertIsNone(j["error"]); return j["result"]
+
+    def sent(self): return [b for b in self.w.haiku if "bookings" in b["output_config"]["format"]["schema"]["properties"]]
+
+    def cats(self, r): return [(x["name"], x["euro"]) for x in r["rows"]]
+
+    def test_categories(self):
+        self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Markthalle", -60.1, "Lebensmittel"), (4, "Vermieter", -800, "Wohnen"), (5, "Markthalle", -39.9, "Lebensmittel"), (6, "Laden", -100, "Einkauf"),
+            (9, "Laden", 30, "Einkauf"), (10, "Firma", 2000, "Eingang"), (11, "Depot", -100, "Sparen"), (12, "Kiosk", -0.1, "Sonstiges"), (13, "Kiosk", -0.2, "Sonstiges")]))
+        r = self.e.answer("Wofür gebe ich mein Geld aus?"); self.assertTrue(r["hint"]); self.assertNotIn("job", r); self.assertEqual(self.sent(), []); lead = "nimm Kontoauszuege"; self.assertNotIn(lead, str(self.w.haiku))  # Schalter aus
+        self.on(); r = self.ask(); self.assertEqual(self.cats(r), [("Wohnen", 800), ("Lebensmittel", 100), ("Einkauf", 70), ("Sonstiges", 0.3)])
+        self.assertEqual((r["total"], r["saving"]["euro"], r["notes"][:1], [s["ok"] for s in r["sources"]]), (970.3, 100, [r["notes"][0]], [True])); self.assertIn("Es fehlen Auszüge für", r["notes"][0])
+        self.assertEqual([i["payee"] for i in r["rows"][1]["items"]], ["Markthalle", "Markthalle"]); self.assertEqual(r["rows"][1]["items"][0]["euro"], 60.1); self.assertEqual(r["rows"][0]["share"], 82.4)
+        text = json.dumps(self.w.haiku, ensure_ascii=False); self.assertIn("[Konto 1, endet auf %s]" % self.A[-4:], text); self.assertNotIn(self.A[4:12], text.replace(" ", ""))
+        raw = b"".join(p.read_bytes() for p in Path(self.dir).glob("suche.db*")); st = json.dumps(self.e.index.q("SELECT data FROM statements")); self.assertNotIn(self.A, st); self.assertIn(b"Vermieter", raw)
+        self.assertIn(lead, str(self.w.haiku))
+        # Nachfrage: ohne Haiku, auch ohne Budget, mit dem Zeitraum der letzten Auswertung
+        n = len(self.w.haiku); self.cfg.update(budget=0.0); s = self.ask("Was ist Sonstiges genau?", last=r); self.assertEqual(len(self.w.haiku), n)
+        self.assertEqual([(p["payee"], p["count"], p["euro"], len(p["items"])) for p in s["rows"][0]["payees"]], [("Kiosk", 2, 0.3, 2)]); self.assertEqual((s["start"], len(s["rows"])), (r["start"], 1))
+        self.cfg.update(budget=5.0); self.w.pick = "nichts"
+        for q in ("Was hat die Haustür gekostet?", "Wie hoch waren meine Gesundheitskosten 2024?", "Was war Sonstiges im Oktober?"): self.assertNotIn("spending", self.e.answer(q, r)); self.assertNotIn("job", self.e.answer(q, r))
+        self.assertNotIn("Vermieter", str(self.st.q("SELECT text FROM log")) + "".join(l["text"] for l in self.st.q("SELECT text FROM log")))
+
+    def test_period_and_gaps(self):
+        for m in ("2026-08", "2026-09", "2026-11"): self.put("Kontoauszug %s.pdf" % m, self.month(m, [(3, "Markthalle " + m, -10, "Lebensmittel")]))
+        self.put("Kontoauszug 2023-01.pdf", self.month("2023-01", [(3, "Alt", -10, "Auto")])); self.on()
+        self.w.period = dict(start="2026-11-01", end="2026-11-30"); r = self.ask(); self.assertEqual(r["total"], 10); self.assertEqual(r["notes"], []); self.assertEqual(len(self.sent()), 1)
+        self.w.period = dict(start="2026-08-01", end="2026-11-30"); r = self.ask(); self.assertEqual(r["total"], 30); self.assertEqual(len(r["notes"]), 1); self.assertIn("Oktober 2026.", r["notes"][0])
+        self.w.period = {}; r = self.ask(); self.assertEqual((r["total"], r["start"], r["end"]), (30, "2025-11-29", "2026-11-28")); self.assertEqual(len(self.sent()), 3)  # 2023 bleibt ungelesen
+        self.w.period = dict(start="2020-01-01", end="2020-12-31"); r = self.ask(); self.assertEqual((r["rows"], r["sources"]), ([], []))
+        self.w.period = dict(start="2026-08-01", end="2026-11-30", category="Auto"); self.assertEqual(self.ask("Wofür gebe ich beim Auto Geld aus?")["rows"], [])
+
+    def test_undated_are_dated_locally(self):
+        self.put("Kontoauszug alt.pdf", self.month("2019-03", [(3, "Alt", -10, "Auto")])); self.put("Kontoauszug neu.pdf", self.month("2026-11", [(3, "Neu", -10, "Auto")])); self.on()
+        self.w.period = dict(start="2026-11-01", end="2026-11-30"); self.assertEqual(self.ask()["total"], 10); self.assertEqual(len(self.sent()), 1)
+
+    def test_paid_once(self):
+        i = self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Markthalle", -10, "Lebensmittel")])); self.on(); self.ask(); self.assertEqual(len(self.sent()), 1)
+        self.ask(); self.w.items[i]["name"] = "Auszug.pdf"; self.scan(); self.assertEqual(self.ask()["total"], 10); self.assertEqual(self.ask()["sources"][0]["name"], "Auszug.pdf")
+        it = self.w.items.pop(i); j = self.w.nid(); self.w.items[j] = dict(it, name="Kontoauszug neu 2026-11.pdf")  # neue ID
+        keep, engine.GONE = engine.GONE, 0
+        try: self.scan(); self.scan()
+        finally: engine.GONE = keep
+        self.new(); self.scan(); self.assertEqual(self.ask()["total"], 10); self.assertEqual(len(self.sent()), 1); self.assertEqual(list(self.e.index.links()), [j])
+        # Datei weg: Buchungen weg
+        self.w.items.pop(j); engine.GONE = 0
+        try: self.scan(); self.scan()
+        finally: engine.GONE = keep
+        self.assertEqual(self.e.index.q("SELECT * FROM statements"), []); self.assertEqual(self.e.index.links(), {})
+
+    def test_long_statement_resumes(self):
+        rows = [(1 + n % 28, "Laden %d" % n, -1, "Einkauf") for n in range(700)]
+        self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", rows)); self.on(); self.w.haiku_down = {"Laden 300;": 529}
+        r = self.ask(); n = len(self.sent()); self.assertGreater(n, 0); self.assertEqual(r["problems"][0]["name"], "Kontoauszug 2026-11.pdf"); self.assertIn("nicht vollständig", " ".join(r["notes"]))
+        self.new(); r = self.ask(); self.assertEqual((r["total"], r["problems"], [s["ok"] for s in r["sources"]]), (700, [], [True])); self.assertGreater(len(self.sent()), n)
+        firsts = [b["messages"][0]["content"][0]["text"] for b in self.sent()]; self.assertEqual(len(firsts), len(set(firsts)))  # kein Teil doppelt
+
+    def test_unusable_answer_and_balance(self):
+        self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Markthalle", -10, "Lebensmittel")], closing=940.0)); self.on()
+        r = self.ask(); self.assertIn("50,00 €", " ".join(r["notes"])); self.assertFalse(r["sources"][0]["ok"])
+        keep, fake.statement = fake.statement, lambda w, c: "kein Objekt"
+        self.put("Kontoauszug 2026-10.pdf", self.month("2026-10", [(3, "Markthalle", -10, "Lebensmittel")]))
+        ask, haiku.Haiku._ask = haiku.Haiku._ask, lambda s, *a: (ask(s, *a), exec("raise X('unbrauchbar', True)", dict(X=haiku.HaikuBad)))[0] if a[1] is haiku.STATEMENT else ask(s, *a)
+        try: r = self.ask()
+        finally: haiku.Haiku._ask, fake.statement = ask, keep
+        self.assertIn("„Kontoauszug 2026-10.pdf“ ist nicht vollständig gelesen.", r["notes"]); n = len(self.sent()); self.ask(); self.assertEqual(len(self.sent()), n)
+
+    def test_budget_in_between(self):
+        for m in ("2026-09", "2026-10", "2026-11"): self.put("Kontoauszug %s.pdf" % m, self.month(m, [(3, "Markthalle", -10, "Lebensmittel")]))
+        self.on(); add, n = self.st.add_cost, []
+        self.st.add_cost = lambda usd: (n.append(1), add(9 if len(n) == 2 else usd))
+        r = self.ask(); self.assertEqual(r["total"], 10); self.assertEqual([p["name"][-11:-4] for p in r["problems"]], ["2026-10", "2026-09"]); self.assertIn("Monatsbudget", r["problems"][0]["why"])
+
+    def test_two_questions(self):
+        self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Markthalle", -10, "Lebensmittel")])); self.on()
+        jobs = [self.e.answer("Meine Ausgaben")["job"] for _ in range(2)]
+        for j in jobs: self.e.spending.jobs[j]["thread"].join(20); self.assertEqual(self.e.spending.jobs[j]["result"]["total"], 10)
+        self.assertEqual(len(self.sent()), 1)
+
+    def test_nothing_twice(self):
+        same = [(3, "Bäcker", -5, "Lebensmittel"), (3, "Bäcker", -5, "Lebensmittel")]
+        self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", same)); self.put("Kontoauszug Quartal 2026-12.pdf", self.month("2026-11", same + [(9, "Bäcker", -5, "Lebensmittel")], Von="2026-10-01", Bis="2026-12-28"))
+        self.on(); self.assertEqual(self.ask()["total"], 15)
+        twin = iban(11111111, "50010517"); self.assertEqual(twin[-4:], self.A[-4:])
+        self.put("Kontoauszug zwei 2026-11.pdf", self.month("2026-11", same, own=twin)); self.assertEqual(self.ask()["total"], 25)
+
+    def test_own_accounts(self):
+        S = iban(33333333)
+        self.put("Kontoauszug A 2026-11.pdf", self.month("2026-11", [(3, "Max", -200, "Sonstiges", self.B), (4, "Max", -70, "Sonstiges", S), (5, "Fremd", -1, "Sonstiges", iban(44444444))]))
+        self.on(); self.assertEqual(self.ask()["total"], 271)
+        self.put("Kontoauszug B 2026-11.pdf", self.month("2026-11", [(3, "Max", 200, "Eingang", self.A), (5, "Kino", -9, "Freizeit")], own=self.B))
+        self.put("Kontoauszug S 2026-11.pdf", self.month("2026-11", [(4, "Max", 70, "Sparen", self.A)], own=S, Art="Sparkonto"))
+        r = self.ask(); self.assertEqual((r["total"], r["saving"]["euro"]), (10, 70)); self.assertEqual(len(self.sent()), 3)
+        self.assertEqual((r["moved"]["euro"], r["moved"]["share"], [i["payee"] for i in r["moved"]["items"]]), (200, None, ["Max"])); self.assertNotIn("Umbuchungen über", " ".join(r["notes"]))
+
+    def test_transfers_are_shown(self):  # ohne IBAN im Auszug
+        self.put("Kontoauszug A 2026-11.pdf", self.month("2026-11", [(3, "Max", -600, "Umbuchung"), (4, "Max", -70, "Umbuchung"), (5, "Kino", -9, "Freizeit")])); self.on(); r = self.ask()
+        self.assertEqual((r["total"], r["moved"]["euro"], len(r["moved"]["items"])), (9, 670, 2)); self.assertIn("Umbuchungen über 670,00 €", " ".join(r["notes"])); self.assertIsNone(self.ask("Was ist Freizeit genau?", last=r)["moved"])
+        self.put("Kontoauszug B 2026-11.pdf", self.month("2026-11", [(4, "Max", 600, "Umbuchung")], own=self.B)); r = self.ask(); self.assertEqual(r["moved"]["euro"], 670); self.assertIn("Umbuchungen über 70,00 €", " ".join(r["notes"]))
+
+    def test_transfers_without_statement(self):
+        D, s = datetime.date, spending
+        def st(mark, *rows, a="2026-11-01", b="2026-11-30", name=""):
+            return dict(s.blank(1, "k"), kind="Girokonto", mark=mark, start=a, end=b, done=1, ref=dict(id=name or mark, name=name or mark), items=[dict(d=d, who=who, what="", c=c * 100, cat=cat, to=to) for d, who, c, cat, to in rows])
+        def left(*x): return [n.split(" €")[0].split()[-1] for n in s.evaluate(list(x), D(2026, 11, 1), D(2026, 11, 30))["notes"] if n.startswith("Umbuchungen")]
+        out = lambda day, who="Max", to="": ("2026-11-%02d" % day, who, -600, "Umbuchung", to)
+        got = lambda day, who="Max", cat="Umbuchung": ("2026-11-%02d" % day, who, 600, cat, "")
+        self.assertEqual(left(st("a", out(3), out(5, "Tom")), st("b", got(3))), ["600,00"])  # ein Eingang deckt nur einen Abgang
+        self.assertEqual(left(st("a", out(3)), st("b", got(5, "Mieter", "Eingang"))), ["600,00"])
+        self.assertEqual(left(st("a", out(3)), st("b", got(5, "Max", "Eingang"))), [])
+        self.assertEqual(left(st("", out(3), name="x"), st("", got(3), name="y")), [])
+        self.assertEqual(left(st("a", out(3, to="a"))), ["600,00"])
+        self.assertEqual(left(st("a", out(3, to="b")), st("b", ("2026-01-05", "Kino", -9, "Freizeit", ""), a="2026-01-01", b="2026-01-31")), ["600,00"])
+        self.assertEqual(left(st("a", out(3, to="b")), st("b", ("2026-11-05", "Kino", -9, "Freizeit", ""))), [])
+
+    def test_long_numbers_are_shortened(self):
+        for text, want in (("DE12-3456-7890-1234-5678-90", "DE…7890"), ("DE12.3456.7890.1234", "DE…1234"), ("DE12  3456\xa07890 1234", "DE…1234"), ("4111-1111-1111-1112", "…1112"),
+                           ("Kto 1234567890 03.11.2026", "Kto …7890 03.11.2026"), ("Miete 2026-11-03", "Miete 2026-11-03"), ("VISA Debit 03.11.26 14:32", "VISA Debit 03.11.26 14:32"), ("1234567890 03.11.26", "…7890 03.11.26"), ("12.11.26.7890.1234", "…1234"), ("45.29.04.21", "…0421"), ("1234567.01.02.26", "…0226"), ("2060-21-21-47-65-84-4", "…5844"), ("03.11.26-04.11.26", "03.11.26-04.11.26"), ("Rg. 11918 - 262548", "Rg. 11918 - 262548")):
+            st = spending.blank(1, "k")
+            spending.take(st, dict(kind="Girokonto", account=0, account_text="", bank="", start="", end="", opening="", closing="", bookings=[dict(date="2026-10-01", payee=text, purpose="", euro=-1, category="Sonstiges", account=0)]), [], b"k" * 32, "u")
+            self.assertEqual(st["items"][0]["who"], want)
+
+    def test_credit_card(self):
+        self.put("Kontoauszug 2026-12.pdf", self.month("2026-12", [(3, "Kartenbank", -80, "Kreditkarte"), (4, "Markthalle", -10, "Lebensmittel")])); self.on()
+        r = self.ask(); self.assertEqual(self.cats(r), [("Sonstiges", 80), ("Lebensmittel", 10)]); self.assertIn("80,00 €", r["notes"][0])
+        self.put("Kreditkarte 2026-11.pdf", self.month("2026-11", [(3, "Kino", -30, "Freizeit"), (4, "Hotel", -50, "Urlaub"), (5, "Ausgleich", 40, "Umbuchung")], opening=-40, Art="Kreditkarte", own="4111111111111111"))
+        r = self.ask(); self.assertEqual(self.cats(r), [("Urlaub", 50), ("Freizeit", 30), ("Lebensmittel", 10)]); self.assertNotIn("4111", str(self.w.haiku)); self.assertFalse([n for n in r["notes"] if "Abrechnung" in n or "Umbuchungen" in n])
+        self.assertEqual((r["moved"]["euro"], [i["payee"] for i in r["moved"]["items"]]), (80, ["Kartenbank"]))
+        # fehlt sie, zaehlt die naechste Abbuchung wieder
+        self.put("Kontoauszug 2027-01.pdf", self.month("2027-01", [(20, "Kartenbank", -33, "Kreditkarte")])); self.w.period = dict(start="2026-11-01", end="2027-01-31"); self.assertEqual(self.ask()["total"], 123)
+
+    def test_unsure_documents(self):
+        self.put("Kreditkarte Vertrag 2026-11.pdf", bank_pdf("Vertrag über eine Karte. " * 8, "Geheime zweite Seite " * 8)); self.put("Umsätze 2026-11.pdf", bank_pdf("Kontoauszug " * 10, "2026-11-03;Markthalle;x;-10;Lebensmittel;-\n" + "Fußzeile der Bank " * 6)); self.on()
+        r = self.ask(); self.assertEqual(r["total"], 10); self.assertNotIn("zweite Seite", json.dumps(self.w.haiku, ensure_ascii=False)); n = len(self.w.haiku); self.ask(); self.assertEqual(len(self.w.haiku), n + 1)
+        self.assertIn("Kontonummer ist nicht erkennbar", " ".join(r["notes"]))
+
+    def test_scans(self):
+        i = self.put("Kontoauszug 2026-11.pdf", scan(20)); self.on(); r = self.ask(); self.assertEqual(self.sent(), []); self.assertIn("Scan", r["problems"][0]["why"])
+        self.st.put(i, data=dict(facts=dict(doc_type="Kontoauszug", date="2026-11-28"))); b = lambda n: dict(date="2026-11-0%d" % n, payee="Markthalle", purpose="", euro=-1.0, category="Lebensmittel", account=0)
+        self.w.scanned = [dict(account_text=self.A, opening="10,00", bookings=[b(1)]), dict(bookings=[b(2)]), dict(bookings=[b(3)])]
+        r = self.ask(); self.assertEqual((r["total"], r["problems"]), (3, [])); self.assertEqual(len(self.sent()), 3); self.assertIn("5 Seiten ließen sich nicht lesen", " ".join(r["notes"]))
+        st = self.e.spending.stored()[0]; self.assertEqual((st["last4"], len(st["mark"])), (self.A[-4:], 32))
+
+    def test_kept_from_haiku(self):
+        text = self.month("2026-11", [(3, "Markthalle", -10, "Lebensmittel")]); bad = bank_pdf("Kontoauszug\nPasswort: Xk9!mmQ2-tollz\n" + "Von: 2026-11-01\nBis: 2026-11-28\n2026-11-03;Kino;x;-7;Freizeit;-\n" + "Fußzeile der Bank " * 6)
+        i = self.put("Kontoauszug 2026-11.pdf", text); b = self.put("Kontoauszug geheim 2026-11.pdf", bad); self.w.add(R + "/Privat/Kontoauszug 2026-11.pdf", text); self.scan(); self.on()
+        r = self.ask(); self.assertEqual((r["total"], [h["id"] for h in r["held"]], len(self.sent())), (10, [b], 1)); self.assertNotIn("mmQ2", str(self.w.haiku) + str(r))
+        self.e.allow(b); self.scan(); self.assertEqual(self.ask()["total"], 17)
+        # nach dem Einlesen geaendert: geprueft wird, was wirklich hinausgeht
+        c = self.put("Kontoauszug 2026-10.pdf", self.month("2026-10", [(3, "Markthalle", -10, "Lebensmittel")])); self.w.items[c]["data"] = bad.replace(b"Kino", b"Bino"); n = len(self.sent())
+        r = self.ask(); self.assertEqual((len(self.sent()), [h["id"] for h in r["held"]]), (n, [c])); self.e.allow(c); self.scan(); self.assertEqual(self.ask()["total"], 24); n = len(self.sent())
+        # Ordner ausgenommen: sofort raus, nach der Pruefung geloescht
+        self.cfg.update(exclude=["Bank"]); r = self.e.spending.result(None, None, None); self.assertEqual(r["rows"], []); self.scan(); self.assertEqual(self.e.index.q("SELECT * FROM statements"), []); self.assertEqual(len(self.sent()), n)
+
+    def test_full_numbers_never_leave(self):
+        from ki_ablage import spending as s
+        spaced = " ".join(self.A[i:i + 4] for i in range(0, len(self.A), 4))
+        for n in (self.A, spaced, self.A[:2] + " " + self.A[2:], spaced.replace(" ", "-"), spaced.replace(" ", "   "), "378282246310005", "3782 822463 10005", "4111\xa01111\xa01111\xa01111", "4111.1111.1111.1111", "4111 1111\n1111 1111"):
+            out, full = s.mask("Konto %s Ende" % n); self.assertEqual((len(full), out), (1, "Konto [Konto 1, endet auf %s] Ende" % re.sub(r"\W", "", n)[-4:]), n)
+        self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Markthalle", -10, "Lebensmittel")])); self.on(); self.e.answer("Meine Ausgaben laut Kontoauszug"); self.ask("Kontoauszug Ausgaben")
+        self.assertTrue(self.w.haiku); self.assertNotIn(self.A, re.sub(r"\s", "", json.dumps(self.w.haiku, ensure_ascii=False)))
+        # Scan: was Haiku abliest, wird gekuerzt gespeichert
+        i = self.put("Kontoauszug 2026-10.pdf", scan(1)); self.st.put(i, data=dict(facts=dict(doc_type="Kontoauszug", date="2026-10-28")))
+        self.w.scanned = [dict(account_text=self.A, bookings=[dict(date="am " + self.A, payee="An " + spaced, purpose=self.B, euro=-1.0, category="Sonstiges", account=0)])]
+        self.ask(); st = json.dumps(self.e.index.q("SELECT data FROM statements")); self.assertIn("An [Konto 1", st)
+        for n in (self.A, spaced, self.B): self.assertNotIn(n, st)
+        st = s.blank(1, "k"); s.take(st, dict(kind="Girokonto", account=0, account_text="", bank="", start="", end="", opening="", closing="", bookings=[dict(date="2026-10-01", payee="Kto 1234567890 BLZ 370 400 44", purpose="DE12 3456 7890 1234 5678 90 am 03.11.2026", euro=-1, category="Sonstiges", account=0)]), [], b"k" * 32, "u")
+        self.assertEqual((st["items"][0]["who"], st["items"][0]["what"]), ("Kto …7890 BLZ …0044", "DE…7890 am 03.11.2026"))
+
+    def test_scan_with_password_text(self):
+        i = self.put("Kontoauszug 2026-11.pdf", scan(1)); self.st.put(i, data=dict(facts=dict(doc_type="Kontoauszug", date="2026-11-28"))); self.on(); self.w.items[i]["data"] = bank_pdf("Passwort: Xk9!mmQ2-tollz")  # nach dem Einlesen ausgetauscht
+        self.w.scanned = [dict(bookings=[])]; r = self.ask(); self.assertEqual(([h["id"] for h in r["held"]], self.sent()), ([i], []))
+
+    def test_deleted_from_disk(self):
+        self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Zirkuskasse", -10, "Freizeit")])); self.on(); self.ask()
+        raw = lambda: b"".join(p.read_bytes() for p in Path(self.dir).glob("suche.db*")); self.assertIn(b"Zirkuskasse", raw())
+        self.cfg.update(exclude=["Bank"]); self.scan(); self.assertNotIn(b"Zirkuskasse", raw())
+
+    def test_only_one_root(self):
+        O = "/mydrive/Zweites"; self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Markthalle", -10, "Lebensmittel")])); self.w.add(O + "/Bank/Alt.txt", b"Markthalle")
+        self.cfg.update(roots=self.cfg["roots"] + [dict(self.cfg["roots"][0], path=O)]); self.scan(); self.on()
+        self.assertEqual({h["name"] for h in self.e.find("Markthalle")}, {"Kontoauszug 2026-11.pdf", "Alt.txt"}); self.assertEqual([h["name"] for h in self.e.find("Markthalle", O)], ["Alt.txt"])
+        n = len(self.w.haiku); j = self.e.answer("Meine Ausgaben", None, O)["job"]; job = self.e.spending.jobs[j]; job["thread"].join(20); self.assertEqual((job["error"], job["result"]["sources"], self.sent()), (None, [], []))
+        self.assertNotIn("Kontoauszug 2026-11", json.dumps(self.w.haiku[n:], ensure_ascii=False)); r = self.ask(); self.assertEqual(r["total"], 10); self.assertNotIn("spending", self.e.answer("Was ist Lebensmittel genau?", r, O)); self.assertIn("spending", self.e.answer("Was ist Lebensmittel genau?", r)); self.assertNotIn("spending", self.e.answer("Was ist Lebensmittel genau?", r, R))
+
+    def test_review_cases(self):
+        from ki_ablage import spending as s
+        for q in ("Was ist Sonstiges genau?", "Und Auto?", "Sonstiges", "Was steckt in Lebensmittel?"): self.assertTrue(s.follow_up(q), q)
+        for q in ("Zeig mir den Kaufvertrag vom Haus", "Wo ist der Schlüssel vom Auto?", "Was ist mit der Rechnung vom Auto?", "Wo ist der Kaufvertrag vom Haus?", "Welche Versicherungen habe ich?", "Wann muss das Auto zum TÜV?"): self.assertIsNone(s.follow_up(q), q)
+        # fremdes Dokument mit neuerem Datum verschiebt das Jahr nicht
+        self.put("Kontoauszug 2024-11.pdf", self.month("2024-11", [(3, "Markthalle", -10, "Lebensmittel")])); self.put("Kreditkarte Vertrag 2026-11.pdf", bank_pdf("Vertrag über eine Karte. " * 8, "Seite zwei " * 12)); self.on()
+        self.assertEqual(self.ask()["total"], 10); self.assertEqual(self.ask()["end"], "2024-11-28")
+        # Grenztag: andere Empfaenger sind andere Buchungen, Kartenzahlung ohne passende Abrechnung wird genannt
+        self.put("Umsätze a 2026-11.pdf", self.month("2026-11", [(15, "Bäcker", -5, "Lebensmittel")], Bis="2026-11-15")); self.put("Umsätze b 2026-11.pdf", self.month("2026-11", [(15, "Kiosk", -5, "Sonstiges")], Von="2026-11-15"))
+        self.w.period = dict(start="2026-11-01", end="2026-11-30"); self.assertEqual(self.ask()["total"], 10)
+        self.put("Kreditkarte 2026-10.pdf", self.month("2026-10", [(3, "Kino", -30, "Freizeit")], Art="Kreditkarte", own="4111111111111111")); self.put("Kontoauszug 2026-12.pdf", self.month("2026-12", [(3, "Kartenbank", -500, "Kreditkarte")]))
+        self.w.period = dict(start="2026-10-01", end="2026-12-31"); r = self.ask(); self.assertEqual(r["total"], 540); self.assertIn("500,00 €", " ".join(r["notes"]))
+
+    def test_card_payments(self):
+        card = "4111111111111111"
+        self.put("Kreditkarte 2026-10.pdf", self.month("2026-10", [(3, "Hotel", -500, "Urlaub")], opening=0, Art="Kreditkarte", own=card))
+        self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Kartenbank", -100, "Kreditkarte"), (9, "Kartenbank", -200, "Kreditkarte")])); self.on(); self.w.period = dict(start="2026-10-01", end="2026-11-30")
+        r = self.ask(); self.assertEqual(self.cats(r), [("Urlaub", 500)]); self.assertEqual(len([n for n in r["notes"] if "passt im Betrag nicht" in n]), 2)
+
+    def test_card_vague(self):
+        from ki_ablage import spending as s
+        st = lambda kind, mark, end, items, closing: dict(s.blank(1, "k"), kind=kind, mark=mark, start=end[:8] + "01", end=end, items=items, opening=0, closing=closing, done=1, ref=dict(id=mark, name=mark))
+        i = lambda d, who, c, cat: dict(d=d, who=who, what="", c=c, cat=cat, to="")
+        giro = st("Girokonto", "g", "2026-11-30", [i("2026-11-03", "Kartenbank", -50000, "Kreditkarte")], -50000); D = [__import__("datetime").date(2026, m, 1) for m in (10, 12)]
+        r = lambda closing: s.evaluate([giro, st("Kreditkarte", "k", "2026-10-31", [i("2026-10-03", "Hotel", -45000, "Urlaub")], closing)], *D)
+        self.assertEqual(r(None)["total"], 450); self.assertIn("passt im Betrag nicht", " ".join(r(None)["notes"])); self.assertEqual(r(-45000)["total"], 950)
+        # dieselbe Abrechnung zweimal: Sie deckt trotzdem nur eine Zahlung
+        two = st("Girokonto", "g", "2026-12-31", [i("2026-11-03", "Kartenbank", -50000, "Kreditkarte"), i("2026-12-01", "Kartenbank", -50000, "Kreditkarte")], -100000)
+        bill = lambda n: dict(st("Kreditkarte", "k", "2026-10-31", [i("2026-10-03", "Hotel", -50000, "Urlaub")], -50000), ref=dict(id=n, name=n))
+        self.assertEqual([s.evaluate([two] + [bill(n) for n in l], *D)["total"] for l in ("a", "ab")], [1000, 1000])
+        # drei Auszuege am selben Grenztag
+        x = lambda n, a, b, who: dict(st("Girokonto", "g", b, [i("2026-11-15", who, -500, "Einkauf")], None), start=a, ref=dict(id=n, name=n))
+        self.assertEqual(s.evaluate([x("a", "2026-11-01", "2026-11-15", "Kiosk"), x("b", "2026-11-15", "2026-11-28", "Markt"), x("c", "2026-11-15", "2026-11-30", "Markt")], *D)["total"], 10)
+
+    def test_future_date_in_text(self):
+        for m in ("2026-08", "2026-10"): self.put("Kontoauszug %s.pdf" % m, self.month(m, [(3, "Laden", -10, "Einkauf")]))
+        self.put("Kontoauszug neu.pdf", self.month("2026-11", [(3, "Laden", -10, "Einkauf")]).replace(b"Bis: 2026-11-28", b"Bis: 2026-11-28, Auftrag bis 31.12.2027")); self.on(); r = self.ask(); self.assertEqual(len(r["sources"]), 3); self.assertEqual(r["total"], 30)
+
+    def test_excluded_while_open(self):
+        i = self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Laden", -10, "Einkauf")])); self.on(); self.ask()
+        self.st.put(i, status="Offen"); self.e.plan_reading(R, []); self.assertEqual(len(self.e.index.links()), 1); self.cfg.update(exclude=["Bank"]); self.e.spending.settle(); self.assertEqual((self.e.index.links(), self.e.index.q("SELECT 1 FROM statements")), ({}, []))
+
+    def test_stays_paid_while_open(self):
+        i = self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Markthalle", -10, "Lebensmittel")])); self.on(); self.ask()
+        self.st.put(i, status="Offen"); self.e.plan_reading(R, []); self.assertEqual(len(self.e.index.q("SELECT 1 FROM statements")), 1)
+        self.st.put(i, status="Einsortiert"); self.scan(); self.assertEqual(self.ask()["total"], 10); self.assertEqual(len(self.sent()), 1)
+
+    def test_stops_when_switched_off(self):
+        for m in ("2026-10", "2026-11"): self.put("Kontoauszug %s.pdf" % m, self.month(m, [(3, "Markthalle", -10, "Lebensmittel")]))
+        self.on(); keep = fake.statement
+        def off(w, c): self.cfg.update(spending=False); self.e.spending.clear(); return keep(w, c)
+        fake.statement = off
+        try: j = self.e.answer("Meine Ausgaben")["job"]; job = self.e.spending.jobs[j]; job["thread"].join(20)
+        finally: fake.statement = keep
+        self.assertIn("beendet", job["error"]); self.assertEqual(len(self.sent()), 1); self.assertEqual(self.e.index.q("SELECT * FROM statements"), []); self.assertGreater(self.e.index.count(), 0)
+
+    def test_marks_and_lost_key(self):
+        from ki_ablage import spending as s
+        self.assertEqual(len({s.mark(k, u, self.A) for k in (b"a" * 32, b"b" * 32) for u in ("x", "y")}), 4)
+        self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Markthalle", -10, "Lebensmittel")])); self.on(); self.ask(); Path(self.cfg.key_file).unlink()
+        self.assertEqual(self.e.spending.stored(), []); self.assertEqual(self.ask()["total"], 10); self.assertEqual(len(self.sent()), 2)
+
+    def test_old_index_and_files(self):
+        self.put("Alt.txt", b"Dachziegel"); self.e.index.put("weg", R, "3|1|x", "", ""); db = self.e.index.db
+        db.execute("DROP TABLE links"); db.execute("DROP TABLE statements"); db.execute("PRAGMA user_version=0"); self.new(); self.assertEqual([n for n, in self.e.index.q("SELECT COUNT(*) FROM docs")], [1]); self.assertEqual(self.e.index.links(), {})
+        self.assertEqual(self.e.find("Dachziegel")[0]["name"], "Alt.txt")
+
+    def test_iban_is_no_code(self):
+        from ki_ablage import guard, spending as s
+        for x in ("Ihr Zugangscode %s K7QX92PL", "Zugangscode zum Konto %s: K7QX92PL", "Freischaltcode für Ihr Konto\nIBAN %s\nK7QX92PL"): self.assertTrue(guard.in_text(x % self.A), x)
+        many = [iban(n * 7919) for n in range(1, 8)]; self.assertIsNone(guard.in_text("\n".join(many))); self.assertIsNone(guard.in_text("Notfallcodes und Konten\n" + "\n".join(" ".join(m[i:i + 4] for i in range(0, 22, 4)) for m in many)))
+        broken = [m[:-1] + str((int(m[-1]) + 1) % 10) for m in many]; self.assertIn("Wiederherstellungscodes", guard.in_text("\n".join(broken)))
+        self.assertIn("Passwort", guard.in_text("Passwort: Xk9!mmQ2-tollz\n" + many[0]))
+        t, n = s.mask("IBAN: %s\nvon %s an %s, Karte 4111-1111-1111-1111, Ref 4111111111111112" % (many[0][:10] + "\n" + many[0][10:], many[1].lower(), many[0]))
+        self.assertEqual(n, many[:2] + ["4111111111111111"]); self.assertEqual(t.count("[Konto 1,"), 2); self.assertIn("Ref 4111111111111112", t)
+
+    def test_small_helpers(self):
+        from ki_ablage import spending as s
+        for t, c in (("1.234,56", 123456), ("-1234.56", -123456), ("1.234,56-", -123456), ("12", 1200), ("1.234", 123400), ("+3,5 EUR", 350), ("", None), ("Saldo", None), ("−7,00", -700)): self.assertEqual(s.cents(t), c, t)
+        for q, c in (("Was ist Sonstiges genau?", "Sonstiges"), ("was steckt in Strom", "Strom, Heizung und Wasser"), ("Gesundheitskosten", None), ("Auto und Urlaub", None), ("Auto 2024", None), ("Auto letztes Jahr", None)): self.assertEqual(s.follow_up(q), c, q)
+        page = "\n".join("%02d.11. Laden %d %s" % (1 + n % 28, n, "x" * 60) for n in range(400)); p = s.parts([page, "", "Ende"]); self.assertGreater(len(p), 2); self.assertEqual("".join(p).replace("\n", ""), (page + "Ende").replace("\n", "")); self.assertTrue(all(len(x) <= s.PART_CHARS + 1 for x in p))
+        d = __import__("datetime").date; self.assertEqual(s.fit(d(2027, 12, 30), d(2026, 12, 1), d(2027, 1, 3)), d(2026, 12, 30))
+
+
 class HubTest(unittest.TestCase):
     def setUp(self):
         self.w = fake.World(); self.port = fake.start(self.w); self.dir = tempfile.mkdtemp(); haiku.BASE = "http://127.0.0.1:%d" % self.port
@@ -850,6 +1151,25 @@ class HubTest(unittest.TestCase):
         e.store.put("1", root="/mydrive/A", parent="/mydrive/A", name="Dach.txt", status="Einsortiert"); self.assertEqual(self.call("chef", "search", q="Dachziegel")["hits"][0]["name"], "Dach.txt")
         self.assertEqual(self.call("chef", "state")["search"]["read"], 1); self.assertEqual(self.call("Zoe", "search", q="Dachziegel").get("hits", []), [])
         self.call("chef", "save", **dict(c, search=False)); self.assertEqual(e.index.count(), 0); self.assertIn("ausgeschaltet", self.call("chef", "search", q="Dach")["error"])
+
+    def test_spending_switch(self):
+        self.app = web.App(hub.Hub(self.dir, start=False)); self.app.hub.glob.update(dsm_port=self.port, users=["Zoe"]); self.call("chef", "password", password="geheim")
+        c = self.cfg("/mydrive/A", api_key="sk-gut"); self.call("chef", "save", **c); state = lambda: self.call("chef", "state")["config"]["spending"]; e = self.app.hub.area("chef"); self.assertFalse(state())
+        self.call("chef", "save", **dict(c, spending=True, search=False)); self.assertFalse(state()); self.call("chef", "save", **dict(c, spending=True)); self.assertTrue(state()); self.assertFalse(self.app.hub.area("Zoe").spending.on())
+        full = lambda: (e.index.link("1", "/mydrive/A", "s", "p"), e.index.save_statement("p", {})); count = lambda: len(e.index.q("SELECT 1 FROM links UNION ALL SELECT 1 FROM statements"))
+        full(); self.assertEqual(count(), 2); self.call("chef", "save", **c); self.assertEqual(count(), 0)
+        # Speichern ohne Buchungen schreibt die Datei der Suche nicht neu
+        seen = []; vac = lambda: [x for x in seen if "VACUUM" in x]; e.index.db.set_trace_callback(seen.append); self.assertNotIn("error", self.call("chef", "save", **c)); self.assertEqual(vac(), [])
+        full(); self.assertNotIn("error", self.call("chef", "save", **c)); e.index.db.set_trace_callback(None); self.assertTrue(vac())
+        full(); e.cfg.update(roots=[]); e.forget_roots(); self.assertEqual(count(), 0); full(); self.admins.clear(); self.app.hub.set_access(False, []); self.assertEqual(count(), 0)
+        self.admins.add("chef"); self.assertIn("beendet", self.call("chef", "spending", job=9)["error"])
+
+    def test_spending_of_others(self):
+        self.app = web.App(hub.Hub(self.dir, start=False)); self.app.hub.glob.update(dsm_port=self.port, users=["Zoe"]); e = self.app.hub.area("chef")
+        for u in ("chef", "Zoe"): self.app.hub.area(u).cfg.update(search=True, spending=True)
+        e.cfg.update(roots=[dict(path="/mydrive/A")]); e.spending.jobs[1] = dict(id=1, total=1, done=1, waiting=False, result=dict(total=5), error=None)
+        r = self.call("Zoe", "spending", job=1); self.assertIn("unterbrochen", r["error"]); self.assertNotIn("result", r)
+        self.assertIn("Diesen Root-Ordner gibt es nicht mehr", self.call("Zoe", "search", q="Haus", root="/mydrive/A")["error"]); self.assertEqual(self.call("chef", "spending", job=1)["result"], dict(total=5))
 
     def test_people(self):
         import grp, pwd, types
