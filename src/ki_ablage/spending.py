@@ -24,7 +24,9 @@ FOLLOW = set("""und was wer wie viel hoch ist sind war waren steckt stecken steh
 PERIOD = re.compile(r"\d|(?<![a-zäöüß])(?:%s|jahr|monat|woche|quartal|sommer|winter|weihnacht|heute|gestern|bisher|seit)" % "|".join(m.lower() for m in MONTHS))
 CARD = re.compile(r"(?<!\d)(?:[3-6]\d{3}(?:[\s.-]{0,2}\d{4}){3}|3[47]\d\d[\s.-]{0,2}\d{6}[\s.-]{0,2}\d{5})(?!\d)")
 DAY = re.compile(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.((?:19|20)\d\d)(?!\d)|(?<!\d)((?:19|20)\d\d)-(\d\d)-(\d\d)(?!\d)")
-LONG = re.compile(DAY.pattern + r"|\d(?:(?![\s.-]{1,2}(?:%s))[\s.-]{0,2}\d){7,}" % DAY.pattern)  # lange Nummern, ein Datum bleibt lesbar
+DATE = re.compile(r"(?<!\d)(?<!\d\.)%s\.%s\.(?:(?:19|20)\d\d|\d\d)(?!\.?\d)|(?<!\d)(?<!\d-)(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?!-?\d)"
+                  % (r"(?:0?[1-9]|[12]\d|3[01])", r"(?:0?[1-9]|1[0-2])"))  # nur einzeln stehend, nicht als Teil einer gegliederten Nummer
+LONG = re.compile(DATE.pattern + r"|\d(?:(?![\s.-]{1,2}(?:%s))[\s.-]{0,2}\d){7,}" % DATE.pattern)  # lange Nummern, ein Datum bleibt lesbar
 NONE = ("anderes", "unklar")  # kein Auszug / Haikus Antwort auf diese Frage war unbrauchbar
 OFF = "Die Auswertung wurde beendet, weil sich Einstellungen geändert haben."
 
@@ -132,7 +134,7 @@ def take(st, r, numbers, key, user):
     if not st["mark"]:
         number = real(r["account"]) or printed(r["account_text"])
         st["mark"], st["last4"] = mark(key, user, number), re.sub(r"\D", "", number)[-4:]
-    short = lambda t, n: LONG.sub(lambda m: m.group() if m.group(1) or m.group(4) else "…" + re.sub(r"\D", "", m.group())[-4:], mask(t.strip())[0])[:n]  # volle Nummern werden nie gespeichert, auch falsch abgelesene nicht
+    short = lambda t, n: LONG.sub(lambda m: m.group() if DATE.fullmatch(m.group()) else "…" + re.sub(r"\D", "", m.group())[-4:], mask(t.strip())[0])[:n]  # volle Nummern nicht speichern, auch falsch abgelesene nicht; nur ein Datum bleibt stehen
     st["bank"] = st["bank"] or short(r["bank"], 60)
     st["start"] = st["start"] or (r["start"] if day(r["start"]) else "")
     st["end"] = r["end"] if day(r["end"]) else st["end"]

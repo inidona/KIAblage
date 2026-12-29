@@ -206,7 +206,7 @@ Danach kannst du nachfragen, z. B. `Was ist Sonstiges genau?`, das kostet nichts
 
 <img src="docs/bilder/nachfrage.png" alt="Nachfrage zu Sonstiges: Empfänger mit Anzahl und Summe, aufgeklappt bis zur einzelnen Buchung">
 
-- **Was zählt:** Kontoauszüge und Kreditkartenabrechnungen als PDF, ohne Angabe die letzten 12 Monate, für die es Auszüge gibt. Umbuchungen auf eigene Konten und Sparen zählen nicht als Ausgabe, sie stehen in eigenen Zeilen unter der Summe.
+- **Was zählt:** Kontoauszüge und Kreditkartenabrechnungen als PDF, ohne Angabe die letzten 12 Monate, für die es Auszüge gibt. Umbuchungen auf eigene Konten, Zahlungen an die eigene Kreditkarte mit Abrechnung und Sparen zählen nicht als Ausgabe, sie stehen in eigenen Zeilen unter der Summe.
 - **Kontrolle:** Die App vergleicht mit dem Kontostand und nennt fehlende Monate und unlesbare Auszüge. Ob eine Buchung in der richtigen Kategorie steht, kann sie nicht prüfen.
 - **Was hinausgeht:** Haiku liest die Auszüge vollständig, mit Empfängern und Verwendungszwecken. IBANs und Kartennummern kürzt die App dabei auf vier Stellen, außer bei Scans ohne Text. Alte Kontonummern mit Bankleitzahl bleiben voll, ebenso alles bei anderen Fragen, sonst ginge `Wie lautet meine IBAN?` nicht.
 - **Was bleibt:** Die Buchungen liegen unverschlüsselt im geschützten Verzeichnis des Pakets, damit jeder Auszug nur einmal kostet. Schaltest du die Auswertung oder die Suche aus, werden sie gelöscht.

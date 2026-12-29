@@ -37,7 +37,7 @@ Je Auszug ein Download und das Auslesen des Textes, immer einer nach dem anderen
 - Die Skripte zum Deinstallieren löschen `suche.db` bisher nicht selbst. Mit Buchungen wiegt das schwerer, darum kommt das Löschen dazu.
 - Eine Liste von IBANs untereinander hält `guard.py` heute für Wiederherstellungscodes. Das muss vorher behoben sein, sonst fehlen Auszüge.
 - Liegen zwei Auszüge am Grenztag aneinander, unterscheidet die App gleiche Beträge am Empfänger. Schreibt Haiku ihn beide Male ganz anders, zählt die Buchung doppelt.
-- Alte Kontonummern mit Bankleitzahl kürzt die App nicht, dafür gibt es keine sichere Prüfung.
+- Alte Kontonummern mit Bankleitzahl kürzt die App erst beim Speichern, nicht vor dem Senden an Haiku. Dafür gibt es keine sichere Prüfung.
 - Wird ein schon einsortierter Scan durch eine andere Datei mit gleicher ID ersetzt, hält die App ihn weiter für bekannt und sendet ihn. Das gilt heute schon für Fragen.
 - Außerhalb der Auswertung geht der Text gewählter Dokumente ungekürzt an Haiku, sonst ließe sich „Wie lautet meine IBAN?“ nicht beantworten.
 - Bei einem Auszug als Scan ohne Textebene hängt alles davon ab, wie gut Haiku das Bild liest.

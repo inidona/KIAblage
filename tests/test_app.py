@@ -930,7 +930,7 @@ class SpendingTest(unittest.TestCase):
 
     def test_long_numbers_are_shortened(self):
         for text, want in (("DE12-3456-7890-1234-5678-90", "DE…7890"), ("DE12.3456.7890.1234", "DE…1234"), ("DE12  3456\xa07890 1234", "DE…1234"), ("4111-1111-1111-1112", "…1112"),
-                           ("Kto 1234567890 03.11.2026", "Kto …7890 03.11.2026"), ("Miete 2026-11-03", "Miete 2026-11-03"), ("Rg. 11918 - 262548", "Rg. 11918 - 262548")):
+                           ("Kto 1234567890 03.11.2026", "Kto …7890 03.11.2026"), ("Miete 2026-11-03", "Miete 2026-11-03"), ("VISA Debit 03.11.26 14:32", "VISA Debit 03.11.26 14:32"), ("1234567890 03.11.26", "…7890 03.11.26"), ("12.11.26.7890.1234", "…1234"), ("45.29.04.21", "…0421"), ("1234567.01.02.26", "…0226"), ("2060-21-21-47-65-84-4", "…5844"), ("03.11.26-04.11.26", "03.11.26-04.11.26"), ("Rg. 11918 - 262548", "Rg. 11918 - 262548")):
             st = spending.blank(1, "k")
             spending.take(st, dict(kind="Girokonto", account=0, account_text="", bank="", start="", end="", opening="", closing="", bookings=[dict(date="2026-10-01", payee=text, purpose="", euro=-1, category="Sonstiges", account=0)]), [], b"k" * 32, "u")
             self.assertEqual(st["items"][0]["who"], want)
@@ -939,7 +939,8 @@ class SpendingTest(unittest.TestCase):
         self.put("Kontoauszug 2026-12.pdf", self.month("2026-12", [(3, "Kartenbank", -80, "Kreditkarte"), (4, "Markthalle", -10, "Lebensmittel")])); self.on()
         r = self.ask(); self.assertEqual(self.cats(r), [("Sonstiges", 80), ("Lebensmittel", 10)]); self.assertIn("80,00 €", r["notes"][0])
         self.put("Kreditkarte 2026-11.pdf", self.month("2026-11", [(3, "Kino", -30, "Freizeit"), (4, "Hotel", -50, "Urlaub"), (5, "Ausgleich", 40, "Umbuchung")], opening=-40, Art="Kreditkarte", own="4111111111111111"))
-        r = self.ask(); self.assertEqual(self.cats(r), [("Urlaub", 50), ("Freizeit", 30), ("Lebensmittel", 10)]); self.assertNotIn("4111", str(self.w.haiku)); self.assertFalse([n for n in r["notes"] if "Abrechnung" in n])
+        r = self.ask(); self.assertEqual(self.cats(r), [("Urlaub", 50), ("Freizeit", 30), ("Lebensmittel", 10)]); self.assertNotIn("4111", str(self.w.haiku)); self.assertFalse([n for n in r["notes"] if "Abrechnung" in n or "Umbuchungen" in n])
+        self.assertEqual((r["moved"]["euro"], [i["payee"] for i in r["moved"]["items"]]), (80, ["Kartenbank"]))
         # fehlt sie, zaehlt die naechste Abbuchung wieder
         self.put("Kontoauszug 2027-01.pdf", self.month("2027-01", [(20, "Kartenbank", -33, "Kreditkarte")])); self.w.period = dict(start="2026-11-01", end="2027-01-31"); self.assertEqual(self.ask()["total"], 123)
 
