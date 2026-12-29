@@ -964,12 +964,12 @@ class SpendingTest(unittest.TestCase):
         self.cfg.update(roots=self.cfg["roots"] + [dict(self.cfg["roots"][0], path=O)]); self.scan(); self.on()
         self.assertEqual({h["name"] for h in self.e.find("Markthalle")}, {"Kontoauszug 2026-11.pdf", "Alt.txt"}); self.assertEqual([h["name"] for h in self.e.find("Markthalle", O)], ["Alt.txt"])
         n = len(self.w.haiku); j = self.e.answer("Meine Ausgaben", None, O)["job"]; job = self.e.spending.jobs[j]; job["thread"].join(20); self.assertEqual((job["error"], job["result"]["sources"], self.sent()), (None, [], []))
-        self.assertNotIn("Kontoauszug 2026-11", json.dumps(self.w.haiku[n:], ensure_ascii=False)); r = self.ask(); self.assertEqual(r["total"], 10); self.assertNotIn("spending", self.e.answer("Was ist Lebensmittel genau?", r, O))
+        self.assertNotIn("Kontoauszug 2026-11", json.dumps(self.w.haiku[n:], ensure_ascii=False)); r = self.ask(); self.assertEqual(r["total"], 10); self.assertNotIn("spending", self.e.answer("Was ist Lebensmittel genau?", r, O)); self.assertIn("spending", self.e.answer("Was ist Lebensmittel genau?", r)); self.assertNotIn("spending", self.e.answer("Was ist Lebensmittel genau?", r, R))
 
     def test_review_cases(self):
         from ki_ablage import spending as s
         for q in ("Was ist Sonstiges genau?", "Und Auto?", "Sonstiges", "Was steckt in Lebensmittel?"): self.assertTrue(s.follow_up(q), q)
-        for q in ("Wo ist der Kaufvertrag vom Haus?", "Welche Versicherungen habe ich?", "Wann muss das Auto zum TÜV?"): self.assertIsNone(s.follow_up(q), q)
+        for q in ("Zeig mir den Kaufvertrag vom Haus", "Wo ist der Schlüssel vom Auto?", "Was ist mit der Rechnung vom Auto?", "Wo ist der Kaufvertrag vom Haus?", "Welche Versicherungen habe ich?", "Wann muss das Auto zum TÜV?"): self.assertIsNone(s.follow_up(q), q)
         # fremdes Dokument mit neuerem Datum verschiebt das Jahr nicht
         self.put("Kontoauszug 2024-11.pdf", self.month("2024-11", [(3, "Markthalle", -10, "Lebensmittel")])); self.put("Kreditkarte Vertrag 2026-11.pdf", bank_pdf("Vertrag über eine Karte. " * 8, "Seite zwei " * 12)); self.on()
         self.assertEqual(self.ask()["total"], 10); self.assertEqual(self.ask()["end"], "2024-11-28")
@@ -978,6 +978,31 @@ class SpendingTest(unittest.TestCase):
         self.w.period = dict(start="2026-11-01", end="2026-11-30"); self.assertEqual(self.ask()["total"], 10)
         self.put("Kreditkarte 2026-10.pdf", self.month("2026-10", [(3, "Kino", -30, "Freizeit")], Art="Kreditkarte", own="4111111111111111")); self.put("Kontoauszug 2026-12.pdf", self.month("2026-12", [(3, "Kartenbank", -500, "Kreditkarte")]))
         self.w.period = dict(start="2026-10-01", end="2026-12-31"); r = self.ask(); self.assertEqual(r["total"], 540); self.assertIn("500,00 €", " ".join(r["notes"]))
+
+    def test_card_payments(self):
+        card = "4111111111111111"
+        self.put("Kreditkarte 2026-10.pdf", self.month("2026-10", [(3, "Hotel", -500, "Urlaub")], opening=0, Art="Kreditkarte", own=card))
+        self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Kartenbank", -100, "Kreditkarte"), (9, "Kartenbank", -200, "Kreditkarte")])); self.on(); self.w.period = dict(start="2026-10-01", end="2026-11-30")
+        r = self.ask(); self.assertEqual(self.cats(r), [("Urlaub", 500)]); self.assertEqual(len([n for n in r["notes"] if "passt im Betrag nicht" in n]), 2)
+
+    def test_card_vague(self):
+        from ki_ablage import spending as s
+        st = lambda kind, mark, end, items, closing: dict(s.blank(1, "k"), kind=kind, mark=mark, start=end[:8] + "01", end=end, items=items, opening=0, closing=closing, done=1, ref=dict(id=mark, name=mark))
+        i = lambda d, who, c, cat: dict(d=d, who=who, what="", c=c, cat=cat, to="")
+        giro = st("Girokonto", "g", "2026-11-30", [i("2026-11-03", "Kartenbank", -50000, "Kreditkarte")], -50000); D = [__import__("datetime").date(2026, m, 1) for m in (10, 12)]
+        r = lambda closing: s.evaluate([giro, st("Kreditkarte", "k", "2026-10-31", [i("2026-10-03", "Hotel", -45000, "Urlaub")], closing)], *D)
+        self.assertEqual(r(None)["total"], 450); self.assertIn("passt im Betrag nicht", " ".join(r(None)["notes"])); self.assertEqual(r(-45000)["total"], 950)
+        # drei Auszuege am selben Grenztag
+        x = lambda n, a, b, who: dict(st("Girokonto", "g", b, [i("2026-11-15", who, -500, "Einkauf")], None), start=a, ref=dict(id=n, name=n))
+        self.assertEqual(s.evaluate([x("a", "2026-11-01", "2026-11-15", "Kiosk"), x("b", "2026-11-15", "2026-11-28", "Markt"), x("c", "2026-11-15", "2026-11-30", "Markt")], *D)["total"], 10)
+
+    def test_future_date_in_text(self):
+        for m in ("2026-08", "2026-10"): self.put("Kontoauszug %s.pdf" % m, self.month(m, [(3, "Laden", -10, "Einkauf")]))
+        self.put("Kontoauszug neu.pdf", self.month("2026-11", [(3, "Laden", -10, "Einkauf")]).replace(b"Bis: 2026-11-28", b"Bis: 2026-11-28, Auftrag bis 31.12.2027")); self.on(); r = self.ask(); self.assertEqual(len(r["sources"]), 3); self.assertEqual(r["total"], 30)
+
+    def test_excluded_while_open(self):
+        i = self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Laden", -10, "Einkauf")])); self.on(); self.ask()
+        self.st.put(i, status="Offen"); self.e.plan_reading(R, []); self.assertEqual(len(self.e.index.links()), 1); self.cfg.update(exclude=["Bank"]); self.e.spending.settle(); self.assertEqual((self.e.index.links(), self.e.index.q("SELECT 1 FROM statements")), ({}, []))
 
     def test_stays_paid_while_open(self):
         i = self.put("Kontoauszug 2026-11.pdf", self.month("2026-11", [(3, "Markthalle", -10, "Lebensmittel")])); self.on(); self.ask()

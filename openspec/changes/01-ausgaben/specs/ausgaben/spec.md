@@ -50,7 +50,7 @@ Die App muss bei einer Frage nach den eigenen Ausgaben jede Buchung der Kontoaus
 - **THEN** steht bei der Auswertung, dass Auszüge fehlen können
 
 ### Requirement: Nachfragen zu einer Kategorie
-Die App muss Fragen nach einer einzelnen Kategorie beantworten und deren Buchungen nach Empfänger zusammengefasst zeigen, den größten Betrag zuerst. Nennt die Frage keinen Zeitraum, gilt der der zuletzt gezeigten Auswertung. Nach einer Auswertung muss die App eine Nachfrage selbst erkennen, wenn sie den Namen genau einer Kategorie oder einen seiner Teile, z. B. „Strom“, als ganzes Wort enthält, keinen Zeitraum nennt und wie eine Nachfrage klingt („Was ist …“, „Und …“, nur der Name). Fragen wie „Wo ist der Kaufvertrag vom Haus?“ sind keine. Ist der Zeitraum schon ausgewertet, muss sie ohne Haiku antworten, auch bei erreichtem Monatsbudget. Sonst gilt sie als neue Frage.
+Die App muss Fragen nach einer einzelnen Kategorie beantworten und deren Buchungen nach Empfänger zusammengefasst zeigen, den größten Betrag zuerst. Nennt die Frage keinen Zeitraum, gilt der der zuletzt gezeigten Auswertung. Nach einer Auswertung muss die App eine Nachfrage selbst erkennen, wenn sie den Namen genau einer Kategorie oder einen seiner Teile, z. B. „Strom“, als ganzes Wort enthält, keinen Zeitraum nennt und wie eine Nachfrage klingt („Was ist …“, „Und …“, nur der Name) und derselbe Root-Ordner gewählt ist. Fragen wie „Wo ist der Kaufvertrag vom Haus?“ sind keine. Ist der Zeitraum schon ausgewertet, muss sie ohne Haiku antworten, auch bei erreichtem Monatsbudget. Sonst gilt sie als neue Frage.
 
 #### Scenario: Was steckt in Sonstiges
 - **WHEN** der Benutzer nach einer Auswertung fragt „Was ist Sonstiges genau?“
@@ -111,7 +111,7 @@ Die App darf jede Ausgabe nur einmal zählen. Rechnungen zählen nicht mit. Übe
 - **THEN** zählt sie unter „Sonstiges“, mit dem Hinweis, dass die Abrechnung fehlt
 
 #### Scenario: Zahlung und Abrechnung stimmen nicht überein
-- **WHEN** die Abbuchung kleiner ist als die Abrechnung der Karte, z. B. eine Teilzahlung
+- **WHEN** Abbuchungen kleiner sind als die Abrechnung der Karte, z. B. mehrere Teilzahlungen, oder die Abrechnung unvollständig gelesen ist
 - **THEN** zählen die Umsätze der Karte, und die Auswertung nennt die Abweichung
 
 ### Requirement: Umbuchungen, Sparen und Eingänge

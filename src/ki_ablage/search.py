@@ -208,11 +208,11 @@ class Index:
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def settle(self, alive, valid):
-        """Alles ist eingelesen: Buchungen ohne Datei und solche, die nicht mehr gelten, werden nicht mehr gebraucht. alive(), valid(Auszug)"""
+        """Alles ist eingelesen: Buchungen ohne Datei und solche, die nicht mehr gelten, werden nicht mehr gebraucht. alive(Dokument), valid(Auszug)"""
         with self.lock:
             links = {d for d, in self.q("SELECT doc FROM links")}
             old = [s for s, d in self.q("SELECT sum,data FROM statements") if not valid(json.loads(d))]
-            for d in links - (alive() if links else set()):
+            for d in [d for d in links if not alive(d)]:
                 self.db.execute("DELETE FROM links WHERE doc=?", (d,))
             for s in old:
                 self.db.execute("DELETE FROM statements WHERE sum=?", (s,))

@@ -18,7 +18,9 @@ RULES = 1  # erhoehen, wenn sich die Regeln zum Auslesen der Buchungen aendern: 
 PART_CHARS, PDF_PART, PAGES, SCAN_PAGES = 10000, 5, 60, 15  # SCAN_PAGES: so viele kennt Haiku vom Einsortieren
 NAMED = re.compile(r"konto-?\s?ausz[uü]g|ums[aä]tze|kreditkarte", re.I)
 MONTHS = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split()
-FOLLOW = re.compile(r"^(?:und|was (?:ist|sind|war|waren|steckt|steht|fällt|gehört|zählt|heißt|verbirgt)|zeig|wofür|woraus|details?)(?![a-zäöüß])|genau|buchungen|empfänger|schlüssel")
+FOLLOW = set("""und was wer wie viel hoch ist sind war waren steckt stecken steht fällt fallen gehört gehören zählt zählen heißt bedeutet verbirgt sich in im zu zur zum unter hinter dahinter
+    dahinten bei beim mit von vom für auf aus der die das dem den genau genauer denn da alles drin zeig zeige mir mal bitte noch nochmal eigentlich buchungen empfänger details kategorie ausgaben ausgegeben
+    wofür woraus besteht einzeln einzelnen einzelne liste posten schlüssel schlüssele schlüssle geld gebe ich""".split())
 PERIOD = re.compile(r"\d|(?<![a-zäöüß])(?:%s|jahr|monat|woche|quartal|sommer|winter|weihnacht|heute|gestern|bisher|seit)" % "|".join(m.lower() for m in MONTHS))
 CARD = re.compile(r"(?<!\d)(?:[3-6]\d{3}(?:[\s.-]{0,2}\d{4}){3}|3[47]\d\d[\s.-]{0,2}\d{6}[\s.-]{0,2}\d{5})(?!\d)")
 DAY = re.compile(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.((?:19|20)\d\d)(?!\d)|(?<!\d)((?:19|20)\d\d)-(\d\d)-(\d\d)(?!\d)")
@@ -169,10 +171,11 @@ def named(question):
 
 
 def follow_up(question):
-    """Nachfrage zur gezeigten Auswertung: genau eine Kategorie, kein eigener Zeitraum und nicht z. B. „Wo ist der Kaufvertrag vom Haus?“"""
-    q = unicodedata.normalize("NFC", question).casefold().strip()
-    short = len(re.findall(r"\w+", q)) <= 2 or named(question) and q.strip(" ?!.") == named(question).casefold()
-    return named(question) if (short or FOLLOW.search(q)) and not PERIOD.search(q) else None
+    """Nachfrage zur gezeigten Auswertung: genau eine Kategorie, sonst nur Fuellwoerter. „Wo ist der Kaufvertrag vom Haus?“ ist keine."""
+    q, category = unicodedata.normalize("NFC", question).casefold(), named(question)
+    if not category or PERIOD.search(q):
+        return None
+    return category if set(re.findall(r"\w+", q)) <= FOLLOW | set(re.findall(r"\w+", category.casefold())) else None
 
 
 def label(st):
@@ -194,34 +197,40 @@ def merged(stmts):
             d = fit(d, start, end) if d else end
             if d:
                 groups.setdefault((st["mark"] or "ohne %d" % n, d, i["c"]), {}).setdefault(n, []).append(dict(i, d=d, st=st))
-    out = []
+    out, words = [], lambda l: set(re.findall(r"\w+", " ".join(i["who"] for i in l).casefold()))
     for per in groups.values():
-        best = max(per, key=lambda n: len(per[n]))
-        out += per[best]
-        for n in per:  # Auszuege, die sich nur an einem Tag beruehren: Andere Empfaenger sind dort andere Buchungen
-            (a, b), (c, d) = span(stmts[best]), span(stmts[n])
-            if n != best and None not in (a, b, c, d) and min(b, d) <= max(a, c):
-                words = set(re.findall(r"\w+", " ".join(i["who"] for i in per[best]).casefold()))
-                out += [i for i in per[n] if not words & set(re.findall(r"\w+", i["who"].casefold()))]
+        taken, seen = [], []
+        for n in sorted(per, key=lambda n: -len(per[n])):
+            (a, b), new = span(stmts[n]), per[n]
+            if taken:  # Auszuege, die sich nur an einem Tag beruehren: Andere Empfaenger sind dort andere Buchungen
+                if any(None in (a, b, c, d) or min(b, d) > max(a, c) for c, d in taken):
+                    continue
+                new = [i for i in new if not words([i]) & words(seen)]
+            taken.append((a, b))
+            seen += new
+        out += seen
     return out
 
 
 def settled(items, stmts):
-    """Sammelabbuchungen, zu denen eine Kreditkartenabrechnung vorliegt, je Abrechnung eine. Wahr: Der Betrag stimmt genau, falsch: hoechstens eine Teilzahlung."""
-    cards = {}
-    for n, st in enumerate(stmts):
+    """Zahlungen an Kreditkarten, zu denen eine Abrechnung vorliegt. Wahr: Der Betrag stimmt genau, falsch: Teilzahlung, oder die Abrechnung ist unvollstaendig."""
+    cards = []
+    for st in stmts:
         if st["kind"] == "Kreditkarte" and span(st)[1]:
             sums = {abs(st["closing"] or 0), abs(sum(i["c"] for i in st["items"] if i["cat"] not in ("Umbuchung", "Kreditkarte")))}
-            cards[st["mark"] or n, span(st)[1]] = sums
-    out = {}
+            vague = st["closing"] is None or st["bad"] or st["missing"] or st["done"] < st["total"]
+            cards.append(dict(mark=st["mark"], end=span(st)[1], sums=sums, left=max(sums), vague=vague))
+    marks, out = {c["mark"] for c in cards if c["mark"]}, {}
     open_ = sorted((i for i in items if i["cat"] == "Kreditkarte" and i["st"]["kind"] != "Kreditkarte" and i["c"] < 0), key=lambda i: i["d"])
     for exact, first, last in ((True, -10, 45), (False, 0, 35)):
         for i in open_:
             if id(i) in out:
                 continue
-            for card in sorted(cards, key=lambda c: abs((i["d"] - c[1]).days)):
-                if first <= (i["d"] - card[1]).days <= last and (-i["c"] in cards[card] if exact else -i["c"] < max(cards[card])):
-                    del cards[card]
+            for c in sorted(cards, key=lambda c: abs((i["d"] - c["end"]).days)):
+                if i["to"] in marks and i["to"] != c["mark"] or not c["left"] or not first <= (i["d"] - c["end"]).days <= last:
+                    continue
+                if -i["c"] in c["sums"] if exact else -i["c"] <= c["left"] or c["vague"]:
+                    c["left"] = 0 if exact else max(0, c["left"] + i["c"])
                     out[id(i)] = exact
                     break
     return out
@@ -351,7 +360,7 @@ class Spending:
         index = self.e.index
         if index.q("SELECT 1 FROM links UNION ALL SELECT 1 FROM statements LIMIT 1"):
             key_id = self.key()[1]
-            index.settle(lambda: {r["id"] for r in self.e.store.q("SELECT id FROM files")}, lambda st: self.valid(st, key_id))
+            index.settle(lambda d: self.e.store.get(d) and not self.e.off_limits(d), lambda st: self.valid(st, key_id))
 
     def record(self, fid):
         """Der aktuelle Stand der Datei, wenn sie jetzt noch ausgewertet werden darf."""
@@ -535,6 +544,7 @@ class Spending:
             end = max(ends, default=datetime.date.today())
             start = months_on(end, -12) + datetime.timedelta(1)
         r = evaluate(stmts, start, end, category, self.stored() if root else ())
+        r["root"] = root or ""
         r["problems"] = [dict(id=x["id"], name=x["name"], why=why) for x, why in problems]
         r["held"] = [dict(id=x["id"], name=x["name"]) for x in held]
         if self.e.unread:
@@ -544,7 +554,8 @@ class Spending:
 
     def again(self, question, last, root=None):
         """Nachfrage zur gezeigten Auswertung, ganz ohne Haiku. None, wenn es keine ist."""
-        category = follow_up(question) if last and self.on() else None
+        same = last and (last.get("root") or None) == root  # fuer einen anderen Ordner ist vielleicht noch nicht alles gelesen
+        category = follow_up(question) if same and self.on() else None
         start, end = (day(str(last.get(k) or "")) for k in ("start", "end")) if category else (None, None)
         if not (start and end):
             return None
@@ -600,7 +611,10 @@ class Spending:
             sure[rec["id"]] = known
         far = datetime.date.min
         dated.sort(key=lambda x: x[1][1] if x[1] else far, reverse=True)
-        newest = max((w[1] for rec, w in dated if w and (sure[rec["id"]] or self.done(rec["id"]))), default=None)
+        today, newest = datetime.date.today(), None  # aus dem Text zaehlt kein Datum: Dort steht auch „gueltig bis 31.12.2027“
+        for rec, w in dated:
+            known = self.last(rec["id"]) or (w[1] if w and w[0] == w[1] and sure[rec["id"]] else None)
+            newest = max(newest or far, min(known, today)) if known else newest
 
         def wanted(a, b):
             """Ohne Zeitraum: 13 Monate zurueck vom neuesten Auszug, der sicher einer ist. Bis der feststeht, eines nach dem anderen."""
@@ -619,8 +633,8 @@ class Spending:
                         raise Skip(pause)
                 else:
                     self.read(rec, sure[rec["id"]], wanted)
-                    if when and self.done(rec["id"]):
-                        newest = max(newest or far, when[1])
+                    known = self.last(rec["id"])
+                    newest = max(newest or far, min(known, today)) if known else newest
             except HaikuPause as x:
                 pause = str(x)
                 problems.append((rec, pause))
@@ -633,6 +647,10 @@ class Spending:
         if not self.on():
             raise Stop(OFF)
         return self.result(start, end, category, problems, [r for r, w in held if not w or wanted(*w)], root)
+
+    def last(self, fid):
+        """Letzter Tag eines fertig gelesenen Auszugs."""
+        return span(self.current(fid)[1])[1] if self.done(fid) else None
 
     def done(self, fid):
         """Vollstaendig gelesen und wirklich ein Auszug."""
