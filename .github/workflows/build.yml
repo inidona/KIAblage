@@ -3,7 +3,9 @@ name: Build
 on:
   push:
     branches: [main]
+  # Im Entwurf läuft nur das Claude-Review (claude-code-review.yml), Bauen und Testen erst ab „Ready for review“.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +16,8 @@ jobs:
     # Nie in Forks und nie für Pull Requests aus Forks: Der Runner ist unser eigener.
     if: >-
       github.repository == 'inidona/KIAblage' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event_name != 'pull_request' ||
+       (github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft))
     runs-on: ubuntu
     timeout-minutes: 10
     steps:

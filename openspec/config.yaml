@@ -1,0 +1,34 @@
+schema: spec-driven
+
+# Ablauf: openspec/specs/entwicklung/spec.md
+
+context: |
+  Alle Texte auf Deutsch, kurz und einfach. Englisch bleiben nur die Überschriften und Schlüsselwörter, die OpenSpec
+  erwartet ("## ADDED Requirements", "### Requirement:", "#### Scenario:", WHEN/THEN).
+  Anforderungen mit "muss" schreiben; die Warnung "should contain SHALL or MUST" gilt englischen Specs.
+  Verbindliche Regeln stehen in CLAUDE.md, das heutige System in openspec/specs, die Bedienung in README.md. Vor dem
+  Schreiben lesen und darauf verweisen, statt abzuschreiben.
+  openspec/specs ist die einzige Entwickler-Doku. Eine Spec beginnt mit "## Purpose" und "## Requirements", danach folgen
+  bei Bedarf Diagramme (Mermaid), Entscheidungen, Messwerte und Risiken.
+  Das Repo ist öffentlich: keine echten Dokumentnamen, Firmen, Personen oder Zugangsdaten, auch nicht als Beispiel.
+
+rules:
+  proposal:
+    - Höchstens eine Seite - Anlass, Ergebnis für den Benutzer, was ausdrücklich nicht dazugehört
+    - Sagen, was zusätzlich an Haiku geht oder gespeichert wird und was es kostet, oder "unverändert"
+    - Die betroffenen Specs und Abschnitte in README.md nennen
+    - Entscheidungen, die der Benutzer treffen muss, als offene Fragen aufführen, nicht selbst festlegen
+  specs:
+    - Beobachtbares Verhalten beschreiben, keine Klassen, Tabellen oder Methoden; Technik nur, wo sie eine Grenze setzt
+    - Vorhandene Specs weiterführen, eine neue nur für ein neues Thema
+    - Neues unter "## ADDED Requirements", Geändertes vollständig unter "## MODIFIED Requirements" mit genau dem alten Titel, Entferntes unter "## REMOVED Requirements" mit Grund
+    - Jede Anforderung hat mindestens ein Beispiel (Scenario), das sich als Test schreiben lässt
+    - Wo es zutrifft, auch Beispiele für Abbruch und Neustart, Rückgängig, ausgenommene Ordner, zweiten Benutzer und leeres Budget
+  design:
+    - Nur schreiben, was nicht aus CLAUDE.md oder den Specs folgt - Entscheidung, Grund, verworfene Wege
+    - Auswirkungen auf vorhandene Einstellungen und Datenbanken nach einem Update, Last auf der NAS und Datenschutz nennen
+  tasks:
+    - Kleine Schritte, jeder mit seinem Test in tests/test_app.py
+    - Sagen, was nur auf einer echten NAS prüfbar ist; dafür eine Testversion im Chat einplanen
+    - Letzte Aufgabe - Diagramme, Entscheidungen und Risiken in den Specs und bei geänderter Bedienung README.md anpassen
+    - Das Archivieren ist keine Aufgabe, es folgt nach der letzten

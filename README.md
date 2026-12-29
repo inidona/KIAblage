@@ -129,7 +129,7 @@ Pro Root-Ordner wählbar:
 - **Neu einsortieren:** Legst du eine Datei zurück direkt in den Root-Ordner, sortiert die App sie neu ein. Nur nach „Rückgängig“ bleibt sie dort liegen.
 
 > [!TIP]
-> **Struktur umstellen:** Unter „Root-Ordner“ auswählen, „Übernehmen“, dann unter „Dokumente“ auf „Alle neu einsortieren“. Alles Einsortierte zieht um, auch von dir Verschobenes, ohne Haiku und ohne Kosten. Leere alte Ordner bleiben stehen.
+> **Struktur umstellen:** Unter „Root-Ordner“ auswählen, „Übernehmen“, dann unter „Dokumente“ auf „Alle neu einsortieren“. Zwischen den beiden Strukturen mit Jahr zieht alles Einsortierte um, auch von dir Verschobenes, ohne Haiku und ohne Kosten. Leere alte Ordner bleiben stehen.
 
 ### 🧾 Steuer
 
@@ -142,7 +142,7 @@ Bei beiden Strukturen mit Jahr kommt von jedem steuerlich wichtigen Dokument ein
 <summary><b>Mehr zu den Steuerkopien</b></summary>
 <br>
 
-- Falsch markierte Dokumente korrigiert „Neu einsortieren“. Das liest sie neu aus und kostet etwas.
+- „Neu einsortieren“ korrigiert falsch markierte Dokumente nur, wenn sich die Regeln der App seitdem geändert haben. Dann liest sie das Dokument neu aus, das kostet etwas.
 - Kopien ändern sich nicht mit, wenn du das Original später bearbeitest.
 - Nicht mehr passende Kopien liegen in `_Backup/Alte Steuerkopien`.
 
@@ -268,7 +268,7 @@ Er wird meist erkannt. Sonst als `"dsm_port": 1234` in `/var/packages/KIAblage/v
 
 ## 🛠️ Entwickeln
 
-Aufbau und Ablauf mit Diagrammen: [docs/arc42.md](docs/arc42.md)
+Wie die App arbeitet, steht mit Diagrammen und Beispielen in [openspec/specs](openspec/specs). Einstieg: [Architektur](openspec/specs/architektur/spec.md) und [Einsortieren](openspec/specs/einsortieren/spec.md)
 
 ```bash
 pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8 --platform manylinux2014_x86_64 -r requirements.txt -d wheels
@@ -278,7 +278,7 @@ pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8
 
 Die Tests brauchen keine NAS und keinen API-Key, `tests/fake.py` bildet Drive und Haiku nach. DSM bringt Python 3.8 mit.
 
-GitHub Actions testet und baut bei jedem Push auf `main` und bei Pull-Requests aus diesem Repo, nicht bei solchen aus Forks. Eine höhere Versionsnummer in `build.sh` ergibt auf `main` ein neues Release und erneuert die Paketquelle. Die Downloadzahlen für das Paketzentrum kommen von GitHub und werden dort einmal am Tag erneuert (`downloadzahlen.yml`). Die App selbst meldet nichts. Zwischenstände liegen unter „Actions“ beim jeweiligen Lauf.
+GitHub Actions testet und baut bei jedem Push auf `main` und bei Pull-Requests aus diesem Repo, sobald sie „Ready for review“ sind. Im Entwurf prüft stattdessen Claude den Code nach den Aufträgen in `.github/claude-review`. Für Pull-Requests aus Forks läuft beides nicht. Eine höhere Versionsnummer in `build.sh` ergibt auf `main` ein neues Release und erneuert die Paketquelle. Die Downloadzahlen für das Paketzentrum kommen von GitHub und werden dort einmal am Tag erneuert (`downloadzahlen.yml`). Die App selbst meldet nichts. Zwischenstände liegen unter „Actions“ beim jeweiligen Lauf.
 
 ## 📜 Lizenz
 
