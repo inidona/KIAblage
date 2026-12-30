@@ -751,14 +751,15 @@ class Engine:
         for f in files:
             s = have.get(f["id"], "neu")
             low = f["parent"] != root
-            n["neu" if s in ("neu", "Offen") and (not low or self.deep(conf, f["parent"])) else "neu in Unterordnern (bleiben liegen)" if s in ("neu", "Offen")
+            aside = low and not self.deep(conf, f["parent"]) and (self.target(conf) or f["parent"] != root + "/" + INBOX)
+            n["neu" if s == "Offen" or s == "neu" and not aside else "in Unterordnern (bleiben unberührt)" if aside and s in ("neu", "Bestand", "Gelabelt")
               else "ältere in Unterordnern (bleiben liegen)" if low and s in ("Bestand", "Gelabelt") else "normale Fotos" if s == PHOTO
               else "fehlgeschlagen" if s == "Fehler" else "schon erledigt"] += 1
         text = "Geprüft: %s mit %d Unterordnern und %d Dateien. " % (root, len(dirs), len(files))
         text += ", ".join("%d %s" % (c, k) for k, c in sorted(n.items(), key=lambda x: x[0] != "neu")) or "Nichts gefunden"
         text += (", %d ausgenommen" % self.skipped if self.skipped else "") + "."
         if first:
-            text += " Der Ordner wurde gerade erst hinzugefügt. Was jetzt schon in Unterordnern liegt, gilt als älter."
+            text += " Der Ordner wurde gerade erst hinzugefügt." + (" Was jetzt schon in Unterordnern liegt, gilt als älter." if conf.get("recursive", bool(self.target(conf))) else "")
         self.store.log(text)
 
     def older(self, root):
@@ -777,7 +778,9 @@ class Engine:
         with self.lock:
             rows = self.older(root)
             for r in rows:
-                if r["status"] == "Bestand":
+                if r["status"] == "Bestand" and (self.store.get(r["id"])["note"] or "").startswith("Laut Haiku"):
+                    self.store.put(r["id"], status=PHOTO)  # Haiku hat schon entschieden, nicht noch einmal bezahlen
+                elif r["status"] == "Bestand":
                     self.store.q("DELETE FROM files WHERE id=?", r["id"])
                 else:
                     self.store.put(r["id"], status="Offen", data=self.fresh(self.store.get(r["id"])["data"]), tries=0, retry=0,
@@ -812,7 +815,8 @@ class Engine:
         # Unterordner ohne den Schalter: nicht pruefen, nicht labeln, nichts an Haiku. Schon Bezahltes und ausdruecklich Gewuenschtes laeuft weiter.
         aside = f["parent"] != root and (source or f["parent"] != root + "/" + INBOX) and not self.deep(conf, f["parent"])
         if aside and rec and (rec["status"] == PHOTO or rec["status"] == "Offen" and not any(rec["data"].get(k) for k in ("facts", "force", "allow", "again", "lift"))):
-            self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Bestand", note="", data={}, tries=0, retry=0)
+            self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Bestand", data={}, tries=0, retry=0,
+                           note=rec["note"] if rec["status"] == PHOTO and rec["note"].startswith("Laut Haiku") else "")  # schon bezahlt, siehe adopt()
             return None
         if rec and rec["status"] == COPY and f["parent"] != root:  # Kopien werden nie ausgelesen oder einsortiert
             if (rec["parent"], rec["name"]) != (f["parent"], f["name"]):

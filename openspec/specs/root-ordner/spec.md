@@ -16,6 +16,7 @@ Die App muss je Root-Ordner den Schalter „Auch neue Dateien in Unterordnern ei
 - **WHEN** der Benutzer nach dem Einrichten etwas in einen Unterordner legt oder kopiert
 - **THEN** bleibt es unberührt und steht nicht unter „Dokumente“
 - **AND** es gilt als älter, falls der Schalter später angeht
+- **AND** ein Bild, das Haiku schon als „kein Dokument“ beurteilt hat, geht auch dann nicht noch einmal an Haiku
 
 #### Scenario: Schalter geht aus, während etwas wartet
 - **WHEN** eine Datei im Unterordner noch nicht ausgelesen ist und der Benutzer den Schalter ausschaltet

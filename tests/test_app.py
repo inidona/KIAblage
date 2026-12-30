@@ -162,6 +162,11 @@ class T(unittest.TestCase):
         self.st.put(c, root=R, parent=R + "/Haus", name="c.txt", status="Offen", data={}); self.st.put(g, root=R, parent=R + "/Haus", name="g.txt", status="Gelabelt", data=dict(copy=None))
         self.e.sweep(); self.e.sweep(); self.assertEqual(self.paths(), {"Haus/x.jpg": [], "Haus/y.jpg": [], "Haus/c.txt": [], "Haus/g.txt": []}); self.assertEqual(len(self.w.haiku), 0)
         self.assertEqual([self.st.get(i)["status"] for i in (a, b, c, g)], ["Bestand"] * 3 + ["Gelabelt"])
+        on = lambda v: self.cfg.update(roots=[dict(path=R, new_folders=True, recursive=v)]); on(True); self.e.adopt(R); self.assertEqual((self.st.get(b)["status"], self.st.get(b)["note"][:10]), ("Foto", "Laut Haiku")); self.e.sweep()
+        self.assertEqual(self.st.get(b)["status"], "Foto"); self.assertIn("Haus/y.jpg", self.paths())  # schon bezahltes Urteil gilt weiter
+        on(False); self.e.sweep(); self.assertEqual(self.st.get(b)["status"], "Bestand")
+        self.w.add(R + "/Haus/neu.txt", doc(provider="Neu")); self.w.add(R + "/_Inbox/selbst.txt", doc(provider="Selbst")); self.e.rescan(tell=True); self.e.sweep()
+        text = [r["text"] for r in self.st.q("SELECT text FROM log ORDER BY rowid DESC LIMIT 9") if r["text"].startswith("Geprüft")][0]; self.assertIn("1 neu,", text); self.assertIn("in Unterordnern (bleiben unberührt)", text); self.assertNotIn("ältere", text)
         self.w.items[c]["parent"] = self.w.find(R); self.e.sweep(); self.e.sweep(); self.assertTrue([x for x in self.paths() if x.startswith("2026/")])  # nach oben gelegt: normal einsortieren
         self.w.items[a]["parent"] = self.w.find(R); self.e.sweep(); self.e.sweep(); self.assertNotIn("x.jpg", self.paths()); self.assertNotIn("Haus/x.jpg", self.paths())
 
@@ -584,7 +589,7 @@ class T(unittest.TestCase):
         d = lambda s, **k: doc(provider="Muster", subject=s, **k); F = "/mydrive/Fotos"; log = lambda: "\n".join(r["text"] for r in self.st.q("SELECT text FROM log ORDER BY rowid"))
         self.w.add(F); self.w.add(R + "/U/alt.txt", d("Strom")); self.w.add(R + "/Geheim/g.txt", d("Gas")); self.w.add(F + "/2025/b.jpg", self.picture("beleg")); self.w.add(F + "/2025/f.jpg", self.picture("foto"))
         on = lambda v, **k: self.cfg.update(roots=[dict(path=R, new_folders=True, recursive=v, exclude=["geheim"]), dict(path=F, target=R, recursive=True)])
-        on(False); self.e.tell = True; self.e.sweep(); self.assertIn("1 ältere in Unterordnern (bleiben liegen), 1 ausgenommen. Der Ordner wurde gerade erst hinzugefügt", log())
+        on(False); self.e.tell = True; self.e.sweep(); self.assertIn("1 in Unterordnern (bleiben unberührt), 1 ausgenommen. Der Ordner wurde gerade erst hinzugefügt", log())
         u = self.w.add(R + "/U/aus.txt", d("Wasser")); self.e.sweep(); self.assertEqual(self.st.get(u)["status"], "Bestand"); self.assertEqual((self.e.older(R), len(self.w.haiku)), ([], 0))
         on(True); n = len(self.w.haiku); self.e.rescan(tell=True); self.e.sweep(); self.assertEqual(n, len(self.w.haiku)); self.assertIn("2 ältere in Unterordnern", log()); self.assertEqual((len(self.e.older(R)), len(self.e.older(F))), (2, 2))
         self.assertEqual((self.e.adopt(R), self.e.adopt(F)), (2, 2)); self.e.sweep(); self.e.sweep(); p = self.paths()
