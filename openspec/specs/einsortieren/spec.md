@@ -16,7 +16,7 @@ Die App muss ein lesbares Dokument, das direkt im Root-Ordner liegt, auslesen, u
 #### Scenario: Unterordner nicht mit einsortieren
 - **WHEN** eine lesbare neue Datei in einem Unterordner liegt und „Auch neue Dateien in Unterordnern einsortieren“ aus ist
 - **THEN** bleibt sie unberührt: Die App liest sie beim Einsortieren nicht aus, schickt sie nicht an Haiku und vergibt weder Labels noch Kopien
-- **AND** die Suche findet sie trotzdem
+- **AND** die Suche liest PDFs, Office- und Textdateien trotzdem ein, Bilder nicht
 
 ### Requirement: Ordnerstruktur je Root-Ordner
 Die App muss je Root-Ordner drei Strukturen anbieten: „Jahr / Thema / Dokumentart“ (Vorgabe), „Jahr / Dokumentart / Thema“ und „Meine vorhandenen Ordner“. Es zählt das Jahr des Datums im Dokument, sonst bei Fotos das der Aufnahme, sonst das des Dateidatums. Bei den vorhandenen Ordnern entfällt die Dokumentart, ein Jahresordner kommt nur dazu, wo es schon welche gibt. Kopien für Steuer und Krankenkasse gibt es dort nicht.
@@ -162,13 +162,13 @@ flowchart TD
 ```mermaid
 stateDiagram-v2
     [*] --> Offen: neu im Root oder, mit Schalter, im Unterordner
-    [*] --> Bestand: im Unterordner, älter oder Schalter aus
+    [*] --> Bestand: im Unterordner, älter oder Schalter aus oder Ordner für Kopien
     [*] --> Inbox: vom Benutzer hineingelegt
     Bestand --> Offen: Ältere Dateien einsortieren
     Gelabelt --> Offen: Ältere Dateien einsortieren
     Offen --> Einsortiert
     Offen --> Gelabelt: im Unterordner neu einsortiert oder als Dokument markiert
-    Offen --> Bestand: Schalter ausgeschaltet
+    Offen --> Bestand: Schalter ausgeschaltet, noch nichts ausgelesen
     Foto --> Bestand: liegt im Unterordner, Schalter aus
     Offen --> Übersprungen: Unterordner, nicht lesbar
     Offen --> Inbox: unsicher

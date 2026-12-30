@@ -144,6 +144,17 @@ class T(unittest.TestCase):
         self.assertEqual(self.paths(), {"Alt/alt.txt": [], "Privat/p.txt": [], "Alt/neu.txt": [], "Alt/film.mp4": []})
         self.assertEqual(len(self.w.haiku), 0); self.read(); self.assertEqual(self.e.index.count(), 2)  # die Suche kennt sie trotzdem, ausser Privat
 
+    def test_subfolder_switched_off_while_waiting(self):
+        """Lokal geprueft, aber noch nicht bezahlt: Nach dem Ausschalten geht auch das nicht mehr an Haiku."""
+        on = lambda v: self.cfg.update(roots=[dict(path=R, new_folders=True, recursive=v)])
+        on(True); self.e.sweep(); self.cfg.update(budget=0.0); i = self.w.add(R + "/Haus/x.jpg", self.picture("beleg"))
+        with self.assertRaises(HaikuPause): self.e.sweep()
+        self.assertTrue(self.st.get(i)["data"].get("group")); on(False); self.cfg.update(budget=5.0); self.e.sweep(); self.assertEqual((self.st.get(i)["status"], len(self.w.haiku)), ("Bestand", 0))
+        self.st.put(i, status="Foto", note="Die Fotoerkennung ist ausgeschaltet", data={"from": {"parent": R + "/Haus", "name": "x.jpg"}}); self.e.recheck_photos(); self.e.sweep(); self.assertEqual((self.st.get(i)["status"], len(self.w.haiku)), ("Bestand", 0))
+        # Neu einsortieren ist ausdruecklich gewuenscht, auch wenn nach neuen Regeln neu ausgelesen wird
+        t = self.w.add(R + "/Haus/t.txt", doc(provider="Muster", subject="Strom")); self.st.put(t, root=R, parent=R + "/Haus", name="t.txt", status="Rückgängig", data={"from": {"parent": R + "/Haus", "name": "t.txt"}, "facts": {"x": 1}, "rules": 0})
+        self.e.redo(t); self.e.sweep(); self.assertEqual((self.st.get(t)["status"], len(self.w.haiku)), ("Gelabelt", 1)); self.assertIn("Haus/t.txt", self.paths())
+
     def test_subfolder_untouched_photos_and_leftovers(self):
         """Nachtraeglich in einen Unterordner Kopiertes bleibt unberuehrt, auch was fruehere Versionen dort schon angefasst haben."""
         self.cfg.update(roots=[dict(path=R, new_folders=True)]); self.e.sweep(); a = self.w.add(R + "/Haus/x.jpg", self.picture("beleg")); b = self.w.add(R + "/Haus/y.jpg", self.picture("foto")); c = self.w.add(R + "/Haus/c.txt", doc(provider="Muster", subject="Strom")); g = self.w.add(R + "/Haus/g.txt", doc(provider="Muster", subject="Gas"))

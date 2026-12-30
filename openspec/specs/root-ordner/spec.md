@@ -17,6 +17,11 @@ Die App muss je Root-Ordner den Schalter „Auch neue Dateien in Unterordnern ei
 - **THEN** bleibt es unberührt und steht nicht unter „Dokumente“
 - **AND** es gilt als älter, falls der Schalter später angeht
 
+#### Scenario: Schalter geht aus, während etwas wartet
+- **WHEN** eine Datei im Unterordner noch nicht ausgelesen ist und der Benutzer den Schalter ausschaltet
+- **THEN** bleibt sie unberührt und geht nicht mehr an Haiku
+- **AND** schon Ausgelesenes und ausdrücklich Gewünschtes („Neu einsortieren“, „Ist ein Dokument“) läuft zu Ende
+
 ### Requirement: Ältere Dateien in Ruhe lassen
 Die App muss liegen lassen, was beim Hinzufügen schon in Unterordnern lag („Bestand“), bis der Benutzer „Ältere Dateien einsortieren“ wählt (`adopt`). Der Knopf erscheint, wenn der Schalter für Unterordner an ist, und erfasst auch Dateien, die dort bisher nur Labels bekamen.
 

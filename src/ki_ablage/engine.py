@@ -746,12 +746,12 @@ class Engine:
 
     def report(self, conf, files, dirs, first):
         """Eine Zeile je Root-Ordner: was gefunden wurde und warum etwas liegen bleibt."""
-        root, on, n = conf["path"], bool(conf.get("recursive", bool(self.target(conf)))), collections.Counter()
+        root, n = conf["path"], collections.Counter()
         have = {r["id"]: r["status"] for r in self.store.q("SELECT id,status FROM files WHERE root=?", root)}
         for f in files:
             s = have.get(f["id"], "neu")
             low = f["parent"] != root
-            n["neu" if s in ("neu", "Offen") and (on or not low) else "neu in Unterordnern (ausgeschaltet, bleiben liegen)" if s in ("neu", "Offen")
+            n["neu" if s in ("neu", "Offen") and (not low or self.deep(conf, f["parent"])) else "neu in Unterordnern (bleiben liegen)" if s in ("neu", "Offen")
               else "ältere in Unterordnern (bleiben liegen)" if low and s in ("Bestand", "Gelabelt") else "normale Fotos" if s == PHOTO
               else "fehlgeschlagen" if s == "Fehler" else "schon erledigt"] += 1
         text = "Geprüft: %s mit %d Unterordnern und %d Dateien. " % (root, len(dirs), len(files))
@@ -809,9 +809,9 @@ class Engine:
             if (rec["parent"], rec["name"]) != (f["parent"], f["name"]):
                 self.store.put(f["id"], parent=f["parent"], name=f["name"])
             return None
-        # Unterordner ohne den Schalter: nicht pruefen, nicht labeln, nichts an Haiku. Angefangenes und ausdruecklich Gewuenschtes laeuft weiter.
+        # Unterordner ohne den Schalter: nicht pruefen, nicht labeln, nichts an Haiku. Schon Bezahltes und ausdruecklich Gewuenschtes laeuft weiter.
         aside = f["parent"] != root and (source or f["parent"] != root + "/" + INBOX) and not self.deep(conf, f["parent"])
-        if aside and rec and (rec["status"] == PHOTO or rec["status"] == "Offen" and not rec["data"]):
+        if aside and rec and (rec["status"] == PHOTO or rec["status"] == "Offen" and not any(rec["data"].get(k) for k in ("facts", "force", "allow", "again", "lift"))):
             self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Bestand", note="", data={}, tries=0, retry=0)
             return None
         if rec and rec["status"] == COPY and f["parent"] != root:  # Kopien werden nie ausgelesen oder einsortiert
@@ -1663,7 +1663,7 @@ class Engine:
                 self.undo(fid, keep_copy=True)  # passt die Steuerkopie danach noch, bleibt sie liegen
             rec = self.store.get(fid)
             data = self.fresh(rec["data"])
-            data["from"] = {"parent": rec["parent"], "name": rec["name"]}
+            data["from"], data["again"] = {"parent": rec["parent"], "name": rec["name"]}, True
             self.store.put(fid, status="Offen", data=data, tries=0, retry=0, note="Wird neu einsortiert")
             self.epoch += 1
 

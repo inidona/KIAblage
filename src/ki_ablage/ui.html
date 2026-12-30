@@ -198,7 +198,7 @@ function explain(r){const to='„'+short(r.target||r.path)+'“',out=[];
   out.push(r.recursive?'Das gilt auch für neue Dateien in Unterordnern.':'Dateien in Unterordnern bleiben unberührt.')}
  else{out.push(r.layout=='thema'?'Neue Dokumente werden hier einsortiert, z. B. nach 2026/Haus/Rechnungen.':r.layout=='jahr'?'Neue Dokumente werden hier einsortiert, z. B. nach 2026/Rechnungen/Haus.':'Neue Dokumente kommen in deine vorhandenen Ordner.');
   out.push(r.new_folders?'Fehlt ein passender Themenordner, legt die App ihn an.':'Passt kein vorhandener Themenordner, kommt das Dokument in die _Inbox.');
-  out.push(r.recursive?'Auch neue Dateien in Unterordnern werden einsortiert, außer in _Inbox, Steuer und Krankenkasse.':'Dateien in Unterordnern bleiben unberührt, auch neue: Sie werden nicht geprüft und bekommen keine Labels. Die Suche findet sie trotzdem.')}
+  out.push(r.recursive?'Auch neue Dateien in Unterordnern werden einsortiert, außer in _Inbox, Steuer und Krankenkasse.':'Dateien in Unterordnern bleiben unberührt, auch neue: Sie werden nicht geprüft und bekommen keine Labels. Die Suche findet Dokumente mit lesbarem Text trotzdem.')}
  if(!r.target&&r.layout!='frei'&&r.health)out.push('Von Arztrechnungen, Rezepten und Apothekenbelegen kommt eine Kopie nach 2026/Krankenkasse, je nach Rechnungsjahr.');
  if(r.recursive)out.push('Ältere Dateien in Unterordnern bleiben liegen, bis du „Ältere Dateien einsortieren“ klickst.');
  if((r.exclude||[]).length)out.push('Ausgenommen: '+r.exclude.join(', ')+'. Nichts daraus geht an Haiku.');return out}
