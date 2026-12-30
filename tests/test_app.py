@@ -162,6 +162,7 @@ class T(unittest.TestCase):
         self.st.put(c, root=R, parent=R + "/Haus", name="c.txt", status="Offen", data={}); self.st.put(g, root=R, parent=R + "/Haus", name="g.txt", status="Gelabelt", data=dict(copy=None))
         self.e.sweep(); self.e.sweep(); self.assertEqual(self.paths(), {"Haus/x.jpg": [], "Haus/y.jpg": [], "Haus/c.txt": [], "Haus/g.txt": []}); self.assertEqual(len(self.w.haiku), 0)
         self.assertEqual([self.st.get(i)["status"] for i in (a, b, c, g)], ["Bestand"] * 3 + ["Gelabelt"])
+        self.w.items[b]["parent"] = self.w.add(R + "/Garten"); self.e.sweep(); self.w.items[b]["parent"] = self.w.find(R + "/Haus"); self.e.sweep()  # auch nach dem Verschieben
         on = lambda v: self.cfg.update(roots=[dict(path=R, new_folders=True, recursive=v)]); on(True); self.e.adopt(R); self.assertEqual((self.st.get(b)["status"], self.st.get(b)["note"][:10]), ("Foto", "Laut Haiku")); self.e.sweep()
         self.assertEqual(self.st.get(b)["status"], "Foto"); self.assertIn("Haus/y.jpg", self.paths())  # schon bezahltes Urteil gilt weiter
         on(False); self.e.sweep(); self.assertEqual(self.st.get(b)["status"], "Bestand")

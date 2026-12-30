@@ -911,7 +911,8 @@ class Engine:
             label = self.drive().labels().get(CHECK)
             if label and CHECK in rec["data"].get("labels", []):
                 self.drive().set_labels(f["id"], [label], "delete")
-        self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status=status, note="")
+        self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status=status,
+                       note=rec["note"] if status == "Bestand" and (rec["note"] or "").startswith("Laut Haiku") else "")
 
     # -- Ein Dokument ------------------------------------------------------
     def process(self, conf, f, data, files, dirs):
