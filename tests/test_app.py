@@ -137,11 +137,22 @@ class T(unittest.TestCase):
         Path(self.dir, "suche.db").write_bytes(b"Muell" * 500); self.new(); self.assertEqual(self.e.index.count(), 0)
         self.cfg.update(search=False); self.e.sweep(); self.assertEqual(self.e.unread, [])
 
-    def test_subfolder_only_label_baseline_exclude(self):
+    def test_subfolder_untouched_baseline_exclude(self):
         self.w.add(R + "/Alt/alt.txt", doc(provider="Alt")); self.w.add(R + "/Privat/p.txt", doc(provider="P")); self.e.sweep()
         self.assertEqual(len(self.w.haiku), 0)
         self.w.add(R + "/Alt/neu.txt", doc(provider="Neu", tags=["Auto"])); self.w.add(R + "/Alt/film.mp4", b"x"); self.e.sweep()
-        self.assertEqual(self.paths(), {"Alt/alt.txt": [], "Privat/p.txt": [], "Alt/neu.txt": ["Auto"], "Alt/film.mp4": []})
+        self.assertEqual(self.paths(), {"Alt/alt.txt": [], "Privat/p.txt": [], "Alt/neu.txt": [], "Alt/film.mp4": []})
+        self.assertEqual(len(self.w.haiku), 0); self.read(); self.assertEqual(self.e.index.count(), 2)  # die Suche kennt sie trotzdem, ausser Privat
+
+    def test_subfolder_untouched_photos_and_leftovers(self):
+        """Nachtraeglich in einen Unterordner Kopiertes bleibt unberuehrt, auch was fruehere Versionen dort schon angefasst haben."""
+        self.cfg.update(roots=[dict(path=R, new_folders=True)]); self.e.sweep(); a = self.w.add(R + "/Haus/x.jpg", self.picture("beleg")); b = self.w.add(R + "/Haus/y.jpg", self.picture("foto")); c = self.w.add(R + "/Haus/c.txt", doc(provider="Muster", subject="Strom")); g = self.w.add(R + "/Haus/g.txt", doc(provider="Muster", subject="Gas"))
+        self.st.put(b, root=R, parent=R + "/Haus", name="y.jpg", status="Foto", note="Laut Haiku kein Dokument, bleibt liegen", data={"from": {"parent": R + "/Haus", "name": "y.jpg"}})
+        self.st.put(c, root=R, parent=R + "/Haus", name="c.txt", status="Offen", data={}); self.st.put(g, root=R, parent=R + "/Haus", name="g.txt", status="Gelabelt", data=dict(copy=None))
+        self.e.sweep(); self.e.sweep(); self.assertEqual(self.paths(), {"Haus/x.jpg": [], "Haus/y.jpg": [], "Haus/c.txt": [], "Haus/g.txt": []}); self.assertEqual(len(self.w.haiku), 0)
+        self.assertEqual([self.st.get(i)["status"] for i in (a, b, c, g)], ["Bestand"] * 3 + ["Gelabelt"])
+        self.w.items[c]["parent"] = self.w.find(R); self.e.sweep(); self.e.sweep(); self.assertTrue([x for x in self.paths() if x.startswith("2026/")])  # nach oben gelegt: normal einsortieren
+        self.w.items[a]["parent"] = self.w.find(R); self.e.sweep(); self.e.sweep(); self.assertNotIn("x.jpg", self.paths()); self.assertNotIn("Haus/x.jpg", self.paths())
 
     def test_scan_text_layer_backup_undo(self):
         for flip in (False, True):
@@ -563,7 +574,7 @@ class T(unittest.TestCase):
         self.w.add(F); self.w.add(R + "/U/alt.txt", d("Strom")); self.w.add(R + "/Geheim/g.txt", d("Gas")); self.w.add(F + "/2025/b.jpg", self.picture("beleg")); self.w.add(F + "/2025/f.jpg", self.picture("foto"))
         on = lambda v, **k: self.cfg.update(roots=[dict(path=R, new_folders=True, recursive=v, exclude=["geheim"]), dict(path=F, target=R, recursive=True)])
         on(False); self.e.tell = True; self.e.sweep(); self.assertIn("1 ältere in Unterordnern (bleiben liegen), 1 ausgenommen. Der Ordner wurde gerade erst hinzugefügt", log())
-        u = self.w.add(R + "/U/aus.txt", d("Wasser")); self.e.sweep(); self.assertEqual(self.st.get(u)["status"], "Gelabelt"); self.assertEqual(self.e.older(R), [])
+        u = self.w.add(R + "/U/aus.txt", d("Wasser")); self.e.sweep(); self.assertEqual(self.st.get(u)["status"], "Bestand"); self.assertEqual((self.e.older(R), len(self.w.haiku)), ([], 0))
         on(True); n = len(self.w.haiku); self.e.rescan(tell=True); self.e.sweep(); self.assertEqual(n, len(self.w.haiku)); self.assertIn("2 ältere in Unterordnern", log()); self.assertEqual((len(self.e.older(R)), len(self.e.older(F))), (2, 2))
         self.assertEqual((self.e.adopt(R), self.e.adopt(F)), (2, 2)); self.e.sweep(); self.e.sweep(); p = self.paths()
         self.assertEqual({x for x in p if x.startswith(("U/", "Geheim/"))}, {"Geheim/g.txt"}); self.assertEqual(len([x for x in p if x.startswith("2026/Rechnungen/")]), 3); self.assertIn(F + "/2025/f.jpg", self.w.tree())
@@ -679,10 +690,6 @@ class T(unittest.TestCase):
         i = self.w.add(R + "/IMG_1.jpg", self.picture("beleg")); self.w.fail = {"move": 1}; self.e.sweep(); self.assertEqual(self.st.get(i)["status"], "Offen")
         self.st.put(i, retry=0); self.e.sweep(); self.e.sweep(); p = self.paths()
         self.assertEqual(sorted(x.split("/")[0] + x[-4:] for x in p), ["2026.pdf", "2026.pdf", "_Backup.jpg"], p); self.assertEqual(len(self.w.haiku), 3)
-
-    def test_photo_in_subfolder_only_labelled(self):
-        self.e.sweep(); self.w.add(R + "/Haus/x.jpg", self.picture("beleg")); self.w.add(R + "/Haus/y.jpg", self.picture("foto")); self.e.sweep(); p = self.paths()
-        self.assertEqual(set(p), {"Haus/x.jpg", "Haus/y.jpg"}); self.assertTrue(p["Haus/x.jpg"]); self.assertEqual(p["Haus/y.jpg"], [])
 
     def test_long_title_keeps_date(self):
         self.w.add(R + "/l.txt", doc(provider="Firma", subject="Futterhaus", title="Sehr langer Titel " * 12, date="2025-09-30")); self.e.sweep()

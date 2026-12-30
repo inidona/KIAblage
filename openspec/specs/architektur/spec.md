@@ -114,6 +114,6 @@ flowchart LR
 | Begriff | Bedeutung |
 |---|---|
 | Root-Ordner | Ein in der App eingetragener Ordner, den sie überwacht |
-| Bestand | Dateien, die beim Einrichten schon in Unterordnern lagen |
+| Bestand | Dateien in Unterordnern, die die App nicht anfasst: ältere und, bei ausgeschaltetem Schalter, auch neue |
 | Thema | Der gelernte Teil des Ordners, z. B. `Haus/Garten` |
 | Textebene | Unsichtbarer Text in einer PDF, macht Scans durchsuchbar |

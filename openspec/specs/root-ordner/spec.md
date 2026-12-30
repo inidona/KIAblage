@@ -12,6 +12,11 @@ Die App muss je Root-Ordner den Schalter „Auch neue Dateien in Unterordnern ei
 - **WHEN** ein lesbares neues Dokument in einem Unterordner landet
 - **THEN** holt die App es in den Root-Ordner und sortiert es normal ein
 
+#### Scenario: Schalter aus
+- **WHEN** der Benutzer nach dem Einrichten etwas in einen Unterordner legt oder kopiert
+- **THEN** bleibt es unberührt und steht nicht unter „Dokumente“
+- **AND** es gilt als älter, falls der Schalter später angeht
+
 ### Requirement: Ältere Dateien in Ruhe lassen
 Die App muss liegen lassen, was beim Hinzufügen schon in Unterordnern lag („Bestand“), bis der Benutzer „Ältere Dateien einsortieren“ wählt (`adopt`). Der Knopf erscheint, wenn der Schalter für Unterordner an ist, und erfasst auch Dateien, die dort bisher nur Labels bekamen.
 

@@ -751,7 +751,7 @@ class Engine:
         for f in files:
             s = have.get(f["id"], "neu")
             low = f["parent"] != root
-            n["neu" if s in ("neu", "Offen") and (on or not low) else "neu, aber Unterordner sind ausgeschaltet" if s in ("neu", "Offen")
+            n["neu" if s in ("neu", "Offen") and (on or not low) else "neu in Unterordnern (ausgeschaltet, bleiben liegen)" if s in ("neu", "Offen")
               else "ältere in Unterordnern (bleiben liegen)" if low and s in ("Bestand", "Gelabelt") else "normale Fotos" if s == PHOTO
               else "fehlgeschlagen" if s == "Fehler" else "schon erledigt"] += 1
         text = "Geprüft: %s mit %d Unterordnern und %d Dateien. " % (root, len(dirs), len(files))
@@ -809,6 +809,11 @@ class Engine:
             if (rec["parent"], rec["name"]) != (f["parent"], f["name"]):
                 self.store.put(f["id"], parent=f["parent"], name=f["name"])
             return None
+        # Unterordner ohne den Schalter: nicht pruefen, nicht labeln, nichts an Haiku. Angefangenes und ausdruecklich Gewuenschtes laeuft weiter.
+        aside = f["parent"] != root and (source or f["parent"] != root + "/" + INBOX) and not self.deep(conf, f["parent"])
+        if aside and rec and (rec["status"] == PHOTO or rec["status"] == "Offen" and not rec["data"]):
+            self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Bestand", note="", data={}, tries=0, retry=0)
+            return None
         if rec and rec["status"] == COPY and f["parent"] != root:  # Kopien werden nie ausgelesen oder einsortiert
             if (rec["parent"], rec["name"]) != (f["parent"], f["name"]):
                 self.store.put(f["id"], parent=f["parent"], name=f["name"])
@@ -839,7 +844,7 @@ class Engine:
             self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Inbox",
                            note="Von dir hineingelegt")
             return None
-        elif source and f["parent"] != root and not self.deep(conf, f["parent"]):
+        elif aside:
             self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Bestand")
             return None
         else:
@@ -849,7 +854,7 @@ class Engine:
             if f["mtime"] <= time.time() < quiet:
                 return quiet
             wait = self.arrival.get(f["parent"], 0) + PHOTO_WAIT
-            if is_image(f) and (source or f["parent"] == root or self.deep(conf, f["parent"])) and time.time() < wait:
+            if is_image(f) and time.time() < wait:
                 return wait
             rec = dict(data={}, tries=0)
             self.store.put(f["id"], root=root, parent=f["parent"], name=f["name"], status="Offen", data={})

@@ -51,7 +51,7 @@ Ausführlich mit Diagrammen: `openspec/specs`, Einstieg `architektur/spec.md`.
 - Auf Wunsch je Root-Ordner (`health`): Kopie von Arztrechnungen und Rezepten nach `JJJJ/Krankenkasse`, gleiche Technik wie die Steuerkopie.
 - Steuerkopie nach `JJJJ/Steuer`, JJJJ ist das Steuerjahr. Handwerkerrechnungen zählen, Arztrechnungen nicht. Wer die Regeln zum Auslesen ändert, erhöht `RULES_VERSION`.
 - Ein Root-Ordner kann sein Ziel in einem anderen Root-Ordner haben (gemeinsamer Fotoordner). Dann wandern nur klare Dokumente, alles andere bleibt unangetastet.
-- `recursive` pro Root-Ordner: neue Dateien in Unterordnern mit einsortieren. Vorgabe: an bei anderem Ziel, sonst aus. „Bestand“ bleibt liegen, bis der Benutzer „Ältere Dateien einsortieren“ wählt. „Jetzt prüfen“ schreibt immer ins Protokoll, was warum liegen bleibt.
+- `recursive` pro Root-Ordner: neue Dateien in Unterordnern mit einsortieren. Vorgabe: an bei anderem Ziel, sonst aus. Aus heißt: Unterordner bleiben unberührt, kein Prüfen, keine Labels, nur die Suche liest sie. „Bestand“ bleibt liegen, bis der Benutzer „Ältere Dateien einsortieren“ wählt. „Jetzt prüfen“ schreibt immer ins Protokoll, was warum liegen bleibt.
 - Zurück in den Root-Ordner heißt neu einsortieren, außer nach „Rückgängig“. In einen anderen Ordner heißt lernen.
 - Zugriff: Benutzer in der App anhaken, wahlweise eine vorhandene DSM-Gruppe. Nicht über die Anwendungsberechtigungen: Deren Regeln dürfen nur Administratoren lesen.
 - Suche rechnet nur lokal, ohne Haiku und ohne zweiten Anbieter. Nur „Frage beantworten“ schickt die Dokumentliste und den Text der passenden an Haiku. Summen rechnet die App, nicht Haiku. Ausgenommene Ordner und Inhalte mit Passwörtern kommen nicht in den Index. Modell neu erzeugen: `tools/suchmodell.py`.
