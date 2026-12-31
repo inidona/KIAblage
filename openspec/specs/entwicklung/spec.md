@@ -57,7 +57,7 @@ flowchart TD
     D --> E{"Besitzer schreibt @claude?"}
     W --> E
     E -->|nein| F["Issue bleibt offen"]
-    E -->|ja| G["Claude schreibt die Änderung<br/>nur Leserecht, keine Shell"]
+    E -->|ja| G["Claude schreibt die Änderung<br/>Token nur lesend, keine Shell"]
     G --> H["Job ohne Zugangsdaten:<br/>bauen und testen"]
     H --> I["Job ohne Claude:<br/>Branch und Entwurf"]
     I --> K["Besitzer gibt das Review frei"]

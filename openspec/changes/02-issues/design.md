@@ -8,7 +8,7 @@
 | Kommentar, Beschreibung und Änderung werden nach Zugangsdaten durchsucht, bevor sie den Job von Claude verlassen, und vor dem Veröffentlichen noch einmal | Auch Protokolle und Artefakte sind öffentlich. Nur eine zweite Hürde, Umkodiertes findet er nicht | Allein auf die Rechte verlassen |
 | Bauen und Testen übernimmt ein dritter Job ohne Zugangsdaten. Schlägt er fehl, steht das im Pull Request | Der Code kann von einem fremden Text beeinflusst sein | Ungetestete Pull Requests |
 | Branches heißen `issue/<nr>-<lauf>`, damit ein neuer Anlauf keinen alten überschreibt, und `build.yml` baut sie auch ab „Ready“ auf einer Maschine von GitHub | `build.yml` läuft sonst auf dem eigenen Runner und führt dort `build.sh` und die Tests aus dem Pull Request aus | Eigener Runner wie bei den übrigen Pull Requests |
-| Gesperrt sind Workflows, Regeln für Claude und Einstellungen von Git und Werkzeugen: `.github`, `.claude`, `.husky`, `CLAUDE.md` und `AGENTS.md` in jedem Ordner, `CLAUDE.local.md`, `.mcp.json`, `.claude.json`, `.gitmodules`, `.gitattributes`, `.gitignore`, `.ripgreprc`, `openspec/config.yaml`. Der zweite Job prüft das noch einmal | Damit kann ein Issue weder die Workflows noch die Regeln für Claude ändern | Nur im Prompt verbieten |
+| Gesperrt sind Workflows, Regeln für Claude und Einstellungen von Git und Werkzeugen: `.git`, `.github`, `.claude`, `.husky`, `CLAUDE.md` und `AGENTS.md` in jedem Ordner, `CLAUDE.local.md`, `.mcp.json`, `.claude.json`, `.gitmodules`, `.gitattributes`, `.gitignore`, `.ripgreprc`, `openspec/config.yaml`. Der zweite Job prüft das noch einmal | Damit kann ein Issue weder die Workflows noch die Regeln für Claude ändern | Nur im Prompt verbieten |
 | Die Beschreibung des Pull Requests besteht aus festem Text, Claudes Anteil steht darin gekennzeichnet als ungeprüft. Das Review wertet ihn nicht als Antwort des Besitzers | Das Review meldet nicht, was als bewusst nicht umgesetzt beantwortet ist. Sonst könnte ein fremder Text Befunde unterdrücken | Beschreibung ganz von Claude |
 | Claude bekommt vom Issue nur den Text, den GitHub anzeigt, ohne Alternativtexte und HTML-Kommentare, Kommentare des Besitzers in einer eigenen Datei | Der Besitzer soll nichts freigeben, das er nicht sehen konnte, und ein Fremder soll sich nicht als er ausgeben | Alles in einer Datei |
 | Wurde das Issue nach dem Zuruf bearbeitet, bricht der Lauf ab | Freigegeben ist nur der Text, den der Besitzer gelesen hat | Immer den neuesten Text nehmen |
@@ -29,7 +29,7 @@ flowchart TD
     D --> E{"Besitzer schreibt @claude?"}
     W --> E
     E -->|nein| F["Issue bleibt offen"]
-    E -->|ja| G["Claude schreibt die Änderung<br/>nur Leserecht, keine Shell"]
+    E -->|ja| G["Claude schreibt die Änderung<br/>Token nur lesend, keine Shell"]
     G --> H["Job ohne Zugangsdaten:<br/>bauen und testen"]
     H --> I["Job ohne Claude:<br/>Branch und Entwurf"]
     I --> K["Besitzer gibt das Review frei"]

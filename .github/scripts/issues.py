@@ -333,6 +333,10 @@ def added():
     return "\n".join(line[1:] for line in diff.split("\n") if line.startswith("+"))
 
 
+def binary():
+    return re.search(rb"(?m)^-\t-\t", git("diff", "--cached", "--numstat", "--no-renames"))
+
+
 def triage_collect(log):
     output("antwort", read_answer(log))
 
@@ -342,6 +346,8 @@ def fix_collect(log, target):
     result = read_answer(log)
     git("add", "-A")
     patch = git("diff", "--cached", "--binary", "--no-renames", "--no-ext-diff", "--no-textconv")
+    if binary():  # darin lässt sich nicht suchen, und das Artefakt ist öffentlich
+        raise SystemExit("Die Änderung enthält Binärdateien und wird verworfen")
     if len(patch) > MAX_PATCH:
         raise SystemExit("Die Änderung ist zu groß")
     check_public(added())
@@ -372,7 +378,7 @@ def check_index():
             raise Blocked("Die Änderung enthält einen Link oder ein Untermodul, das ist nicht erlaubt.")
     if len(files) > MAX_FILES:
         raise Blocked("Die Änderung betrifft mehr als %d Dateien, das ist zu viel auf einmal." % MAX_FILES)
-    if re.search(rb"(?m)^-\t-\t", git("diff", "--cached", "--numstat", "--no-renames")):
+    if binary():
         raise Blocked("Die Änderung enthält Binärdateien, die lassen sich nicht prüfen.")
     no_secrets(added(), "\n".join(files))
     return files
@@ -420,8 +426,8 @@ def fix_post(patch):
         if changed_since(issue):
             raise Blocked(CHANGED)
         if os.environ.get("AENDERN") != "success":
-            raise Blocked("Claude ist nicht fertig geworden, oder das Ergebnis war zu groß oder enthielt Zugangsdaten. "
-                          "Möglich ist auch, dass das Nutzungslimit erreicht ist.")
+            raise Blocked("Claude ist nicht fertig geworden, oder das Ergebnis war zu groß oder enthielt "
+                          "Binärdateien oder Zugangsdaten. Möglich ist auch, dass das Nutzungslimit erreicht ist.")
         data = answer()
         text = clean(data.get("beschreibung") or "", 6000, True)
         title = re.sub(r"[^\w .,:()„“/–-]", "", clean(data.get("titel") or "", 90, True).replace("\n", " ")).strip()

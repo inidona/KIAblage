@@ -315,11 +315,15 @@ class T(unittest.TestCase):
         os.symlink("CLAUDE.md", "link")
         self.assertEqual(self.fix(), "")
         self.refused("Link")
+        os.remove(os.path.join(self.dir.name, "p"))
         self.git("clean", "-qfdx")
         with open("bild.png", "wb") as f:
             f.write(b"\0\1\2" * 50)
-        self.assertEqual(self.fix(), "")
-        self.refused("Binär")
+        with self.assertRaises(SystemExit):
+            self.fix()
+        self.assertFalse(os.path.exists(os.path.join(self.dir.name, "p")))  # kein Patch, also kein Artefakt
+        with self.assertRaises(I.Blocked):  # die zweite Prüfung vor dem Veröffentlichen
+            I.check_index()
 
     def test_secret_in_change(self):
         self.write("src/a.py", 'key = "%s"\n' % ("ghp_" + "a1B2" * 8))
