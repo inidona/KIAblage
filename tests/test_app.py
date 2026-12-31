@@ -708,6 +708,15 @@ class T(unittest.TestCase):
         self.st.put(i, retry=0); self.e.sweep(); self.e.sweep(); p = self.paths()
         self.assertEqual(sorted(x.split("/")[0] + x[-4:] for x in p), ["2026.pdf", "2026.pdf", "_Backup.jpg"], p); self.assertEqual(len(self.w.haiku), 3)
 
+    def test_month_only_date(self):
+        """„im November 2026“: Jahr und Monat zaehlen, ein Tag wird nicht erfunden."""
+        for s, want in (("2025-11", "2025-11-01"), ("2025-11-00", "2025-11-01"), ("2025-11-07", "2025-11-07"), ("2025-13", "None"), ("2025", "None"), ("", "None"), (None, "None")): self.assertEqual(str(engine.valid_date(s)), want)
+        self.cfg.update(roots=[dict(path=R, new_folders=True)]); self.w.add(R + "/m.txt", doc(provider="Muster Versicherung", subject="Futterhaus", title="Beitrag", date="2025-11", tax_category="Versicherung")); self.e.sweep()
+        p = self.paths(); self.assertTrue(any(x.startswith("2025/") and x.endswith("/Muster Versicherung Beitrag 2025-11.txt") for x in p), p); self.assertTrue(any("Steuer 2025" in l for l in p.values()), p)
+        from ki_ablage.spending import Spending
+        for s in ("2025-11", "2025-11-00"): self.assertEqual([str(d) for d in Spending.dated(dict(name="scan.pdf"), dict(date=s), None)], ["2025-11-15"] * 2)  # Kontoauszug: nicht undatiert
+        self.assertIsNone(Spending.dated(dict(name="scan.pdf"), dict(date="2025-13"), None))
+
     def test_long_title_keeps_date(self):
         self.w.add(R + "/l.txt", doc(provider="Firma", subject="Futterhaus", title="Sehr langer Titel " * 12, date="2025-09-30")); self.e.sweep()
         self.assertTrue(any(x.endswith(" 2025-09-30.txt") and len(x.split("/")[-1]) < 120 for x in self.paths()), self.paths())

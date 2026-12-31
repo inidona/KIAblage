@@ -37,6 +37,15 @@ Die App muss je Root-Ordner drei Strukturen anbieten: „Jahr / Thema / Dokument
 - **WHEN** der Benutzer „Alle neu einsortieren“ wählt und nichts in eine andere Struktur umziehen muss
 - **THEN** entscheidet Haiku für alles neu, was die App einsortiert hat, und von Hand Verschobenes bleibt liegen
 
+#### Scenario: Nur Monat und Jahr im Dokument
+- **WHEN** ein Schreiben als Datum nur „im November 2026“ nennt und an anderer Stelle „gültig ab 01.01.2027“
+- **THEN** liegt es unter 2026, und der Dateiname endet auf `2026-11`
+
+#### Scenario: Kfz-Versicherung
+- **WHEN** Haiku eine Kfz-Versicherung zuordnet und der Benutzer für diesen Anbieter nichts anderes vorgegeben hat
+- **THEN** gehört sie zum Thema Auto
+- **AND** gibt es keinen Ordner dafür und sind neue nicht erlaubt, darf sie zu den Versicherungen
+
 ### Requirement: Ärzte getrennt ablegen
 Die App muss bei den Strukturen mit Jahr jedem Arzt einen eigenen Ordner geben und einer Gemeinschaftspraxis einen gemeinsamen, z. B. `2026/Ärzte/Dr. Muster Zahnarzt/Rechnungen`. Schreiben einer Verrechnungsstelle gehören zur Praxis, nicht zur Verrechnungsstelle.
 

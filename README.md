@@ -124,7 +124,8 @@ Pro Root-Ordner wählbar:
 | **Meine vorhandenen Ordner** | Die App benutzt nur deine Struktur |
 
 - **Ärzte:** Jeder Arzt bekommt einen eigenen Ordner, eine Gemeinschaftspraxis einen gemeinsamen. Mahnungen und Post von Verrechnungsstellen kommen in den Ordner der Praxis.
-- **Jahr:** Es zählt das Datum im Dokument, sonst das Dateidatum.
+- **Jahr:** Es zählt das Datum im Dokument, sonst das Dateidatum. Nennt das Dokument nur einen Monat, z. B. „im November 2026“, endet der Dateiname auf `2026-11`.
+- **Auto:** Eine Kfz-Versicherung kommt zu „Auto“, nicht zu „Versicherung“. Nur wenn es keinen Ordner fürs Auto gibt und die App keinen anlegen darf, kommt sie zu den Versicherungen. Legst du sie selbst woanders ab, merkt sich die App das.
 - **Finanzamt statt Steuer:** Bei der ersten Struktur heißt das Thema „Steuer“ „Finanzamt“, weil in `2026/Steuer` die Steuerkopien liegen.
 - **Neu einsortieren:** Legst du eine Datei zurück direkt in den Root-Ordner, sortiert die App sie neu ein. Nur nach „Rückgängig“ bleibt sie dort liegen.
 

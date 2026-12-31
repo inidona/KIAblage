@@ -401,7 +401,8 @@ class Spending:
     @staticmethod
     def dated(rec, facts, link):
         """Wann der Auszug ungefaehr liegt: (von, bis) oder None."""
-        d = day(facts.get("date"))
+        text = facts.get("date") or ""
+        d = day(text) or re.match(r"\d{4}-\d\d(-00)?$", text) and day(text[:7] + "-15")  # nur Monat und Jahr: die Mitte zaehlt
         if d:
             return d, d
         m = re.search(r"(?<!\d)((?:19|20)\d\d)[-_. ]?(0[1-9]|1[0-2])(?:[-_. ]?([0-3]\d))?(?!\d)", rec["name"])
