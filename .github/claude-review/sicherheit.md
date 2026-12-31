@@ -20,6 +20,7 @@ Lies `CLAUDE.md`, `spk/ui/index.cgi`, `src/ki_ablage/web.py`, `hub.py` und `vaul
 - **Zugangsdaten:** DSM-Passwort, API-Key und Gerätekennung liegen nur verschlüsselt auf der Platte, erscheinen nie in Protokoll, Fehlermeldung oder Antwort. Dateirechte bleiben eng, der Socket gehört dem Paketbenutzer.
 - **Paketrechte:** `spk/conf` und die Skripte verlangen nicht mehr Rechte als nötig.
 - **Workflows:** Dieses Repo ist öffentlich und nutzt einen eigenen Runner. Code aus Forks darf dort nie laufen, das Claude-Review läuft deshalb auf Maschinen von GitHub, kein `pull_request_target`, minimale `permissions`, keine `${{ github.event.* }}` direkt in `run:`, fremde Actions per Commit gepinnt.
+- **Issues:** Text aus Issues und alles, was Claude daraus macht, ist feindlich. Claude hat dort nur ein lesendes Token, keine Shell und kein Web. Der Job mit Schreibrecht führt nichts aus der Änderung aus und veröffentlicht nur, was `.github/scripts/issues.py` geprüft hat. Code aus Issues läuft vor dem Merge nie auf dem eigenen Runner.
 - **Abhängigkeiten:** Neue oder geänderte Einträge in `requirements.txt` haben Prüfsummen und eine bekannte Herkunft.
 - **Tests:** Jede neue Prüfung hat einen Test mit einem Benutzer, der nicht darf.
 

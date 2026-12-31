@@ -1,0 +1,17 @@
+name: Wunsch
+description: Eine neue oder andere Funktion vorschlagen
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Alles hier ist öffentlich.** Bitte keine privaten Daten. Claude liest den Text und schreibt eine erste Einschätzung. / *Everything here is public. Please don't post private data. English is fine.*
+  - type: textarea
+    id: anlass
+    attributes:
+      label: Was möchtest du erreichen?
+    validations:
+      required: true
+  - type: textarea
+    id: vorschlag
+    attributes:
+      label: Wie könnte das aussehen?
