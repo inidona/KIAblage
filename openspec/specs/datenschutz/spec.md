@@ -19,8 +19,8 @@ Die App muss PDFs mit Text, Office- und Textdateien vor dem Senden mit festen Mu
 - **WHEN** ein Textdokument mit einem Passwort direkt im Root-Ordner liegt
 - **THEN** geht es nicht an Haiku und liegt mit Hinweis in `_Inbox`
 
-#### Scenario: Dokument mit Passwort im Unterordner oder Fotoordner
-- **WHEN** ein solches Dokument in einem Unterordner liegt, der nicht einsortiert wird, oder der Root-Ordner ein anderes Ziel hat
+#### Scenario: Dokument mit Passwort im Fotoordner
+- **WHEN** der Root-Ordner eines solchen Dokuments ein anderes Ziel hat
 - **THEN** bleibt es liegen, und unter „Dokumente“ steht der Hinweis
 
 #### Scenario: Fehlalarm

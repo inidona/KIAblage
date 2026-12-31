@@ -14,8 +14,9 @@ Die App muss ein lesbares Dokument, das direkt im Root-Ordner liegt, auslesen, u
 - **AND** sie trägt Labels in Drive
 
 #### Scenario: Unterordner nicht mit einsortieren
-- **WHEN** eine lesbare neue Datei in einem Unterordner liegt, „Auch neue Dateien in Unterordnern einsortieren“ aus ist und der Root-Ordner kein anderes Ziel hat
-- **THEN** bleibt sie dort unter ihrem Namen und bekommt Labels, bei Bedarf auch eine Textebene und eine Kopie
+- **WHEN** eine lesbare neue Datei in einem Unterordner liegt und „Auch neue Dateien in Unterordnern einsortieren“ aus ist
+- **THEN** bleibt sie unberührt: Die App liest sie beim Einsortieren nicht aus, schickt sie nicht an Haiku und vergibt weder Labels noch Kopien
+- **AND** die Suche liest PDFs, Office- und Textdateien trotzdem ein, Bilder nicht
 
 ### Requirement: Ordnerstruktur je Root-Ordner
 Die App muss je Root-Ordner drei Strukturen anbieten: „Jahr / Thema / Dokumentart“ (Vorgabe), „Jahr / Dokumentart / Thema“ und „Meine vorhandenen Ordner“. Es zählt das Jahr des Datums im Dokument, sonst bei Fotos das der Aufnahme, sonst das des Dateidatums. Bei den vorhandenen Ordnern entfällt die Dokumentart, ein Jahresordner kommt nur dazu, wo es schon welche gibt. Kopien für Steuer und Krankenkasse gibt es dort nicht.
@@ -104,7 +105,7 @@ flowchart TD
     A[Neue Datei] --> X{Ausgenommener Ordner?}
     X -->|ja| X1["bleibt liegen, wird nie gelesen"]
     X -->|nein| B{Wo liegt sie?}
-    B -->|"im Unterordner, „Unterordner einsortieren“ aus"| L["bleibt dort, bekommt Labels"]
+    B -->|"im Unterordner, „Unterordner einsortieren“ aus"| L["bleibt dort unberührt"]
     B -->|"direkt im Root"| C{Welche Art?}
     C -->|"Format nicht lesbar, z. B. ZIP"| I["Root/_Inbox<br/>Label Prüfen"]
     C -->|Bild| F{"Lokal geprüft:<br/>Dokument?"}
@@ -121,7 +122,6 @@ flowchart TD
     O -->|"nein oder unsicher"| I
     O -->|ja| Z["Root/2026/Rechnungen/Haus/Garten<br/>Anbieter Titel Datum.pdf"]
     Z --> T{"Steuerlich relevant?"}
-    L --> T
     T -->|ja| K["zusätzlich Kopie in Root/2026/Steuer"]
     T -->|nein| N["keine Kopie"]
 
@@ -161,13 +161,15 @@ flowchart TD
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Offen: neu im Root oder Unterordner
-    [*] --> Bestand: lag beim Einrichten schon im Unterordner
+    [*] --> Offen: neu im Root oder, mit Schalter, im Unterordner
+    [*] --> Bestand: im Unterordner, älter oder Schalter aus oder Ordner für Kopien
     [*] --> Inbox: vom Benutzer hineingelegt
     Bestand --> Offen: Ältere Dateien einsortieren
     Gelabelt --> Offen: Ältere Dateien einsortieren
     Offen --> Einsortiert
-    Offen --> Gelabelt: lag im Unterordner
+    Offen --> Gelabelt: im Unterordner neu einsortiert oder als Dokument markiert
+    Offen --> Bestand: Schalter ausgeschaltet, noch nichts ausgelesen
+    Foto --> Bestand: liegt im Unterordner, Schalter aus
     Offen --> Übersprungen: Unterordner, nicht lesbar
     Offen --> Inbox: unsicher
     Offen --> Foto: kein Dokument

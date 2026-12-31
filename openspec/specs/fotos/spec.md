@@ -25,7 +25,7 @@ Die App muss jedes Bild (JPG, PNG, WEBP, GIF, HEIC) zuerst auf der NAS prüfen. 
 - **THEN** läuft die App für alle anderen Dokumente weiter
 
 ### Requirement: Foto wird zur PDF
-Die App muss ein abfotografiertes Dokument, das sie einsortiert, in eine durchsuchbare PDF umwandeln und das Foto nach `_Backup` verschieben. Haiku bekommt ein verkleinertes Bild ohne Metadaten. Bilder in Unterordnern, die nicht einsortiert werden, bleiben Bilder und bekommen nur Labels.
+Die App muss ein abfotografiertes Dokument, das sie einsortiert, in eine durchsuchbare PDF umwandeln und das Foto nach `_Backup` verschieben. Haiku bekommt ein verkleinertes Bild ohne Metadaten. Bilder in Unterordnern, die nicht einsortiert werden, prüft die App nicht.
 
 #### Scenario: Abfotografierter Brief
 - **WHEN** ein abfotografierter Brief erkannt wird
