@@ -44,9 +44,15 @@ def clean_name(s, limit=110):
     return re.sub(r"\s+", " ", s).strip(" .")[:limit].strip(" .")
 
 
+def month_only(s):
+    """'2026-11' oder '2026-11-00': Im Dokument stehen nur Monat und Jahr."""
+    return bool(re.match(r"\d{4}-\d\d(-00)?$", s or ""))
+
+
 def valid_date(s):
+    """Nennt das Dokument nur den Monat, zaehlt dessen erster Tag."""
     try:
-        d = datetime.date.fromisoformat(s or "")
+        d = datetime.date.fromisoformat(s[:7] + "-01" if month_only(s) else s or "")
     except ValueError:
         return None
     return d if 1950 <= d.year <= datetime.date.today().year + 1 else None
@@ -1536,7 +1542,7 @@ class Engine:
         if self.cfg["rename"]:
             stem = clean_name(" ".join(x for x in (facts["provider"] or facts["sender"], facts["title"]) if x), 99)
             if day:  # am Ende, damit Dokumente eines Anbieters beieinander stehen
-                stem = (stem + " " + day.isoformat()).strip()
+                stem = (stem + " " + day.isoformat()[:7 if month_only(facts.get("date")) else 10]).strip()
             if stem:
                 name = stem + (data.get("ext") or os.path.splitext(f["name"])[1].lower())
         return dict(folder=folder, name=name, labels=labels, reason=reason)

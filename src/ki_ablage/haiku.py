@@ -66,8 +66,10 @@ EXTRACT = _obj({
                      "Erstattung einreicht: Rechnungen von Aerzten, Zahnaerzten, Kliniken, Laboren, Therapeuten und Optikern fuer Menschen, "
                      "Rezepte und Verordnungen, Belege der Apotheke. false bei Mahnungen, Befunden, Kostenvoranschlaegen, "
                      "Tieraerzten und Schreiben der Versicherung selbst"},
-    "date": dict(S, description="Dokumentdatum als JJJJ-MM-TT. Fehlt es, das Liefer-, Bestell- oder "
-                                "Zahlungsdatum"),
+    "date": dict(S, description="Dokumentdatum als JJJJ-MM-TT. Steht dort nur Monat und Jahr, z. B. 'im November 2026', "
+                                "dann JJJJ-MM ohne Tag. Fehlt beides, das Liefer-, Bestell- oder Zahlungsdatum, sonst das "
+                                "Datum, ab dem das Dokument gilt. Kein Geburtsdatum und kein Druckstand eines Formulars. "
+                                "Leer nur, wenn gar kein solches Datum vorkommt"),
     "reference": dict(S, description="Dauerhafte Vertrags-, Kunden- oder Versicherungsnummer. Keine Rechnungsnummer"),
     "title": dict(S, description="Kurzer Titel fuer den Dateinamen, 2-5 Woerter, ohne Datum und Firmenname"),
     "tags": {"type": "array", "items": S, "description": "1 bis 3 allgemeine Schlagworte"},
@@ -87,14 +89,16 @@ DECIDE = _obj({
 GROUP = _obj({"documents": {"type": "array", "items": _obj({"photos": {
     "type": "array", "items": {"type": "integer"}, "description": "Nummern der Fotos in Lesereihenfolge"}})}})
 # Bei jeder Aenderung an den Regeln zum Auslesen erhoehen: "Neu einsortieren" liest dann auch neu aus.
-RULES_VERSION = 6
+RULES_VERSION = 7
 TOPICS = (
     "So sind uebliche Themen gemeint: Arbeit = alles rund um Arbeitgeber und Arbeitsverhaeltnis, auch Formulare, "
     "Einwilligungen und Datenschutzerklaerungen des Arbeitgebers und auch, wenn ein Angehoeriger unterschreibt. "
     "Behörden = nur Schreiben von oder an staatliche Stellen, z. B. Stadt, Finanzamt, Gericht, Rentenversicherung, Kfz-Zulassung. "
     "Dass ein Dokument Gesetze oder die DSGVO nennt oder ein Formular ist, macht es nicht zur Behoerdensache. "
     "Familie = Schule, Kita, Urkunden und Persoenliches ohne Firma. Versicherung, Bank, Haus, Auto und Einkauf nach dem "
-    "Vertragspartner und dem Zweck. Ein Dokument gehoert zu dem Lebensbereich, aus dem es stammt, nicht zu seiner Form. "
+    "Vertragspartner und dem Zweck. Auto = alles rund um ein bestimmtes Fahrzeug, auch dessen Kfz-Versicherung (Haftpflicht, Kasko, "
+    "Schutzbrief), aber ohne Schreiben von Behörden. Das gilt auch, wenn die App solche Dokumente bisher automatisch woanders abgelegt hat. Gibt es keinen Ordner fuer "
+    "das Auto und sind neue nicht erlaubt, passt fuer die Kfz-Versicherung auch der Ordner fuer Versicherungen. Ein Dokument gehoert zu dem Lebensbereich, aus dem es stammt, nicht zu seiner Form. "
     "Mahnungen und Zahlungserinnerungen gehoeren dorthin, wo die angemahnte Rechnung hingehoert: Die Mahnung einer "
     "Verrechnungsstelle zu einer Arztrechnung ist wie die Arztrechnung selbst abzulegen, massgeblich ist die Praxis. "
     "Nennt ein Dokument mehrere Aerzte derselben Praxis, zaehlt die Praxis. Weder das noch eine Abrechnungsstelle ist ein "
