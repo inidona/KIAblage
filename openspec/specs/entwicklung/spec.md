@@ -43,3 +43,26 @@ Alles geschieht auf einem Branch und in einem Pull Request. Dafür dient [OpenSp
 4. **Archivieren:** `openspec archive <nr>-<name> --yes` übernimmt die Anforderungen in `openspec/specs`. Diagramme, Entscheidungen und Risiken dort von Hand nachziehen, bei geänderter Bedienung auch `README.md`.
 
 Die Nummer ist zweistellig, beginnt bei `01` und ist immer um eins höher als die höchste je vergebene, das Archiv eingeschlossen. Specs dürfen vorher entstehen, Code erst, wenn das vorige Vorhaben gemergt ist. Eine andere Reihenfolge legt der Benutzer fest.
+
+## Issues
+
+Neue Issues prüft Claude automatisch (`issue-pruefen.yml`), behoben wird erst auf `@claude` des Besitzers (`issue-beheben.yml`). Was veröffentlicht wird, entscheidet `.github/scripts/issues.py`, geprüft in `tests/test_issues.py`. Die Workflows sind noch nicht mit echten Issues erprobt. Anforderungen und Begründungen stehen bis dahin im Vorhaben `openspec/changes/02-issues`.
+
+```mermaid
+flowchart TD
+    A["Neues Issue"] --> B{"Vom Besitzer, von einem Bot<br/>oder Obergrenze erreicht?"}
+    B -->|ja| W["bleibt ungeprüft"]
+    B -->|nein| C["Claude liest Issue und Code<br/>nur Leserecht, keine Shell"]
+    C --> D["Job ohne Claude:<br/>Label und Einschätzung"]
+    D --> E{"Besitzer schreibt @claude?"}
+    W --> E
+    E -->|nein| F["Issue bleibt offen"]
+    E -->|ja| G["Claude schreibt die Änderung<br/>nur Leserecht, keine Shell"]
+    G --> H["Job ohne Zugangsdaten:<br/>bauen und testen"]
+    H --> I["Job ohne Claude:<br/>Branch und Entwurf"]
+    I --> K["Besitzer gibt das Review frei"]
+```
+
+- **Claude hat nur Leserecht:** Der Text stammt von Fremden und kann Claude etwas unterschieben. Darum gibt es dort kein Token zum Schreiben, keine Shell und kein Web.
+- **Ausführen ohne Zugangsdaten:** Der neue Code läuft in einem eigenen Job auf einer Maschine von GitHub, auch später ab „Ready for review“. Erst nach dem Merge baut der eigene Runner. Vorher muss der Besitzer die Änderung gelesen haben.
+- **Restrisiko:** Die Suche nach Zugangsdaten im Ergebnis findet bekannte Muster und einfache Umkodierungen, nicht alles.

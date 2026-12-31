@@ -13,12 +13,13 @@ permissions:
 
 jobs:
   build:
-    # Nie in Forks und nie für Pull Requests aus Forks: Der Runner ist unser eigener.
+    # Nie in Forks und nie für Pull Requests aus Forks: Der Runner ist unser eigener. Änderungen aus Issues
+    # (issue-beheben.yml) können von Fremden beeinflusst sein und laufen deshalb auf einer Maschine von GitHub.
     if: >-
       github.repository == 'inidona/KIAblage' &&
       (github.event_name != 'pull_request' ||
        (github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft))
-    runs-on: ubuntu
+    runs-on: ${{ startsWith(github.head_ref || github.ref_name, 'issue/') && 'ubuntu-latest' || 'ubuntu' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -33,7 +34,9 @@ jobs:
           uvx pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8 --platform manylinux2014_x86_64 -r requirements.txt -d wheels
           ./build.sh "$PWD/wheels"
       - name: Fertiges Paket testen
-        run: ./tests/check_package.sh dist/*.spk
+        run: |
+          python3 tests/test_issues.py
+          ./tests/check_package.sh dist/*.spk
       - uses: actions/upload-artifact@v7
         with:
           name: KIAblage

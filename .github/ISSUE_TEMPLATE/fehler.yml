@@ -1,0 +1,41 @@
+name: Fehler melden
+description: Etwas funktioniert nicht wie beschrieben
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Alles hier ist öffentlich.** Bitte keine Namen, Firmen, Dokumente, Kontonummern, Passwörter oder API-Keys, auch nicht auf Bildern oder im Protokoll. Claude liest den Text und schreibt eine erste Einschätzung. / *Everything here is public. Please remove all private data. English is fine.*
+  - type: textarea
+    id: was
+    attributes:
+      label: Was passiert, und was hast du erwartet?
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Wie lässt es sich nachstellen?
+      placeholder: |
+        1. …
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version der KI-Ablage
+      description: Steht im Paketzentrum
+    validations:
+      required: true
+  - type: input
+    id: geraet
+    attributes:
+      label: Synology-Modell und DSM-Version
+      placeholder: DS923+, DSM 7.3
+    validations:
+      required: true
+  - type: textarea
+    id: protokoll
+    attributes:
+      label: Passende Zeilen aus dem Protokoll
+      description: Vorher Namen und andere private Angaben entfernen

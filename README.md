@@ -259,7 +259,7 @@ Der Grund steht unter „Dokumente“ beim Hinweis. Verschiebe es in den richtig
 <summary><b>Der Selbsttest meldet einen Fehler</b></summary>
 <br>
 
-Eröffne ein [Issue](https://github.com/inidona/KIAblage/issues) mit der fehlgeschlagenen Zeile und dem passenden Teil des Protokolls. Entferne vorher Namen und andere private Angaben.
+[Melde den Fehler](#-fehler-melden) mit der fehlgeschlagenen Zeile und dem passenden Teil des Protokolls. Entferne vorher Namen und andere private Angaben.
 
 </details>
 
@@ -282,6 +282,12 @@ Er wird meist erkannt. Sonst als `"dsm_port": 1234` in `/var/packages/KIAblage/v
 
 </details>
 
+## 🐞 Fehler melden
+
+Eröffne ein [Issue](https://github.com/inidona/KIAblage/issues/new/choose), auf Deutsch oder Englisch. **Alles dort ist öffentlich:** Entferne vorher Namen, Firmen, Kontonummern und andere private Angaben, auch auf Bildern und im Protokoll.
+
+Claude liest neue Issues und schreibt eine erste Einschätzung dazu. Sie kann falsch sein und verspricht nichts. An viel besuchten Tagen bleibt sie aus. Ob und wann etwas geändert wird, entscheidet der Besitzer des Projekts.
+
 ## 🛠️ Entwickeln
 
 Wie die App arbeitet, steht mit Diagrammen und Beispielen in [openspec/specs](openspec/specs). Einstieg: [Architektur](openspec/specs/architektur/spec.md) und [Einsortieren](openspec/specs/einsortieren/spec.md)
@@ -290,11 +296,12 @@ Wie die App arbeitet, steht mit Diagrammen und Beispielen in [openspec/specs](op
 pip download --no-deps --only-binary=:all: --require-hashes --python-version 3.8 --platform manylinux2014_x86_64 -r requirements.txt -d wheels
 ./build.sh "$PWD/wheels"
 ./tests/check_package.sh dist/*.spk
+python3 tests/test_issues.py
 ```
 
 Die Tests brauchen keine NAS und keinen API-Key, `tests/fake.py` bildet Drive und Haiku nach. DSM bringt Python 3.8 mit.
 
-GitHub Actions testet und baut bei jedem Push auf `main` und bei Pull-Requests aus diesem Repo, sobald sie „Ready for review“ sind. Im Entwurf prüft stattdessen Claude den Code nach den Aufträgen in `.github/claude-review`. Für Pull-Requests aus Forks läuft beides nicht. Eine höhere Versionsnummer in `build.sh` ergibt auf `main` ein neues Release und erneuert die Paketquelle. Die Downloadzahlen für das Paketzentrum kommen von GitHub und werden dort einmal am Tag erneuert (`downloadzahlen.yml`). Die App selbst meldet nichts. Zwischenstände liegen unter „Actions“ beim jeweiligen Lauf.
+GitHub Actions testet und baut bei jedem Push auf `main` und bei Pull-Requests aus diesem Repo, sobald sie „Ready for review“ sind. Im Entwurf prüft stattdessen Claude den Code nach den Aufträgen in `.github/claude-review`. Für Pull-Requests aus Forks läuft beides nicht. Schreibt der Besitzer `@claude` unter ein Issue, legt Claude dazu einen Entwurf an (`issue-beheben.yml`). Eine höhere Versionsnummer in `build.sh` ergibt auf `main` ein neues Release und erneuert die Paketquelle. Die Downloadzahlen für das Paketzentrum kommen von GitHub und werden dort einmal am Tag erneuert (`downloadzahlen.yml`). Die App selbst meldet nichts. Zwischenstände liegen unter „Actions“ beim jeweiligen Lauf.
 
 ## 📜 Lizenz
 
