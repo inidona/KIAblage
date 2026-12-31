@@ -23,6 +23,7 @@ Seit das Repo öffentlich ist, kann jeder Fehler und Wünsche als Issue melden. 
 
 - Spec: `entwicklung`
 - `README.md`: neuer kurzer Abschnitt „Fehler melden“
+- `CLAUDE.md`: Ausnahmen für Entwürfe aus Issues bei Tests, Testversion und Sprache der Kommentare
 - `.github/workflows`: zwei neue Workflows, `build.yml` baut diese Pull Requests auf Maschinen von GitHub, `claude-code-review.yml` behandelt ihre Beschreibung als ungeprüft
 - Einstellung, die der Besitzer auf GitHub setzen muss: „Allow GitHub Actions to create and approve pull requests“
 

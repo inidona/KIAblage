@@ -7,7 +7,7 @@
 ## 2. Beheben
 
 - [ ] 2.1 Skript, das die Änderung prüft und gesperrte Dateien (Liste in `design.md`) ablehnt, auch umbenannte und verlinkte, dazu Zugangsdaten. Test je Fall
-- [ ] 2.2 Workflow auf `@claude` des Besitzers: Änderung schreiben, ohne Zugangsdaten bauen und testen, Branch `issue/<nr>-<lauf>` und Entwurf mit fester Beschreibung anlegen, Paket am Lauf bereitstellen. Gesperrte Dateien kann Claude schon beim Schreiben nicht ändern. Abbruch bei geändertem Issue, laufendem Zuruf oder vorhandenem Entwurf. Test der Bedingungen im Skript
+- [ ] 2.2 Workflow auf `@claude` des Besitzers: Änderung schreiben, ohne Zugangsdaten bauen und testen, Branch `issue/<nr>-<lauf>` und Entwurf mit fester Beschreibung anlegen, Paket am Lauf bereitstellen. Ändert sich das Paket, müssen Version und Baunummer in `build.sh` höher sein als auf `main`, sonst steht das im Pull Request. Gesperrte Dateien kann Claude schon beim Schreiben nicht ändern. Abbruch bei geändertem Issue, laufendem Zuruf oder vorhandenem Entwurf. Test der Bedingungen im Skript
 - [ ] 2.3 `build.yml` baut `issue/`-Branches auf einer Maschine von GitHub, `claude-code-review.yml` behandelt die Beschreibung solcher Pull Requests als ungeprüft und lässt genau `github-actions` als Auslöser zu
 
 ## 3. Auf GitHub
@@ -16,4 +16,4 @@
 
 ## 4. Doku
 
-- [ ] 4.1 Ablauf, Entscheidungen und Risiken in `openspec/specs/entwicklung`, `README.md` („Fehler melden“) und `CLAUDE.md` anpassen, dort auch die Ausnahme, dass ein Entwurf aus einem Issue trotz fehlgeschlagener Tests entstehen darf
+- [ ] 4.1 Ablauf, Entscheidungen und Risiken in `openspec/specs/entwicklung`, `README.md` („Fehler melden“) und `CLAUDE.md` anpassen, dort auch die Ausnahme, dass ein Entwurf aus einem Issue trotz fehlgeschlagener Tests entstehen darf, dass seine Testversion am Lauf hängt, in welcher Sprache Claude in Issues antwortet und dass gesperrte Dateien nie aus einem Issue heraus geändert werden
