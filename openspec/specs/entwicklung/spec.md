@@ -64,5 +64,5 @@ flowchart TD
 ```
 
 - **Claude hat nur Leserecht:** Der Text stammt von Fremden und kann Claude etwas unterschieben. Darum gibt es dort kein Token zum Schreiben, keine Shell und kein Web.
-- **Ausführen ohne Zugangsdaten:** Der neue Code läuft in einem eigenen Job auf einer Maschine von GitHub, auch später ab „Ready for review“. Erst nach dem Merge baut der eigene Runner. Vorher muss der Besitzer die Änderung gelesen haben.
+- **Ausführen ohne Zugangsdaten:** Der neue Code läuft in einem eigenen Job auf einer Maschine von GitHub, auch später ab „Ready for review“. Erst nach dem Merge baut der eigene Runner. Der Besitzer muss die Änderung vorher gelesen haben, auch vor dem Installieren des Testpakets auf der NAS.
 - **Restrisiko:** Die Suche nach Zugangsdaten im Ergebnis findet bekannte Muster und einfache Umkodierungen, nicht alles.

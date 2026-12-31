@@ -127,12 +127,29 @@ def no_secrets(*texts):
 
 
 def leaks(text, token):
-    """Steckt der Zugang zum Claude-Abo im Text, auch in Stücken, rückwärts oder einfach umkodiert?"""
-    text = re.sub(r"\s", "", text)
-    raw = token.encode()
-    forms = [token, token[::-1], raw.hex()]
-    forms += [base64.b64encode(raw[i:]).decode().rstrip("=") for i in range(3)]
-    return any(form[i:i + 16] in text for form in forms for i in range(max(1, len(form) - 15)))
+    """Steckt der Zugang zum Claude-Abo im Text, auch in Stücken ab 12 Zeichen, rückwärts oder einfach umkodiert?"""
+    def flat(x):
+        return re.sub(r"[^a-z0-9]", "", x.lower())
+    text, raw = flat(text), token.encode()
+    forms = [token, token[::-1], raw.hex()] + [base64.b64encode(raw[i:]).decode() for i in range(3)]
+    return any(form[i:i + 12] in text for form in map(flat, forms) for i in range(max(1, len(form) - 11)))
+
+
+def read_answer(path):
+    """Antwort aus dem Protokoll der Action holen und erst nach der Prüfung weitergeben.
+
+    Als Umgebungsvariable stünde sie sofort im öffentlichen Log. Läuft noch im Job mit dem Zugang zum Abo."""
+    with open(path, encoding="utf-8") as f:
+        data = [m for m in json.load(f) if m.get("type") == "result"][-1].get("structured_output")
+    text = json.dumps(data, ensure_ascii=False)
+    check_public(text, *[v for v in (data or {}).values() if isinstance(v, str)])
+    return json.dumps(data)
+
+
+def check_public(*texts):
+    text = "\n".join(texts)
+    if leaks(text, os.environ["TOKEN"]) or SECRETS.search(text):
+        raise SystemExit("Das Ergebnis enthält etwas, das wie Zugangsdaten aussieht, und wird verworfen")
 
 
 def answer():
@@ -160,12 +177,25 @@ def answered(nr):
                for c in pages("%s/issues/%d/comments" % (repo(), nr)))
 
 
+def visible(text):
+    """Nur, was GitHub anzeigt: Der Besitzer soll nichts freigeben, das er nicht sehen konnte."""
+    text = "".join(c for c in text or "" if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp"))
+    text = re.sub(r"(?s)<!--.*?(-->|$)", "", text)
+    text = re.sub(r"<[!?][^>]*>", "", text)
+    text = re.sub(r"(?s)<(/?[A-Za-z][\w-]*)\s[^<>]*>", r"<\1>", text)  # Alternativtexte und andere Angaben in HTML
+    text = re.sub(r"!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])?", "(Bild)", text)
+    text = re.sub(r"(\]\(\s*[^\s)]*)\s[^)]*\)", r"\1)", text)  # Titel von Links
+    return re.sub(r"(?m)^[ >]*\[[^\]\n]+\]:.*(\n[ \t]+[\"'(].*)?$", "", text)  # Definitionen von Links
+
+
 def write_issue(issue, comments=()):
+    """Fremder Text und Kommentare des Besitzers in getrennte Dateien, damit sich keiner als der andere ausgibt."""
     os.makedirs(".issue", exist_ok=True)
     with open(".issue/issue.md", "w", encoding="utf-8") as f:
-        f.write("# %s\n\n%s\n" % (issue["title"], issue["body"] or "(kein Text)"))
-        for c in comments:
-            f.write("\n--- Kommentar des Besitzers\n%s\n" % c["body"])
+        f.write("# %s\n\n%s\n" % (visible(issue["title"]), visible(issue["body"]) or "(kein Text)"))
+    if comments:
+        with open(".issue/besitzer.md", "w", encoding="utf-8") as f:
+            f.write("\n\n---\n\n".join(c["body"] for c in comments))
 
 
 def triage_start():
@@ -196,9 +226,9 @@ def triage_post():
         raise SystemExit(str(e))
     if answered(nr):
         return print("Schon geprüft, nichts zu tun")
+    gh("%s/issues/%d/labels" % (repo(), nr), "POST", {"labels": [label]})
     comment(nr, "%s\n🤖 *Automatische Einschätzung von Claude, sie kann falsch sein. · Automated assessment by Claude, "
                 "it may be wrong.*\n\n%s" % (MARK, text))
-    gh("%s/issues/%d/labels" % (repo(), nr), "POST", {"labels": [label]})
 
 
 # --- Beheben ---
@@ -206,7 +236,7 @@ def triage_post():
 def called(text):
     """Steht „@claude“ außerhalb von Zitaten und Code?"""
     text = re.sub(r"(?s)```.*?(```|$)|`[^`\n]*`", "", text or "")
-    return any(re.search(r"(?<![\w/@.-])@claude(?![\w-])", line)
+    return any(re.search(r"(?i)(?<![\w/@.-])@claude(?![\w-])", line)
                for line in text.splitlines() if not line.lstrip().startswith(">"))
 
 
@@ -265,16 +295,28 @@ def fix_text():
                         if c["user"]["login"].lower() == owner() and c["id"] < until["id"]] + [until])
 
 
-def fix_collect(target):
-    """Änderung von Claude einsammeln, läuft noch im Job mit dem Zugang zum Abo."""
+def added():
+    diff = git("diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv").decode("utf-8", "replace")
+    return "\n".join(line[1:] for line in diff.split("\n") if line.startswith("+"))
+
+
+def triage_collect(log):
+    output("antwort", read_answer(log))
+
+
+def fix_collect(log, target):
+    """Antwort und Änderung von Claude einsammeln, läuft noch im Job mit dem Zugang zum Abo."""
+    result = read_answer(log)
     git("add", "-A")
     patch = git("diff", "--cached", "--binary", "--no-renames", "--no-ext-diff", "--no-textconv")
     if len(patch) > MAX_PATCH:
         raise SystemExit("Die Änderung ist zu groß")
-    if leaks(patch.decode("utf-8", "replace") + (os.environ.get("ANTWORT") or ""), os.environ["TOKEN"]):
-        raise SystemExit("Das Ergebnis enthält Zugangsdaten und wird verworfen")
+    check_public(added())
+    if leaks(patch.decode("utf-8", "replace"), os.environ["TOKEN"]):
+        raise SystemExit("Die Änderung enthält Zugangsdaten und wird verworfen")
     with open(target, "wb") as f:
         f.write(patch)
+    output("antwort", result)
     output("leer", "false" if patch else "true")
     output("sha256", hashlib.sha256(patch).hexdigest())
 
@@ -292,16 +334,14 @@ def check_index():
         files.append(path)
         if locked(path):
             raise Blocked("Die Änderung betrifft `%s`. Workflows, Regeln für Claude und Einstellungen von Git und "
-                          "Werkzeugen ändert nur der Besitzer selbst." % path.replace("`", ""))
+                          "Werkzeugen ändert nur der Besitzer selbst." % clean(path.replace("`", "").replace("\n", " "), 200, True))
         if info.split()[1] not in ("100644", "100755", "000000"):
             raise Blocked("Die Änderung enthält einen Link oder ein Untermodul, das ist nicht erlaubt.")
     if len(files) > MAX_FILES:
         raise Blocked("Die Änderung betrifft mehr als %d Dateien, das ist zu viel auf einmal." % MAX_FILES)
     if re.search(rb"(?m)^-\t-\t", git("diff", "--cached", "--numstat", "--no-renames")):
         raise Blocked("Die Änderung enthält Binärdateien, die lassen sich nicht prüfen.")
-    added = [line[1:] for line in git("diff", "--cached", "--no-renames", "--no-ext-diff").decode("utf-8", "replace")
-             .split("\n") if line.startswith("+")]
-    no_secrets("\n".join(added), "\n".join(files))
+    no_secrets(added(), "\n".join(files))
     return files
 
 
@@ -319,7 +359,7 @@ def version_missing(files):
     return not (new[0] > old[0] and new[1] > old[1])
 
 
-def pull_body(nr, data, files, tested, when):
+def pull_body(nr, text, files, tested, when):
     notes = []
     if not tested:
         notes.append("⚠️ **Bauen oder Testen ist fehlgeschlagen**, siehe [Lauf](%s)." % run_url())
@@ -331,26 +371,31 @@ def pull_body(nr, data, files, tested, when):
         "Von Claude geschrieben, auf Zuruf des Besitzers. Grundlage ist der Text des Issues vom %s." % when,
         ("Bauen und Testen hat geklappt. " if tested else "")
         + "Das Paket zum Ausprobieren hängt, wenn es gebaut wurde, ein bis zwei Tage am [Lauf](%s)." % run_url(),
-        "**Vor „Ready for review“ und Merge:** Änderung lesen, besonders `build.sh`, `tests`, `tools`, `spk` und "
-        "`requirements.txt`. Nach dem Merge laufen sie auf dem eigenen Runner. Das Review startet mit „Approve workflows "
+        "**Vor dem Installieren auf der NAS, vor „Ready for review“ und vor dem Merge:** Änderung lesen. Der Text des "
+        "Issues kann von einem Fremden stammen, und die App hat auf der NAS Zugriff auf Dokumente und Zugangsdaten. "
+        "Besonders wichtig sind `build.sh`, `tests`, `tools`, `spk` und "
+        "`requirements.txt`, sie laufen nach dem Merge auf dem eigenen Runner. Das Review startet mit „Approve workflows "
         "to run“.",
         "### Beschreibung von Claude, ungeprüft",
-        quoted(clean(data.get("beschreibung") or "(keine)", 6000, True))])
+        quoted(text or "(keine)")])
 
 
 def fix_post(patch):
     e = event()
     issue, nr = e["issue"], e["issue"]["number"]
     try:
+        if changed_since(issue):
+            raise Blocked(CHANGED)
         if os.environ.get("AENDERN") != "success":
-            raise Blocked("Claude ist nicht fertig geworden, zum Beispiel weil das Nutzungslimit erreicht ist oder das "
-                          "Issue inzwischen geändert wurde.")
+            raise Blocked("Claude ist nicht fertig geworden, oder das Ergebnis war zu groß oder enthielt Zugangsdaten. "
+                          "Möglich ist auch, dass das Nutzungslimit erreicht ist.")
         data = answer()
-        text = clean(data.get("beschreibung") or "", 4000, True)
+        text = clean(data.get("beschreibung") or "", 6000, True)
         title = re.sub(r"[^\w .,:()„“/–-]", "", clean(data.get("titel") or "", 90, True).replace("\n", " ")).strip()
+        title = re.sub(r"(?i)\bgh-(?=\d)", "GH ", title)  # sonst schließt „fixes GH-1“ beim Merge ein anderes Issue
         no_secrets(text, title)
-        if os.environ.get("LEER") != "false":
-            raise Blocked("Claude hat nichts geändert.\n\n" + quoted(text or "(keine Begründung)"))
+        if os.environ.get("LEER") != "false" or data.get("art") == "nichts":
+            raise Blocked("Claude schlägt keine Änderung vor.\n\n" + quoted(text or "(keine Begründung)"))
         with open(patch, "rb") as f:
             if hashlib.sha256(f.read()).hexdigest() != os.environ["SHA256"]:
                 raise Blocked("Die Änderung wurde unterwegs verändert und ist verworfen.")
@@ -358,8 +403,6 @@ def fix_post(patch):
         files = check_index()
         if data.get("art") == "vorhaben" and not all(f.startswith("openspec/changes/") for f in files):
             raise Blocked("Das ist ein größeres Vorhaben, die Änderung enthält aber mehr als den Vorschlag dazu.")
-        if changed_since(issue):
-            raise Blocked(CHANGED)
         pull = open_pull(nr)
         if pull:
             raise Blocked("Inzwischen gibt es schon #%d." % pull)
@@ -368,22 +411,24 @@ def fix_post(patch):
         return
     title = title or "Vorschlag"
     branch = "issue/%d-%s" % (nr, os.environ["GITHUB_RUN_ID"])
-    body = pull_body(nr, data, files, os.environ.get("GETESTET") == "success", e["comment"]["created_at"])
+    body = pull_body(nr, text, files, os.environ.get("GETESTET") == "success", e["comment"]["created_at"])
     git("-c", "user.name=" + BOT, "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
         "commit", "-q", "-m", "%s\n\nZu Issue #%d" % (title, nr))
-    git("push", "-q", "origin", "HEAD:refs/heads/" + branch)
+    # + : Der Branch gehört nur diesem Lauf, so klappt auch „Re-run failed jobs“
+    git("push", "-q", "origin", "+HEAD:refs/heads/" + branch)
     try:
         pull = gh(repo() + "/pulls", "POST", {"title": "Issue %d: %s" % (nr, title), "head": branch, "base": "main",
                                               "body": body, "draft": True})
     except RuntimeError as err:
         print("::error::" + str(err).replace("\n", " "))
         comment(nr, "Die Änderung liegt auf dem Branch `%s`, der Pull Request ließ sich aber nicht anlegen. Ist unter "
-                    "Settings > Actions > General „Allow GitHub Actions to create and approve pull requests“ an?\n\n"
+                    "Settings > Actions > General „Allow GitHub Actions to create and approve pull requests“ an? Danach den "
+                    "Lauf mit „Re-run failed jobs“ wiederholen.\n\n"
                     "[Lauf](%s)" % (branch, run_url()))
         raise SystemExit(1)
     comment(nr, "Entwurf: #%d. Das Review startet dort mit „Approve workflows to run“." % pull["number"])
 
 
 if __name__ == "__main__":
-    {"triage-start": triage_start, "triage-post": triage_post, "fix-start": fix_start, "fix-text": fix_text,
+    {"triage-start": triage_start, "triage-collect": triage_collect, "triage-post": triage_post, "fix-start": fix_start, "fix-text": fix_text,
      "fix-collect": fix_collect, "fix-post": fix_post}[sys.argv[1]](*sys.argv[2:])

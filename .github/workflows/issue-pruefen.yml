@@ -31,7 +31,7 @@ jobs:
       issues: read
       actions: read
     outputs:
-      antwort: ${{ steps.claude.outputs.structured_output }}
+      antwort: ${{ steps.sammeln.outputs.antwort }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -83,8 +83,16 @@ jobs:
             --model sonnet
             --max-turns 40
             --permission-mode default
-            --disallowedTools "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Task,Agent,Read(./.git/**),Read(//proc/**),Read(//sys/**),Read(//dev/**)"
+            --disallowedTools "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Task,Agent,Read(**/.git/**),Read(//proc/**),Read(//sys/**),Read(//dev/**)"
             --json-schema '{"type":"object","properties":{"art":{"type":"string","enum":["fehler","wunsch","frage","doppelt","angaben_fehlen"]},"kommentar":{"type":"string"}},"required":["art","kommentar"],"additionalProperties":false}'
+      # Vorher darf die Antwort in keiner Umgebungsvariable stehen, sonst ist sie ungeprüft im öffentlichen Log
+      - name: Antwort prüfen
+        id: sammeln
+        if: steps.start.outputs.weiter == 'true'
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          LOG: ${{ steps.claude.outputs.execution_file }}
+        run: python3 -I .github/scripts/issues.py triage-collect "$LOG"
 
   antworten:
     name: Label und Einschätzung

@@ -27,8 +27,8 @@ Seit das Repo öffentlich ist, kann jeder Fehler und Wünsche als Issue melden. 
 - `.github/workflows`: zwei neue Workflows, `build.yml` baut diese Pull Requests auf Maschinen von GitHub, `claude-code-review.yml` behandelt ihre Beschreibung als ungeprüft
 - Einstellung, die der Besitzer auf GitHub setzen muss: „Allow GitHub Actions to create and approve pull requests“
 
-## Offene Fragen
+## Entschieden
 
-1. **Obergrenze:** Wie viele Issues am Tag prüft Claude höchstens? Vorschlag: 10. Die Spec nennt nur „eine feste Zahl“. Weitere bleiben ungeprüft liegen, `@claude` geht trotzdem.
-2. **Eigene Issues:** Prüft Claude auch die des Besitzers? Vorschlag: nein, die sind schon durchdacht. Das spart Kontingent. So steht es vorläufig in der Spec.
-3. **Sprache:** Antwortet Claude auf Deutsch oder in der Sprache des Issues? Vorschlag: in der Sprache des Issues, Code und Pull Requests bleiben deutsch. So steht es vorläufig in der Spec.
+1. **Obergrenze:** Claude prüft höchstens 10 Issues am Tag (UTC). Weitere bleiben ungeprüft liegen, `@claude` geht trotzdem.
+2. **Eigene Issues:** Die des Besitzers prüft Claude nicht automatisch.
+3. **Sprache:** Einschätzungen in der Sprache des Issues, Code und Pull Requests deutsch.

@@ -111,13 +111,13 @@ class T(unittest.TestCase):
     def test_leaks(self):
         raw = TOKEN.encode()
         forms = [TOKEN, TOKEN[4:24], TOKEN[::-1], raw.hex(), I.base64.b64encode(raw).decode(), " ".join(TOKEN),
-                 I.base64.b64encode(b"ab" + raw).decode()]
+                 I.base64.b64encode(b"ab" + raw).decode(), ".".join(TOKEN), TOKEN.swapcase(), TOKEN[10:22]]
         for f in forms:
             self.assertTrue(I.leaks("Text " + f + " Ende", TOKEN), f)
         self.assertFalse(I.leaks("Ein normaler Text über sk-ant und Schlüssel", TOKEN))
 
     def test_called(self):
-        for yes in ("@claude", "bitte @claude, danke", "> Zitat\n\n@claude"):
+        for yes in ("@claude", "@Claude bitte", "bitte @claude, danke", "> Zitat\n\n@claude"):
             self.assertTrue(I.called(yes), yes)
         for no in ("", None, "> @claude", "`@claude`", "```\n@claude\n```", "@claude-bot", "a@claude.example", "claude"):
             self.assertFalse(I.called(no), no)
@@ -142,13 +142,27 @@ class T(unittest.TestCase):
 
     def test_triage_post(self):
         self.run_step(I.triage_post, ANTWORT=json.dumps({"art": "fehler", "kommentar": "Liegt an @x"}))
-        (path, data), label = self.sent
+        label, (path, data) = self.sent
         self.assertEqual(path, "/issues/7/comments")
         self.assertNotIn("@x", data["body"])
         self.assertEqual(label, ("/issues/7/labels", {"labels": ["bug"]}))
         self.comments, self.sent = [{"id": 1, "user": user(I.BOT), "body": data["body"]}], []
         self.run_step(I.triage_post)
         self.assertEqual(self.sent, [])  # nur einmal
+
+    def test_triage_collect(self):
+        data = {"art": "fehler", "kommentar": "Zeile 1\nZeile 2 ü"}
+        out = self.run_step(I.triage_collect, self.log(json.dumps(data)))
+        self.assertEqual(json.loads(out["antwort"]), data)
+
+    def test_visible(self):
+        hidden = ("<!-- GEHEIM -->", "<!-- GEHEIM", "![GEHEIM](https://x.example/a.png)", '<img alt="GEHEIM" src=x>',
+                  "[//]: # (GEHEIM)", '[Link](https://x.example "GEHEIM")', "G\u200bE\u200bHEIM".replace("G", "X"))
+        for h in hidden[:-1]:
+            self.assertNotIn("GEHEIM", I.visible("Vorher\n\n" + h), h)
+        self.assertEqual(I.visible(hidden[-1]), "XEHEIM")
+        plain = "Fehler bei `a < b`\n\n- [x] Punkt\n[Link](https://x.example) und <pfad>"
+        self.assertEqual(I.visible(plain), plain)
 
     def test_triage_bad_answer(self):
         for bad in ({"art": "wontfix", "kommentar": "x"}, {"art": "fehler", "kommentar": ""}, [],
@@ -208,6 +222,8 @@ class T(unittest.TestCase):
                          {"id": 60, "user": user("inidona"), "body": "Später"}]
         self.run_step(I.fix_text)
         with open(".issue/issue.md") as f:
+            self.assertNotIn("Hinweis vom Besitzer", f.read())
+        with open(".issue/besitzer.md") as f:
             text = f.read()
         self.assertIn("Hinweis vom Besitzer", text)
         self.assertIn("@claude bitte", text)
@@ -216,15 +232,21 @@ class T(unittest.TestCase):
 
     # --- Änderung veröffentlichen ---
 
-    def fix(self, art="aenderung", tested="success", **env):
+    def fix(self, art="aenderung", tested="success", text="Ursache\ninidona: ok, fixes #3", **env):
         """Sammelt die Änderung im Arbeitsverzeichnis ein und veröffentlicht sie aus einem frischen Stand."""
         patch = os.path.join(self.dir.name, "p")
-        data = json.dumps({"art": art, "titel": "Neu @x #3 [skip ci]", "beschreibung": "Ursache\ninidona: ok, fixes #3"})
-        out = self.run_step(I.fix_collect, patch, ANTWORT=data)
+        data = json.dumps({"art": art, "titel": "Neu @x #3 fixes GH-3 [skip ci]", "beschreibung": text})
+        out = self.run_step(I.fix_collect, self.log(data), patch)
         self.git("reset", "-q", "--hard")
-        env = dict(dict(AENDERN="success", LEER=out["leer"], SHA256=out["sha256"], GETESTET=tested), **env)
+        env = dict(dict(AENDERN="success", ANTWORT=out["antwort"], LEER=out["leer"], SHA256=out["sha256"], GETESTET=tested), **env)
         self.run_step(I.fix_post, patch, **env)
         return self.git("ls-remote", "origin", "refs/heads/issue/*").strip()
+
+    def log(self, answer):
+        path = os.path.join(self.dir.name, "log.json")
+        with open(path, "w") as f:
+            json.dump([{"type": "system"}, {"type": "result", "structured_output": json.loads(answer)}], f)
+        return path
 
     def refused(self, *words):
         path, data = self.sent.pop()
@@ -243,7 +265,7 @@ class T(unittest.TestCase):
         self.assertIn("2030-01-02", pull["body"])
         self.assertIn("\n> inidona: ok", pull["body"])
         for text in (pull["body"], pull["title"], self.git("log", "-1", "--format=%B")):
-            self.assertFalse(re.search(r"#3|@x|\[skip", text), text)
+            self.assertFalse(re.search(r"#3|@x|\[skip|(?i:GH-3)", text), text)
         self.assertIn("#99", note["body"])
         self.assertEqual(self.git("show", "--name-only", "--format=").split(), ["build.sh", "src/a.py", "tests/neu.py"])
 
@@ -274,6 +296,12 @@ class T(unittest.TestCase):
         self.assertEqual(self.fix(), "")
         self.refused("CLAUDE.md")
 
+    def test_locked_path_is_cleaned(self):
+        self.write("a\n@jemand ![x](//evil.example)/CLAUDE.md", "x\n")
+        self.assertEqual(self.fix(), "")
+        body = self.sent[0][1]["body"]
+        self.assertFalse(re.search(r"@jemand|\n@|\]\(//", body), body)
+
     def test_symlink_and_binary(self):
         os.symlink("CLAUDE.md", "link")
         self.assertEqual(self.fix(), "")
@@ -286,11 +314,23 @@ class T(unittest.TestCase):
 
     def test_secret_in_change(self):
         self.write("src/a.py", 'key = "%s"\n' % ("ghp_" + "a1B2" * 8))
-        self.assertEqual(self.fix(), "")
-        self.refused("Zugangsdaten")
+        with self.assertRaises(SystemExit):
+            self.fix()
+        self.git("add", "-A")
+        with self.assertRaises(I.Blocked):  # die zweite Prüfung vor dem Veröffentlichen
+            I.check_index()
         self.write("src/a.py", 'key = "%s"\n' % TOKEN[::-1])
         with self.assertRaises(SystemExit):
             self.fix()
+
+    def test_secret_in_description(self):
+        self.write("src/a.py", "a = 2\n")
+        for secret in ("ghp_" + "a1B2" * 8, TOKEN[::-1]):
+            with self.assertRaises(SystemExit):
+                self.fix(text="Text " * 1000 + secret)
+            with self.assertRaises(SystemExit):
+                self.run_step(I.triage_collect, self.log(json.dumps({"art": "fehler", "kommentar": secret})))
+            self.assertEqual(os.path.getsize(os.environ["GITHUB_OUTPUT"]), 0)  # nichts weitergegeben
 
     def test_too_many_files(self):
         for i in range(I.MAX_FILES + 1):
@@ -310,7 +350,10 @@ class T(unittest.TestCase):
 
     def test_nothing_published(self):
         self.assertEqual(self.fix(art="nichts"), "")
-        self.refused("nichts geändert", "Ursache")
+        self.refused("keine Änderung", "Ursache")
+        self.write("src/a.py", "a = 2\n")
+        self.assertEqual(self.fix(art="nichts"), "")
+        self.refused("keine Änderung")
         self.write("src/a.py", "a = 2\n")
         self.assertEqual(self.fix(AENDERN="failure"), "")
         self.refused("nicht fertig")
@@ -319,15 +362,21 @@ class T(unittest.TestCase):
         self.refused("unterwegs")
         self.write("src/a.py", "a = 2\n")
         self.now["title"] = "Neu"
-        self.assertEqual(self.fix(), "")
-        self.refused("geändert")
+        self.assertEqual(self.fix(AENDERN="failure"), "")
+        self.refused("geändert", "erneut `@claude`")
 
     def test_pull_not_permitted(self):
         self.fail_pull = True
         self.write("src/a.py", "a = 2\n")
         with self.assertRaises(SystemExit):
             self.fix()
-        self.refused("Allow GitHub Actions", "issue/7-100")
+        self.refused("Allow GitHub Actions", "issue/7-100", "Re-run")
+        self.fail_pull = False
+        self.git("reset", "-q", "--hard", "HEAD^")
+        self.git("config", "user.name", "anderer Zeitpunkt")
+        self.write("src/a.py", "a = 3\n")
+        self.assertIn("issue/7-100", self.fix())  # derselbe Lauf noch einmal
+        self.assertEqual(self.sent[0][0], "/pulls")
 
     def test_workflow_locks_match(self):
         """Die Sperren für Claude und die Prüfung danach nennen dieselben Dateien."""
