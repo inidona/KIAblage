@@ -7,12 +7,12 @@
 ## 2. Beheben
 
 - [ ] 2.1 Skript, das die Änderung prüft und gesperrte Dateien (Liste in `design.md`) ablehnt, auch umbenannte und verlinkte, dazu Zugangsdaten. Test je Fall
-- [ ] 2.2 Workflow auf `@claude` des Besitzers: Änderung schreiben, ohne Zugangsdaten bauen und testen, Branch `issue/<nr>` und Entwurf mit fester Beschreibung anlegen, Paket am Lauf bereitstellen. Gesperrte Dateien kann Claude schon beim Schreiben nicht ändern. Abbruch bei geändertem Issue, laufendem Zuruf oder vorhandenem Entwurf. Test der Bedingungen im Skript
-- [ ] 2.3 `build.yml` baut `issue/`-Branches auf einer Maschine von GitHub, `claude-code-review.yml` behandelt die Beschreibung solcher Pull Requests als ungeprüft
+- [ ] 2.2 Workflow auf `@claude` des Besitzers: Änderung schreiben, ohne Zugangsdaten bauen und testen, Branch `issue/<nr>-<lauf>` und Entwurf mit fester Beschreibung anlegen, Paket am Lauf bereitstellen. Gesperrte Dateien kann Claude schon beim Schreiben nicht ändern. Abbruch bei geändertem Issue, laufendem Zuruf oder vorhandenem Entwurf. Test der Bedingungen im Skript
+- [ ] 2.3 `build.yml` baut `issue/`-Branches auf einer Maschine von GitHub, `claude-code-review.yml` behandelt die Beschreibung solcher Pull Requests als ungeprüft und lässt genau `github-actions` als Auslöser zu
 
 ## 3. Auf GitHub
 
-- [ ] 3.1 Nur dort prüfbar: Issue eines zweiten Kontos ohne Schreibrecht, `@claude` von diesem Konto und vom Besitzer, Issue mit untergeschobener Anweisung, nachträglich geändertes Issue, Freigabe des Reviews, Build nach „Ready“. Der Besitzer schaltet vorher das Anlegen von Pull Requests durch Actions ein
+- [ ] 3.1 Nur dort prüfbar: Issue eines zweiten Kontos ohne Schreibrecht, `@claude` von diesem Konto und vom Besitzer, Issue mit untergeschobener Anweisung, nachträglich geändertes Issue, Review läuft nach der Freigabe durch, zweiter Zuruf nach geschlossenem Entwurf, Build nach „Ready“. Der Besitzer schaltet vorher das Anlegen von Pull Requests durch Actions ein
 
 ## 4. Doku
 
