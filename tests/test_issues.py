@@ -60,7 +60,7 @@ class T(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
 
-    def gh(self, path, method="GET", data=None):
+    def gh(self, path, method="GET", data=None, accept=""):
         path = path.replace("repos/inidona/KIAblage", "")
         if method == "POST":
             if path == "/pulls" and self.fail_pull:
@@ -75,7 +75,7 @@ class T(unittest.TestCase):
         if path.startswith("/pulls?"):
             return self.pulls
         if path == "/issues/7":
-            return self.now
+            return dict(self.now, body_html="<p>%s</p>" % self.now["body"]) if "full" in accept else self.now
         if path.startswith("/issues?"):
             return [dict(self.issue), {"number": 3, "state": "open", "title": "Anderes"}]
         raise AssertionError(path)
@@ -156,13 +156,22 @@ class T(unittest.TestCase):
         self.assertEqual(json.loads(out["antwort"]), data)
 
     def test_visible(self):
-        hidden = ("<!-- GEHEIM -->", "<!-- GEHEIM", "![GEHEIM](https://x.example/a.png)", '<img alt="GEHEIM" src=x>',
-                  "[//]: # (GEHEIM)", '[Link](https://x.example "GEHEIM")', "G\u200bE\u200bHEIM".replace("G", "X"))
-        for h in hidden[:-1]:
-            self.assertNotIn("GEHEIM", I.visible("Vorher\n\n" + h), h)
-        self.assertEqual(I.visible(hidden[-1]), "XEHEIM")
-        plain = "Fehler bei `a < b`\n\n- [x] Punkt\n[Link](https://x.example) und <pfad>"
-        self.assertEqual(I.visible(plain), plain)
+        html = """<p dir="auto">Fehler bei <code class="x">a &lt; b</code></p>
+<p>Vor<!-- GEHEIM --> nach <img src="x" alt="a > GEHEIM" title="GEHEIM"> <a href="https://x.example" title="GEHEIM">Link</a></p>
+<ul>
+<li>eins</li>
+<li>zwei</li>
+</ul>
+<div class="highlight" data-snippet-clipboard-copy-content="GEHEIM"><pre lang="GEHEIM"><code>[12:03]: Zeile
+    eingerückt &lt;!-- sichtbar
+</code></pre></div>
+<table><tr><th>A</th><th>B</th></tr></table><p>G\u200but</p>"""
+        text = I.visible(html)
+        self.assertNotIn("GEHEIM", text)
+        for part in ("Fehler bei a < b\n", "Vor nach (Bild) Link", "- eins\n", "```\n[12:03]: Zeile\n    eingerückt <!-- sichtbar\n```",
+                     "| A| B", "Gut"):
+            self.assertIn(part, text)
+        self.assertEqual(I.visible(None), "")
 
     def test_triage_bad_answer(self):
         for bad in ({"art": "wontfix", "kommentar": "x"}, {"art": "fehler", "kommentar": ""}, [],

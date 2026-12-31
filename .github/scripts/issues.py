@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import unicodedata
+from html.parser import HTMLParser
 from urllib.parse import quote
 
 LIMIT = 10  # so viele Issues prüft Claude höchstens an einem Tag (UTC)
@@ -40,8 +41,8 @@ class Blocked(Exception):
 
 # --- GitHub ---
 
-def gh(path, method="GET", data=None):
-    cmd = ["gh", "api", "-X", method, path] + (["--input", "-"] if data is not None else [])
+def gh(path, method="GET", data=None, accept="application/vnd.github+json"):
+    cmd = ["gh", "api", "-X", method, "-H", "Accept: " + accept, path] + (["--input", "-"] if data is not None else [])
     r = subprocess.run(cmd, input=None if data is None else json.dumps(data), stdout=subprocess.PIPE,
                        stderr=subprocess.PIPE, universal_newlines=True)
     if r.returncode:
@@ -95,8 +96,7 @@ def clean(text, limit, strict=False):
     """Text von Claude für GitHub entschärfen. Er kann von einem Fremden beeinflusst sein.
 
     strict: für Pull Requests, dort würde „fixes #1“ beim Merge andere Issues schließen."""
-    text = "".join(c for c in str(text).replace("\r\n", "\n")
-                   if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp"))
+    text = printable(str(text))
     if len(text) > limit:
         text = text[:limit] + " … (gekürzt)"
     own = re.escape("https://github.com/" + os.environ["GITHUB_REPOSITORY"]) + r"(?=[/#?\s)]|$)"
@@ -177,22 +177,48 @@ def answered(nr):
                for c in pages("%s/issues/%d/comments" % (repo(), nr)))
 
 
-def visible(text):
+class Shown(HTMLParser):
+    """Sichtbarer Text aus dem HTML von GitHub. Angaben in Tags (Alternativtexte, Titel) und Kommentare fallen weg."""
+    BLOCKS = {"p", "div", "pre", "br", "li", "ul", "ol", "tr", "table", "blockquote", "summary", "hr", "h1", "h2", "h3",
+              "h4", "h5", "h6"}
+    MARKS = {"li": "- ", "td": "| ", "th": "| ", "img": "(Bild)", "pre": "```\n", "blockquote": "> "}
+
+    def __init__(self):
+        super().__init__()
+        self.text = ""
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.BLOCKS and not self.text.endswith("\n"):
+            self.text += "\n"
+        self.text += self.MARKS.get(tag, "")
+
+    def handle_endtag(self, tag):
+        if tag == "pre":
+            self.text = self.text.rstrip("\n") + "\n```"
+        if tag in self.BLOCKS:
+            self.text += "\n"
+
+    def handle_data(self, data):
+        self.text += data
+
+
+def visible(html):
     """Nur, was GitHub anzeigt: Der Besitzer soll nichts freigeben, das er nicht sehen konnte."""
-    text = "".join(c for c in text or "" if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp"))
-    text = re.sub(r"(?s)<!--.*?(-->|$)", "", text)
-    text = re.sub(r"<[!?][^>]*>", "", text)
-    text = re.sub(r"(?s)<(/?[A-Za-z][\w-]*)\s[^<>]*>", r"<\1>", text)  # Alternativtexte und andere Angaben in HTML
-    text = re.sub(r"!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])?", "(Bild)", text)
-    text = re.sub(r"(\]\(\s*[^\s)]*)\s[^)]*\)", r"\1)", text)  # Titel von Links
-    return re.sub(r"(?m)^[ >]*\[[^\]\n]+\]:.*(\n[ \t]+[\"'(].*)?$", "", text)  # Definitionen von Links
+    parser = Shown()
+    parser.feed(html or "")
+    parser.close()
+    return re.sub(r"\n{3,}", "\n\n", printable(parser.text)).strip()
 
 
-def write_issue(issue, comments=()):
+def printable(text):
+    return "".join(c for c in text if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp"))
+
+
+def write_issue(issue, html, comments=()):
     """Fremder Text und Kommentare des Besitzers in getrennte Dateien, damit sich keiner als der andere ausgibt."""
     os.makedirs(".issue", exist_ok=True)
     with open(".issue/issue.md", "w", encoding="utf-8") as f:
-        f.write("# %s\n\n%s\n" % (visible(issue["title"]), visible(issue["body"]) or "(kein Text)"))
+        f.write("# %s\n\n%s\n" % (printable(issue["title"]), visible(html) or "(kein Text)"))
     if comments:
         with open(".issue/besitzer.md", "w", encoding="utf-8") as f:
             f.write("\n\n---\n\n".join(c["body"] for c in comments))
@@ -206,7 +232,8 @@ def triage_start():
     if answered(issue["number"]):
         print("::notice::Dieses Issue ist schon geprüft.")
         return output("weiter", "false")
-    write_issue(issue)
+    now = shown(issue["number"])
+    write_issue(now, now.get("body_html"))
     with open(".issue/andere.md", "w", encoding="utf-8") as f:
         for other in gh(repo() + "/issues?state=all&per_page=100"):
             if other["number"] != issue["number"]:
@@ -249,8 +276,13 @@ def open_pull(nr):
     return None
 
 
-def changed_since(issue):
-    now = gh("%s/issues/%d" % (repo(), issue["number"]))
+def shown(nr):
+    """Issue mit Quelltext (body) und angezeigtem HTML (body_html) aus einer Antwort."""
+    return gh("%s/issues/%d" % (repo(), nr), accept="application/vnd.github.full+json")
+
+
+def changed_since(issue, now=None):
+    now = now or gh("%s/issues/%d" % (repo(), issue["number"]))
     return (now["title"], now["body"] or "") != (issue["title"], issue["body"] or "")
 
 
@@ -289,9 +321,10 @@ def fix_text():
     """Issue so bereitlegen, wie es beim Zuruf aussah, dazu nur Kommentare des Besitzers bis dahin."""
     e = event()
     issue, until = e["issue"], e["comment"]
-    if changed_since(issue):
+    now = shown(issue["number"])
+    if changed_since(issue, now):
         raise SystemExit("Das Issue wurde nach dem Zuruf geändert")
-    write_issue(issue, [c for c in pages("%s/issues/%d/comments" % (repo(), issue["number"]))
+    write_issue(issue, now.get("body_html"), [c for c in pages("%s/issues/%d/comments" % (repo(), issue["number"]))
                         if c["user"]["login"].lower() == owner() and c["id"] < until["id"]] + [until])
 
 
