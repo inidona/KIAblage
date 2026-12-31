@@ -4,18 +4,23 @@
 |---|---|---|
 | Beheben nur, wenn der Besitzer `@claude` schreibt | Ein Label oder eine Einschätzung von Claude lässt sich durch den Text eines Fremden beeinflussen, ein Kommentar des Besitzers nicht | Claude weist sich berechtigte Issues selbst zu |
 | Claude läuft in einem Job mit reinem Leserecht. Label, Kommentar, Branch und Pull Request macht ein zweiter Job ohne Claude und ohne Zugang zum Abo | Selbst wenn ein Text Claude etwas unterschiebt, hat Claude kein Token, mit dem sich im Repo etwas ändern lässt | Schreibrechte für Claude, wie in den Beispielen der Action |
-| Claude bekommt keine Shell, auch nicht beim Beheben | Der Zugang zum Abo liegt in der Umgebung dieses Jobs. Mit Shell ließe er sich nach außen schicken | Claude führt Tests selbst aus |
-| Bauen und Testen übernimmt ein dritter Job ohne Zugangsdaten. Schlägt er fehl, steht das im Pull Request | Der Code kann von einem fremden Text beeinflusst sein und läuft darum nur dort, wo nichts zu holen ist | Ungetestete Pull Requests |
-| Änderungen an `.github`, `.claude` und `CLAUDE.md` verwirft der zweite Job | Damit kann ein Issue weder die Workflows noch die Regeln für Claude ändern | Nur im Prompt verbieten |
+| Claude bekommt keine Shell und kein Web, liest nur im Repo und ohne `.git`. Beim Beheben darf Claude im Repo schreiben, aber nicht in gesperrte Dateien | Der Zugang zum Abo liegt in der Umgebung dieses Jobs. Er darf weder über einen Befehl noch über eine gelesene Systemdatei hinausgelangen. Eine geänderte Git-Einstellung könnte schon in diesem Job etwas starten | Claude führt Tests selbst aus |
+| Der zweite Job sucht in Kommentar, Beschreibung und Änderung nach Zugangsdaten und bricht bei einem Fund ab | Alles davon wird öffentlich. Nur eine zweite Hürde, Umkodiertes findet er nicht | Allein auf die Rechte verlassen |
+| Bauen und Testen übernimmt ein dritter Job ohne Zugangsdaten. Schlägt er fehl, steht das im Pull Request | Der Code kann von einem fremden Text beeinflusst sein | Ungetestete Pull Requests |
+| Branches heißen `issue/<nr>`, und `build.yml` baut sie auch ab „Ready“ auf einer Maschine von GitHub | `build.yml` läuft sonst auf dem eigenen Runner und führt dort `build.sh` und die Tests aus dem Pull Request aus | Eigener Runner wie bei den übrigen Pull Requests |
+| Gesperrt sind Workflows, Regeln für Claude und Einstellungen von Git und Werkzeugen: `.github`, `.claude`, `.husky`, `CLAUDE.md` und `AGENTS.md` in jedem Ordner, `CLAUDE.local.md`, `.mcp.json`, `.claude.json`, `.gitmodules`, `.gitattributes`, `.ripgreprc`, `openspec/config.yaml`. Der zweite Job prüft das noch einmal | Damit kann ein Issue weder die Workflows noch die Regeln für Claude ändern | Nur im Prompt verbieten |
+| Die Beschreibung des Pull Requests besteht aus festem Text, Claudes Anteil steht darin gekennzeichnet als ungeprüft. Das Review wertet ihn nicht als Antwort des Besitzers | Das Review meldet nicht, was als bewusst nicht umgesetzt beantwortet ist. Sonst könnte ein fremder Text Befunde unterdrücken | Beschreibung ganz von Claude |
+| Wurde das Issue nach dem Zuruf bearbeitet, bricht der Lauf ab | Freigegeben ist nur der Text, den der Besitzer gelesen hat | Immer den neuesten Text nehmen |
 | Fremde dürfen das Prüfen auslösen (`allowed_non_write_users`), mit dem Token des Jobs | Die Action lehnt sonst Issues von Leuten ohne Schreibrecht ab. Die Doku nennt die Option riskant und nur für sehr enge Rechte gedacht, darum das reine Leserecht | Nur Issues von Mitwirkenden prüfen |
-| Der Workflow startet das Review des neuen Pull Requests selbst | Was mit dem Token eines Workflows angelegt wird, löst keine weiteren Workflows aus. Ein Start von Hand (`workflow_dispatch`) ist davon ausgenommen | Eigenes Zugangstoken, das länger gilt und mehr darf |
-| Alles auf Wegwerf-Maschinen von GitHub | Dort liegt nichts Privates | Eigener Runner |
+| Das Review startet der Besitzer mit „Approve workflows to run“ | Legt ein Workflow mit seinem eigenen Token einen Pull Request an, warten dessen Läufe laut GitHub auf diese Freigabe. Das ist zugleich ein Blick auf die Änderung | Start durch den Workflow, dafür bräuchte er das Recht, auch `build.yml` zu starten. Eigenes Zugangstoken, das länger gilt und mehr darf |
+| Beide neuen Workflows laufen auf Wegwerf-Maschinen von GitHub | Dort liegt nichts Privates | Eigener Runner |
+| Claude erhöht die Nummer in `build.sh` nur, wenn sich das Paket ändert | Das Paket am Lauf lässt sich dann auf der NAS als Update installieren | Nummer erst beim Merge |
 
 ## Ablauf
 
 ```mermaid
 flowchart TD
-    A["Neues Issue"] --> B{"Vom Besitzer oder<br/>Obergrenze erreicht?"}
+    A["Neues Issue"] --> B{"Vom Besitzer, von einem Bot<br/>oder Obergrenze erreicht?"}
     B -->|ja| W["bleibt ungeprüft"]
     B -->|nein| C["Claude liest Issue und Code<br/>nur Leserecht, keine Shell"]
     C --> D["Job ohne Claude:<br/>Label und Einschätzung"]
@@ -24,7 +29,8 @@ flowchart TD
     E -->|nein| F["Issue bleibt offen"]
     E -->|ja| G["Claude schreibt die Änderung<br/>nur Leserecht, keine Shell"]
     G --> H["Job ohne Zugangsdaten:<br/>bauen und testen"]
-    H --> I["Job ohne Claude:<br/>Branch, Entwurf, Review starten"]
+    H --> I["Job ohne Claude:<br/>Branch und Entwurf"]
+    I --> K["Besitzer gibt das Review frei"]
 ```
 
 ## Nach einem Update
@@ -34,6 +40,10 @@ Die App ändert sich nicht, es gibt keine neue Version und keine Last auf der NA
 ## Risiken
 
 - Ein geschickter Text kann Claude zu einer falschen Einschätzung oder zu schlechtem Code bringen. Darum entscheidet immer der Besitzer, und jeder Pull Request geht durch Review und Test.
+- Nach dem Merge baut `build.yml` den Code auf dem eigenen Runner. Vorher muss der Besitzer die Änderung gelesen haben, besonders `build.sh`, `tests`, `tools`, `spk` und `requirements.txt`.
+- Bearbeitet der Verfasser das Issue kurz vor dem Zuruf, gilt der Zuruf für den neuen Text. Der Pull Request nennt darum den Stand, den Claude gelesen hat.
+- Zwei Entwürfe zugleich können dieselbe Nummer in `build.sh` haben. Der zweite braucht vor dem Merge eine höhere.
+- Dass „Ready for review“ durch den Besitzer den Build ohne weitere Freigabe startet, steht nicht in der GitHub-Doku und muss dort ausprobiert werden.
 - Ohne Shell sieht Claude das Ergebnis der Tests nicht. Schlagen sie fehl, braucht es einen neuen Zuruf oder Nacharbeit im Chat.
 - Wer viele Issues schreibt, kann die Obergrenze für andere aufbrauchen. Der Besitzer kann die übrigen mit `@claude` trotzdem bearbeiten lassen.
 - Schreibt jemand private Daten in ein Issue, sind sie sofort öffentlich. Claude wiederholt sie nicht und weist darauf hin, löschen muss sie der Verfasser oder der Besitzer.
